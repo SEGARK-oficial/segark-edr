@@ -5,54 +5,101 @@
 <p align="center">
   <a href="https://github.com/SEGARK-oficial/segark-edr/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/SEGARK-oficial/segark-edr?display_name=tag&sort=semver&color=0ea5e9"></a>
   <a href="https://github.com/SEGARK-oficial/segark-edr/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/SEGARK-oficial/segark-edr/ci.yml?branch=main&label=ci"></a>
-  <a href="LICENSING.md"><img alt="License: Elastic License 2.0" src="https://img.shields.io/badge/license-Elastic%20License%202.0-0f2742"></a>
-  <img alt="Self-hosted" src="https://img.shields.io/badge/deploy-self--hosted-1e3a5f">
-  <img alt="Agents: Linux and Windows" src="https://img.shields.io/badge/agents-Linux%20%7C%20Windows-334155">
+  <a href="LICENSE"><img alt="License: Elastic License 2.0" src="https://img.shields.io/badge/license-Elastic%20License%202.0-0f2742"></a>
+  <a href="https://docs.segark.com/en/edr"><img alt="Docs" src="https://img.shields.io/badge/docs-docs.segark.com-1e3a5f"></a>
 </p>
 
 <p align="center">
-  <b>The open, self-hosted control plane for the SEGARK endpoint agent.</b><br>
-  Console, management API, agent gateway and telemetry data lake: your detections, your hosts, your data.
-</p>
-
-<p align="center">
+  <a href="https://docs.segark.com/en/edr"><b>Documentation</b></a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#highlights">Highlights</a> ·
   <a href="#architecture">Architecture</a> ·
-  <a href="#documentation">Docs</a> ·
   <a href="#security">Security</a> ·
-  <a href="#licensing">Licensing</a> ·
-  <a href="#em-português">Português</a>
+  <a href="#license">License</a> ·
+  <a href="#português">Português</a>
 </p>
 
 ---
 
-## Why SEGARK EDR
+SEGARK EDR is an endpoint detection and response platform that you install on your own infrastructure.
+This repository holds the platform: the web console, the management API, the gateway the endpoint agents
+connect to, and the telemetry store. The Linux and Windows agents are distributed separately as signed
+packages.
 
-- **Runs where you run it.** One stack per company, on your own hosts. Telemetry, detections and evidence
-  never leave your infrastructure.
-- **Signed end to end.** Every command, policy and update an agent receives is signed with Ed25519 by an
-  isolated signer that holds the only private keys and has no listening socket.
-- **Built for analysts.** Triage, incident story, process trees, live response and SQL hunting in one
-  console, with an audit trail of everything that changes.
-- **Source-available.** Read every line of the platform, run it, change it for your own use
-  ([Elastic License 2.0](LICENSING.md)).
+## Documentation
 
-## Highlights
+**Administrators: start at [docs.segark.com/edr](https://docs.segark.com/en/edr)** (English, Português,
+Español). It covers requirements, installation, first access, ports and firewall, agent installation, day-to-day
+operation and troubleshooting.
 
-| | Capability | What you get |
-|---|---|---|
-| 🛡️ | **Detection & response** | Alerts with full context, triage in three actions, cases, exceptions with a reason, ransomware protection with rollback, file reputation and hash blocklists |
-| 🧬 | **Behavioural engine** | Rule-based behaviour detection with a shadow mode that measures each rule on your fleet before it ever alerts |
-| 🌳 | **Incident story** | Multi-level process trees with files, network and DNS per process, prevalence across the fleet and integrity of the evidence |
-| 🔎 | **Threat hunting** | Ready-made data lake searches, saved searches, free SQL over stable views with typed `$$variables$$`, and Live Discover queries on live endpoints |
-| 🖥️ | **Live & remote response** | Remote shell, kill, delete, file collection, quarantine and restore, host and container network isolation, with approval by a second administrator when you want it |
-| 📦 | **Fleet operations** | One-line installer, release rings, controlled downgrades, per-arch signed update catalogs, content rings with kill-switch and automatic rollback |
-| 🧾 | **Policies** | Server and workstation policies, device groups, versioned publishing, desired vs. applied state per device, secure defaults |
-| 🔐 | **Self-protection** | Uninstall token, TLS/SPKI pinning, tamper and silenced-sensor alerts, device identity with proof of possession and clone detection |
-| 🔌 | **Integrations** | Versioned REST API (`/api/v1`) for SOAR and SIEM, scoped API tokens, rate limits |
+This repository keeps the technical reference for operators and contributors:
 
-Every feature has its own guide in [`docs/features/`](docs/features/README.md).
+| Topic | Where |
+|---|---|
+| Install, secrets, TLS, backup and restore, upgrades | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) |
+| PostgreSQL and ClickHouse on your own servers (Portuguese) | [`docs/BANCO-EXTERNO.md`](docs/BANCO-EXTERNO.md) |
+| Components, trust boundaries, data flow | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| Security model and how each control is tested | [`docs/SECURITY.md`](docs/SECURITY.md) |
+| Console API and API v1 for SOAR/SIEM | [`docs/API_CONSOLE.md`](docs/API_CONSOLE.md), [`docs/features/api-v1.md`](docs/features/api-v1.md) |
+| Telemetry the platform ingests from the agent | [`docs/AGENT_FEEDS.md`](docs/AGENT_FEEDS.md) |
+| Platform and agent versions tested together | [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
+| One page per feature | [`docs/features/`](docs/features/README.md) |
+| Release notes | [`CHANGELOG.md`](CHANGELOG.md) |
+
+## Features
+
+- **Detection and response:** alerts with process, file and network context, cases, detection exceptions,
+  ransomware protection with file rollback, file reputation and hash blocklists.
+- **Behavioural rules** with a shadow mode that counts what each rule would have matched on your hosts before
+  it is allowed to alert.
+- **Investigation:** process trees with the files, connections and DNS of each process, prevalence across
+  hosts, data lake searches, SQL hunting over stable views, and live queries on online endpoints.
+- **Response actions:** remote shell, kill process, delete and collect files, quarantine and restore, host and
+  container network isolation, optional approval by a second administrator.
+- **Fleet management:** one-line installer, release rings, signed update catalogs per architecture, detection
+  content rings with automatic rollback.
+- **Policies** for servers and workstations, device groups, versioned publishing, desired and applied state per
+  host.
+- **Agent protection:** uninstall token, certificate pinning, tamper and silenced-sensor alerts, device identity
+  with clone detection.
+- **Integrations:** REST API `/api/v1` with service accounts, scopes and rate limits.
+
+## Quick start
+
+Requirements: a Linux x86_64 server with Docker Engine and the Compose plugin, a DNS name for the agent
+gateway, and a SEGARK license (the [free tier](https://www.segark.com/en/signup) covers up to 50 endpoints).
+The step-by-step guide is
+[docs.segark.com/en/edr/instalacao/plataforma](https://docs.segark.com/en/edr/instalacao/plataforma).
+
+```bash
+git clone --branch v1.0.0 https://github.com/SEGARK-oficial/segark-edr.git
+cd segark-edr/deploy
+
+docker build -t openedr/backend:dev ../backend
+cp .env.example .env && chmod 600 .env
+SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.0.0     # pin it by digest in production
+docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
+docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
+docker run --rm --network none "$SIGNER_IMAGE" gen-keys | grep -E '^OPENEDR_SIGNER_' >> .env
+#   gen-keys also prints "# KEEP OFFLINE" reserve seeds: store them offline, never in .env
+
+./pki/gen-server-cert.sh pki/out edr.example.com
+#   copy the two printed pins and the gateway URL into .env:
+#   OPENEDR_PUBLIC_GATEWAY_URL=https://edr.example.com:9080
+#   OPENEDR_SPKI_PINS=["<spki_pin_primary>","<spki_pin_reserve>"]
+
+docker compose up -d
+docker compose run --rm migrate python -m openedr.cli bootstrap \
+    --tenant-slug <slug> --tenant-name "<Company>" --admin-username <admin>
+```
+
+Open `https://<server>:9443` (the console listens on `127.0.0.1` by default: use an SSH tunnel or see
+[ports and firewall](https://docs.segark.com/en/edr/rede/portas-e-firewall)). Sign in with the one-time password
+printed by `bootstrap`, choose a new password and enrol an authenticator app (required), then add your license
+and install the first agent from **Install**. Secrets, certificates, backups, upgrades, external databases and
+high availability are covered in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+
+Agents connect on port 9080 by default. To use 443, set `OPENEDR_AGENT_PORT=443` and a gateway URL without a
+port before installing agents; see [`docs/OPERATIONS.md`](docs/OPERATIONS.md#agent-port).
 
 ## Architecture
 
@@ -62,17 +109,17 @@ flowchart LR
     A1[Linux agent]
     A2[Windows agent]
   end
-  subgraph Stack["Your SEGARK EDR stack (Docker Compose)"]
-    NG["nginx<br/>:8443 agents · :9443 console"]
+  subgraph Stack["SEGARK EDR stack (Docker Compose)"]
+    NG["nginx<br/>:9080 agents · :9443 console"]
     GW[agent-gateway]
     API[management API]
-    WEB[console SPA]
+    WEB[console]
     SG["signer<br/>(private keys, no socket)"]
     PG[(PostgreSQL)]
     CH[(ClickHouse<br/>telemetry)]
   end
   Analyst((Analyst)) -- TLS --> NG
-  A1 & A2 -- "TLS, SPKI-pinned" --> NG
+  A1 & A2 -- "TLS, pinned certificate" --> NG
   NG --> GW
   NG --> WEB
   NG --> API
@@ -85,57 +132,16 @@ flowchart LR
 
 | Component | Path | Role |
 |---|---|---|
-| agent-gateway | `backend/openedr/gateway` | The only service agents reach: enrollment, sessions, status, telemetry, commands and acks. Holds no signing key. |
-| management API | `backend/openedr/api` | Console API under `/api`. Deny-by-default authentication, RBAC, tenant isolation, audit trail. Never talks to agents. |
-| signer | prebuilt image (`SIGNER_IMAGE`) | The only holder of private keys: signs action envelopes, policy manifests and update catalogs. Distributed as a signed container image. |
-| data lake | `backend/datalake` | ClickHouse, the single telemetry store. A batch is acknowledged only after it is durably written. |
+| agent-gateway | `backend/openedr/gateway` | The only service agents reach: enrollment, sessions, status, telemetry, commands and acknowledgements. Holds no signing key. |
+| management API | `backend/openedr/api` | Console API under `/api`: authentication, roles, tenant isolation, audit trail. Never talks to agents. |
+| signer | prebuilt image (`SIGNER_IMAGE`) | Holds the private keys and signs action envelopes, policy manifests and update catalogs. Distributed as a signed container image. |
+| data lake | `backend/datalake` | ClickHouse, the telemetry store. A batch is acknowledged only after it is written. |
 | database | `backend/migrations` | PostgreSQL (Alembic): tenants, users, devices, sessions, actions, audit. |
-| console | `web/` | React + TypeScript single-page app. |
-| deploy | `deploy/` | Docker Compose, nginx, PKI, backup/restore, rollout, observability and HA overlays. |
-| e2e | `e2e/` | The whole stack end to end, including disaster recovery. |
+| console | `web/` | React and TypeScript. |
+| deploy | `deploy/` | Docker Compose, nginx, PKI, backup and restore, rollout, observability and HA overlays. |
+| e2e | `e2e/` | End-to-end tests of the whole stack, including disaster recovery. |
 
-Trust boundaries and data flow are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
-## Quick start
-
-**You need:** a Linux host with Docker Engine and the Compose plugin, a DNS name for the agent gateway,
-and a SEGARK license: [sign up](https://www.segark.com/pt-br/signup) for the free tier (up to 50 endpoints).
-
-```bash
-git clone https://github.com/SEGARK-oficial/segark-edr.git
-cd segark-edr/deploy
-
-docker build -t openedr/backend:dev ../backend
-cp .env.example .env && chmod 600 .env
-SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.0.0     # pin it by digest in production
-docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
-docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
-docker run --rm --network none "$SIGNER_IMAGE" gen-keys | grep -E '^OPENEDR_SIGNER_' >> .env
-#   gen-keys also prints "# KEEP OFFLINE" reserve seeds: store them offline, never in .env
-./pki/gen-server-cert.sh pki/out <gateway-dns-name>             # prints the SPKI pins for .env
-
-docker compose up -d
-docker compose run --rm migrate python -m openedr.cli bootstrap \
-    --tenant-slug <slug> --tenant-name "<Company>" --admin-username <admin>
-```
-
-Open `https://<host>:9443`, sign in with the one-time password `bootstrap` printed, add your license and
-install your first agent from **Install**. The full guide (secrets, TLS pins, backups, upgrades, external
-databases, high availability) is [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
-
-## Documentation
-
-| Topic | Where |
-|---|---|
-| Install, secrets, TLS, backup/restore, upgrades | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) |
-| PostgreSQL and ClickHouse on your own servers (Portuguese) | [`docs/BANCO-EXTERNO.md`](docs/BANCO-EXTERNO.md) |
-| Components, trust boundaries, data flow | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
-| Security model and how each control is tested | [`docs/SECURITY.md`](docs/SECURITY.md) |
-| Console API and API v1 for SOAR/SIEM | [`docs/API_CONSOLE.md`](docs/API_CONSOLE.md), [`docs/features/api-v1.md`](docs/features/api-v1.md) |
-| Telemetry feeds ingested from the agent | [`docs/AGENT_FEEDS.md`](docs/AGENT_FEEDS.md) |
-| Platform × agent compatibility | [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) |
-| One guide per feature | [`docs/features/`](docs/features/README.md) |
-| What changed in each release | [`CHANGELOG.md`](CHANGELOG.md) |
+Trust boundaries and data flow: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Development
 
@@ -143,7 +149,7 @@ databases, high availability) is [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 cd backend
 uv sync --frozen
 ./tests/services.sh up          # throwaway PostgreSQL + ClickHouse on 127.0.0.1
-uv run pytest                   # runs against the real stores
+uv run pytest
 uv run ruff check openedr tests migrations
 
 cd ../web
@@ -155,36 +161,39 @@ container, service and database names) for compatibility with existing installat
 
 ## Security
 
-Please **do not open a public issue for a vulnerability**. Use GitHub's
+Do not open a public issue for a vulnerability. Use GitHub's
 [private vulnerability reporting](https://github.com/SEGARK-oficial/segark-edr/security/advisories/new) or
 write to **support@segark.com** with the subject `SECURITY`. See [`SECURITY.md`](SECURITY.md).
 
-## Licensing
+## License
 
-The platform in this repository is licensed under the **[Elastic License 2.0](LICENSE)**: you may run it on
-your own infrastructure for your organization, read it and modify it; you may not offer it to third parties
-as a hosted or managed service, nor circumvent the license key. Managed service providers need a partner
-license. The endpoint agent and the signer are distributed separately as signed binaries under the SEGARK
-agent EULA. Plain-language summary in [`LICENSING.md`](LICENSING.md); third-party components in
-[`NOTICE`](NOTICE) and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
+The platform is licensed under the [Elastic License 2.0](LICENSE). You may run it on your own infrastructure
+for your organization and modify it; you may not provide it to third parties as a hosted or managed service,
+or circumvent the license key. Managed service providers need a partner license. The endpoint agent and the
+signer are distributed as signed binaries under the SEGARK agent EULA. Summary of the terms:
+[`LICENSING.md`](LICENSING.md). Third-party components: [`NOTICE`](NOTICE) and
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ## Contributing
 
-Issues, questions and pull requests are welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md) and our
+Issues and pull requests are welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md) and the
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ---
 
-## Em português
+## Português
 
-O **SEGARK EDR** é a plataforma self-hosted (console, API, gateway dos agentes e data lake de telemetria) do
-agente de endpoint da SEGARK para Linux e Windows. Você instala na sua infraestrutura e os dados ficam com
-você. O código da plataforma é aberto para leitura e uso próprio sob a **Elastic License 2.0**; o uso é
-**gratuito até 50 endpoints** com a licença obtida no [cadastro](https://www.segark.com/pt-br/signup).
+O SEGARK EDR é uma plataforma de detecção e resposta para endpoints que você instala na sua própria
+infraestrutura. Este repositório contém a plataforma (console, API, gateway dos agentes e armazenamento da
+telemetria). Os agentes para Linux e Windows são distribuídos à parte, como pacotes assinados.
 
-- Instalação e operação: [`docs/OPERATIONS.md`](docs/OPERATIONS.md) · bancos externos: [`docs/BANCO-EXTERNO.md`](docs/BANCO-EXTERNO.md)
-- Funcionalidades, uma página cada: [`docs/features/`](docs/features/README.md)
-- Licença em linguagem simples: [`LICENSING.md`](LICENSING.md)
-- Vulnerabilidades: [reporte privado](https://github.com/SEGARK-oficial/segark-edr/security/advisories/new) ou **support@segark.com** (assunto `SECURITY`)
+- Documentação para administradores: **[docs.segark.com/edr](https://docs.segark.com/edr)** (instalação, primeiro
+  acesso, portas, agentes, operação e solução de problemas).
+- Referência técnica de operação: [`docs/OPERATIONS.md`](docs/OPERATIONS.md); bancos em servidores próprios:
+  [`docs/BANCO-EXTERNO.md`](docs/BANCO-EXTERNO.md).
+- Licença: Elastic License 2.0, uso gratuito até 50 endpoints com a licença do
+  [cadastro](https://www.segark.com/pt-br/signup). Resumo dos termos: [`LICENSING.md`](LICENSING.md).
+- Vulnerabilidades: [reporte privado](https://github.com/SEGARK-oficial/segark-edr/security/advisories/new) ou
+  **support@segark.com** (assunto `SECURITY`).
 
 <p align="center"><sub>© 2026 Segark Consulting LTDA · <a href="https://www.segark.com">segark.com</a></sub></p>

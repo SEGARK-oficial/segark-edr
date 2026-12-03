@@ -1,5 +1,9 @@
 # Operations
 
+Technical reference for operators. The administrator guide (installation step by step, first access, ports,
+agents, troubleshooting) is at [docs.segark.com/edr](https://docs.segark.com/en/edr), in English, Portuguese and
+Spanish.
+
 All commands run from `deploy/`. The Compose project name defaults to `openedr`
 (`COMPOSE_PROJECT_NAME` overrides it).
 
@@ -43,6 +47,24 @@ experimental and not supported for production.
 
 `bootstrap` refuses to run when users exist. It prints a one-time password; the account must change
 it at first login (the server refuses every other API call until then). There is no default account.
+
+## Agent port
+
+Agents reach the platform on `OPENEDR_AGENT_PORT` (default `9080`); the console and API listen on
+`OPENEDR_CONSOLE_PORT` (default `9443`, bound to `127.0.0.1`). Two ports keep the agent-facing surface separate
+from the console, so the firewall can open the first to the endpoints only.
+
+The agent port can be `443`: set `OPENEDR_AGENT_PORT=443` and `OPENEDR_PUBLIC_GATEWAY_URL=https://<gateway-dns-name>`
+(no port) **before** downloading the site bundle or installing agents. The agent takes whatever URL the site bundle
+gives it; Live Response and updates use the same URL.
+
+* Agents already installed keep the URL they were installed with, port included. Moving an existing
+  installation to another port cuts them off until they get the new configuration: publish both ports during the
+  change (a second `ports:` entry in a Compose override), reinstall or reapply the site bundle, then remove the old
+  port.
+* Agents pin the gateway certificate's public key (`OPENEDR_SPKI_PINS`). A load balancer or reverse proxy in front
+  of the agent port must pass TLS through (TCP mode); terminating TLS there breaks the pin.
+* Nothing else on the host may use the port.
 
 ## Secrets
 

@@ -4,6 +4,21 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Documentation
+
+- The administrator guide at [docs.segark.com/edr](https://docs.segark.com/en/edr) (English, Portuguese,
+  Spanish) is linked from the README, `docs/OPERATIONS.md`, CONTRIBUTING and the issue templates.
+- Quick start: the gateway URL and certificate pins to copy into `.env`, and the authenticator enrolment
+  required at first access.
+- `docs/OPERATIONS.md`: running the agent port on 443, and what to do when changing the port of an existing
+  installation.
+
+### Build
+
+- Release images for `linux/amd64` and `linux/arm64` (backend, console and signer).
+
 ## [1.0.0] - 2026-12-03
 
 First public release of the SEGARK EDR platform source, under the Elastic License 2.0.

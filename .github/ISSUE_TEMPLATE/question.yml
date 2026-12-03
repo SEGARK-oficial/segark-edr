@@ -6,6 +6,6 @@ body:
     id: question
     attributes:
       label: Your question
-      description: Check docs/OPERATIONS.md and docs/features/ first, and tell us what you already tried.
+      description: Check docs.segark.com/edr and docs/OPERATIONS.md first, and tell us what you already tried.
     validations:
       required: true

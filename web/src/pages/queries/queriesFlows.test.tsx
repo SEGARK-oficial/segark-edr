@@ -144,7 +144,9 @@ describe('Consultas: salvar, rascunho e saída', () => {
     expect(await screen.findByRole('heading', { name: 'Minha', level: 1 })).toBeInTheDocument();
     // the saved one is editable: "Editar", not "Duplicar e editar"
     await user.click(await screen.findByRole('button', { name: 'Editar' }));
-    await user.clear(await screen.findByRole('textbox', { name: /Nome/ }));
+    // On a loaded runner the previous view and the edit form are both mounted for a moment: wait for one field.
+    await waitFor(() => expect(screen.getAllByRole('textbox', { name: /Nome/ })).toHaveLength(1), SLOW);
+    await user.clear(screen.getByRole('textbox', { name: /Nome/ }));
     await user.type(screen.getByRole('textbox', { name: /Nome/ }), 'Renomeada');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(mock.to('PATCH', '/api/hunt/queries/abc')).toHaveLength(1));

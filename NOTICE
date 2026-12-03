@@ -5,7 +5,7 @@ Copyright (c) 2026 Segark Consulting LTDA (CNPJ 64.471.727/0001-30).
 
 This repository contains the SEGARK EDR platform (agent-gateway, management API, console,
 deployment). It is licensed under the Elastic License 2.0; see LICENSE, and LICENSING.md for a
-plain-language summary. "SEGARK" and "SEGARK EDR" are names of Segark Consulting LTDA.
+summary of the terms. "SEGARK" and "SEGARK EDR" are names of Segark Consulting LTDA.
 
 The SEGARK endpoint agent (Linux and Windows sensor) and the platform's signer service are not part
 of this repository. They are distributed only in binary form (signed packages and a prebuilt signer
