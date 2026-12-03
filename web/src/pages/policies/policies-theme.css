@@ -1,0 +1,48 @@
+/* Policies in both themes. policies.css (and the form in fields.tsx) predate the dark theme and
+   use a few raw colours; this sheet maps them to the design tokens without touching that file or
+   the form's markup, so the policy editor follows the theme (docs/features/design-system.md). */
+
+.pol-order-bar,
+.pol-no-effect,
+.pol-risky {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning-fg);
+}
+
+.pol-dot {
+  background: var(--health-warning);
+}
+
+.pol-field-deviates {
+  border-left-color: var(--health-warning);
+  background: var(--warning-soft);
+}
+
+.pol-row-deviates td {
+  background: var(--warning-soft);
+}
+
+.pol-switch input[type='checkbox']::after {
+  background: var(--on-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.pol-chip-on {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.pol-mode-option:has(input:checked) {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.pol-diff-old {
+  color: var(--danger-fg);
+  text-decoration-color: color-mix(in srgb, var(--danger-fg) 40%, transparent);
+}
+
+.pol-diff-new {
+  color: var(--success-fg);
+}

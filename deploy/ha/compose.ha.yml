@@ -1,0 +1,146 @@
+# High-availability overlay (docs/OPERATIONS.md, "High availability and failover"). From deploy/:
+#   docker compose -f docker-compose.yml -f ha/compose.ha.yml up -d
+# (or COMPOSE_FILE=docker-compose.yml:ha/compose.ha.yml). Relative paths below are resolved from
+# deploy/, the directory of the first compose file.
+#
+# * gateway and api run OPENEDR_{GATEWAY,API}_REPLICAS (default 2) containers each. nginx
+#   re-resolves the service name every 2 s and balances over every A record it gets back.
+# * postgres-replica is a streaming hot standby of postgres, cloned with pg_basebackup on first
+#   start through a replication slot, authenticated by a dedicated REPLICATION-only role.
+#   Promotion is manual and scripted: ha/pg-failover.sh (then ha/pg-rebuild.sh failback).
+# * gateway, api, migrate and signer list BOTH nodes and keep the one that accepts writes
+#   (libpq target_session_attrs=read-write), so a promoted replica is found without editing .env.
+# * Not covered: ClickHouse replication, nginx redundancy, several Docker hosts (see the docs).
+#
+# Required in .env: OPENEDR_PG_REPLICATION_PASSWORD (>= 32 random characters, see .env.example).
+
+x-ha-hardening: &hardening
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+services:
+  postgres:
+    # Same image and data as docker-compose.yml; only the server settings change. wal_level=replica,
+    # max_wal_senders and hot_standby are already the PostgreSQL 15 defaults. The service's entrypoint
+    # wrapper (backup/pg-entrypoint.sh) appends the WAL-archiving flags to this command.
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/openedr/ha/pg_hba.conf
+      - -c
+      - wal_log_hints=on                      # lets pg_rewind resynchronise a former primary
+      - -c
+      - max_slot_wal_keep_size=${OPENEDR_PG_MAX_SLOT_WAL_KEEP_SIZE:-4GB}  # a dead standby cannot fill the disk
+    volumes:
+      - "./ha/pg_hba.conf:/etc/openedr/ha/pg_hba.conf:ro"
+
+  # Replication role + slot on the current primary (idempotent, runs on every `up`).
+  postgres-ha-init:
+    <<: *hardening
+    image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    user: "70:70"
+    entrypoint: ["/bin/sh", "/etc/openedr/ha/pg-ha-init.sh"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_PG_REPLICATION_PASSWORD: ${OPENEDR_PG_REPLICATION_PASSWORD:?set OPENEDR_PG_REPLICATION_PASSWORD in .env (see .env.example)}
+    volumes: ["./ha/pg-ha-init.sh:/etc/openedr/ha/pg-ha-init.sh:ro"]
+    # tmpfs over the image's VOLUME, so no anonymous volume is left behind.
+    tmpfs: ["/var/lib/postgresql/data", "/tmp"]
+    networks: [backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128m}}}
+
+  postgres-replica:
+    <<: *hardening
+    image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    # Runs directly as the image's postgres user: no root entrypoint, so no capability is needed.
+    user: "70:70"
+    entrypoint: ["/bin/sh", "/etc/openedr/ha/pg-replica-entrypoint.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      OPENEDR_PG_PRIMARY_HOST: postgres
+      OPENEDR_PG_REPLICATION_PASSWORD: ${OPENEDR_PG_REPLICATION_PASSWORD:?set OPENEDR_PG_REPLICATION_PASSWORD in .env (see .env.example)}
+      OPENEDR_PG_MAX_SLOT_WAL_KEEP_SIZE: ${OPENEDR_PG_MAX_SLOT_WAL_KEEP_SIZE:-4GB}
+      OPENEDR_PG_ARCHIVE: ${OPENEDR_PG_ARCHIVE:-on}
+      OPENEDR_PG_ARCHIVE_TIMEOUT: ${OPENEDR_PG_ARCHIVE_TIMEOUT:-60}
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - "pg-replica-data:/var/lib/postgresql/data"
+      # Same WAL archive as the primary: only the node that accepts writes archives into it.
+      - "pg-wal-archive:/var/lib/postgresql/wal-archive"
+      - "./backup/pg-entrypoint.sh:/usr/local/bin/openedr-pg-entrypoint.sh:ro"
+      - "./ha/pg-replica-entrypoint.sh:/etc/openedr/ha/pg-replica-entrypoint.sh:ro"
+      - "./ha/pg_hba.conf:/etc/openedr/ha/pg_hba.conf:ro"
+    tmpfs: ["/tmp", "/var/run/postgresql"]
+    networks: [backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+      postgres-ha-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h /var/run/postgresql -U openedr -d openedr"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 300s                       # the first start clones the primary
+    restart: unless-stopped
+    stop_grace_period: 60s
+    deploy: {resources: {limits: {memory: 2g}}}
+
+  # SQLAlchemy cannot parse "h1:5432,h2:5432" in the netloc: the hosts go in repeated `host` query
+  # parameters, which psycopg 3 hands to libpq as host=postgres,postgres-replica port=5432,5432.
+  # A primary that goes silent (host or network loss; a crashed process still closes its sockets)
+  # would leave pooled connections waiting for minutes on TCP retransmissions: tcp_user_timeout (ms)
+  # and keepalives turn that into an error after ~10-25 s, the pool reconnects, libpq picks the new
+  # primary (measured: 11 s instead of 30 s and more, docs/OPERATIONS.md).
+  # These `environment` maps MERGE with docker-compose.yml's (PROMETHEUS_MULTIPROC_DIR etc. stay).
+  gateway:
+    deploy:
+      replicas: ${OPENEDR_GATEWAY_REPLICAS:-2}
+    environment:
+      OPENEDR_DATABASE_URL: "postgresql+psycopg://openedr_app:${OPENEDR_APP_DB_PASSWORD:?run openedr gen-secrets}@/openedr?host=postgres:5432&host=postgres-replica:5432&target_session_attrs=read-write&tcp_user_timeout=10000&keepalives_idle=10&keepalives_interval=5&keepalives_count=3"
+
+  api:
+    deploy:
+      replicas: ${OPENEDR_API_REPLICAS:-2}
+    environment:
+      OPENEDR_DATABASE_URL: "postgresql+psycopg://openedr_app:${OPENEDR_APP_DB_PASSWORD:?run openedr gen-secrets}@/openedr?host=postgres:5432&host=postgres-replica:5432&target_session_attrs=read-write&tcp_user_timeout=10000&keepalives_idle=10&keepalives_interval=5&keepalives_count=3"
+
+  migrate:
+    environment:
+      OPENEDR_DATABASE_URL: "postgresql+psycopg://openedr:${POSTGRES_PASSWORD:?run openedr gen-secrets}@/openedr?host=postgres:5432&host=postgres-replica:5432&target_session_attrs=read-write&tcp_user_timeout=10000&keepalives_idle=10&keepalives_interval=5&keepalives_count=3"
+
+  signer:
+    # rust-postgres accepts the libpq multi-host URL form; its tcp_user_timeout is in seconds and its
+    # keepalive count is keepalives_retries.
+    environment:
+      OPENEDR_SIGNER_DATABASE_URL: "postgres://openedr_signer:${OPENEDR_SIGNER_DB_PASSWORD:?run openedr gen-secrets}@postgres:5432,postgres-replica:5432/openedr?target_session_attrs=read-write&connect_timeout=5&tcp_user_timeout=10&keepalives_idle=10&keepalives_interval=5&keepalives_retries=3"
+
+  # Tool, never started by `up`: re-seeds the `postgres` data volume from postgres-replica
+  # (ha/pg-rebuild.sh failback). Same image, UID 70, no capabilities.
+  postgres-reseed:
+    <<: *hardening
+    profiles: ["ha-tools"]
+    image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    user: "70:70"
+    entrypoint: ["/bin/sh", "/etc/openedr/ha/pg-reseed.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      OPENEDR_PG_REPLICATION_PASSWORD: ${OPENEDR_PG_REPLICATION_PASSWORD:?set OPENEDR_PG_REPLICATION_PASSWORD in .env (see .env.example)}
+    volumes:
+      - "pg-data:/var/lib/postgresql/data"
+      - "./ha/pg-reseed.sh:/etc/openedr/ha/pg-reseed.sh:ro"
+    tmpfs: ["/tmp"]
+    networks: [backend]
+    restart: "no"
+    deploy: {resources: {limits: {cpus: "1", memory: 256m}}}
+
+volumes:
+  pg-replica-data: {}
+  pg-wal-archive: {}  # declared by docker-compose.yml too; shared by both nodes

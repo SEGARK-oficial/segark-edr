@@ -1,0 +1,581 @@
+{
+  "format": "openedr-live-discover-library/1",
+  "agent_commit": "windows-unreleased",
+  "validated_at": null,
+  "categories": [
+    {
+      "id": "triage",
+      "label": "Triagem Windows",
+      "description": "Coleta rápida de contexto: processos, serviços, sessões, registro e diário do agente."
+    },
+    {
+      "id": "persistence",
+      "label": "Persistência",
+      "description": "Registro (Run, Winlogon, IFEO, AppInit), serviços, tarefas agendadas, WMI e inicialização."
+    },
+    {
+      "id": "execution",
+      "label": "Execução",
+      "description": "Processos iniciados, a partir do diário local do agente."
+    },
+    {
+      "id": "inventory",
+      "label": "Inventário",
+      "description": "Programas instalados."
+    }
+  ],
+  "queries": [
+    {
+      "id": "windows:processes",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Processos Windows",
+      "description": "Snapshot de processos locais; o caminho pode ser NULL quando o Windows recusa o acesso.",
+      "category": "triage",
+      "mitre": [],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "processes"
+      ],
+      "sql": "SELECT pid,parent,name,path,threads FROM processes ORDER BY pid LIMIT 500",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:processes_detail",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Processos em execução (detalhado)",
+      "description": "Retrato dos processos em execução, os mais novos primeiro: identidade (process_guid), pai (PID, nome e caminho), linha de comando, conta e SID, integridade, elevação, sessão, início e SHA-1/SHA-256 da imagem.",
+      "category": "triage",
+      "mitre": [
+        "T1057",
+        "T1059"
+      ],
+      "cost": "medium",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "processes",
+        "process_hashes"
+      ],
+      "sql": "SELECT p.pid, p.name, p.path, substr(p.cmdline, 1, 256) AS cmdline,\n       p.parent, par.name AS parent_name, par.path AS parent_path,\n       p.user, p.user_sid, p.integrity, p.elevated, p.session_id, p.start_time, p.process_guid,\n       h.sha1, h.sha256, h.status AS hash_status\nFROM processes AS p\nLEFT JOIN processes AS par ON par.pid = p.parent AND par.start_time <= p.start_time\nLEFT JOIN process_hashes AS h ON h.pid = p.pid\nWHERE ($$process$$ IS NULL OR p.name LIKE $$process$$ ESCAPE '\\')\n  AND ($$user$$ IS NULL OR p.user LIKE $$user$$ ESCAPE '\\')\nORDER BY p.start_time DESC\nLIMIT 150",
+      "variables": [
+        {
+          "name": "process",
+          "label": "Processo",
+          "type": "process_name",
+          "required": false,
+          "description": "Nome do processo (powershell.exe). Vazio = todos.",
+          "match": "contains",
+          "match_modes": [
+            "exact",
+            "contains",
+            "prefix"
+          ]
+        },
+        {
+          "name": "user",
+          "label": "Conta",
+          "type": "string",
+          "required": false,
+          "description": "Conta do token (DOMÍNIO\\nome; contém). Vazio = todas.",
+          "match": "contains",
+          "match_modes": [
+            "exact",
+            "contains",
+            "prefix"
+          ]
+        }
+      ],
+      "references": [
+        "crates/windows/22_live_query",
+        "crates/core/26_platform/process_identity.rs"
+      ],
+      "false_positives": null,
+      "notes": "Exige o agente com processos detalhados: num agente anterior a consulta falha com \"no such column\" (use Processos Windows). O pai só é mostrado quando começou antes do filho (um PID reaproveitado não vira pai). O hash vem de process_hashes: status diz por que uma imagem ficou sem hash.",
+      "validation": null
+    },
+    {
+      "id": "windows:services",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Serviços Windows",
+      "description": "Serviços Win32 com caminho do binário, tipo de início e conta; state contém o valor SERVICE_* informado pelo SCM e start_type o SERVICE_*_START (2 automático, 3 sob demanda, 4 desativado).",
+      "category": "triage",
+      "mitre": [
+        "T1007"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "services"
+      ],
+      "sql": "SELECT name, display_name, pid, state, start_type, user, path FROM services ORDER BY name LIMIT 1000",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:run_keys",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Chaves Run e RunOnce",
+      "description": "Valores de inicialização automática em Run/RunOnce da máquina (visões 64 e 32 bits) e de cada usuário com hive carregado (HKCU vira HKEY_USERS\\<SID>).",
+      "category": "persistence",
+      "mitre": [
+        "T1547.001"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "registry"
+      ],
+      "sql": "SELECT key, name, type, data, mtime\nFROM registry\nWHERE key IN ('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\RunOnce', 'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce')\n  AND type <> 'subkey'\nORDER BY mtime DESC",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": "Atualizadores e agentes de software legítimos também se registram nessas chaves.",
+      "validation": null
+    },
+    {
+      "id": "windows:winlogon",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Winlogon: Shell, Userinit e afins",
+      "description": "Valores do Winlogon usados para persistência; o padrão é Shell = explorer.exe e Userinit = C:\\Windows\\system32\\userinit.exe, (com vírgula).",
+      "category": "persistence",
+      "mitre": [
+        "T1547.004"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "registry"
+      ],
+      "sql": "SELECT name, type, data, mtime\nFROM registry\nWHERE key = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'\n  AND name IN ('Shell', 'Userinit', 'Taskman', 'AppSetup', 'VMApplet')",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:ifeo_debuggers",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "IFEO: depuradores e GlobalFlag",
+      "description": "Image File Execution Options com Debugger (troca o programa iniciado) ou GlobalFlag (ativa o SilentProcessExit).",
+      "category": "persistence",
+      "mitre": [
+        "T1546.012"
+      ],
+      "cost": "medium",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "registry"
+      ],
+      "sql": "SELECT key, name, data, mtime\nFROM registry\nWHERE key LIKE 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\%'\n  AND name IN ('Debugger', 'GlobalFlag')",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": "Ferramentas de depuração e de compatibilidade instaladas pelo administrador.",
+      "validation": null
+    },
+    {
+      "id": "windows:appinit_dlls",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "AppInit_DLLs",
+      "description": "DLLs carregadas em todo processo que usa user32.dll (AppInit_DLLs e LoadAppInit_DLLs, visões 64 e 32 bits).",
+      "category": "persistence",
+      "mitre": [
+        "T1546.010"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "registry"
+      ],
+      "sql": "SELECT key, name, type, data, mtime\nFROM registry\nWHERE key IN ('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Windows', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Windows')\n  AND name IN ('AppInit_DLLs', 'LoadAppInit_DLLs', 'RequireSignedAppInit_DLLs')",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:services_unusual_path",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Serviços fora dos diretórios padrão ou com caminho sem aspas",
+      "description": "Heurística sobre o caminho registrado do serviço: binário fora de Windows, Program Files e Windows Defender, ou caminho com espaço antes do .exe e sem aspas (sequestro de caminho). Não verifica assinatura.",
+      "category": "persistence",
+      "mitre": [
+        "T1543.003",
+        "T1574.009"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "services"
+      ],
+      "sql": "SELECT name, display_name, state, start_type, user, path\nFROM services\nWHERE path IS NOT NULL AND trim(path) <> ''\n  AND ((lower(replace(trim(path), '\"', '')) NOT LIKE '_:\\windows\\%'\n  AND lower(replace(trim(path), '\"', '')) NOT LIKE '_:\\program files\\%'\n  AND lower(replace(trim(path), '\"', '')) NOT LIKE '_:\\program files (x86)\\%'\n  AND lower(replace(trim(path), '\"', '')) NOT LIKE '_:\\programdata\\microsoft\\windows defender\\%'\n  AND lower(replace(trim(path), '\"', '')) NOT LIKE '\\systemroot\\%'\n  AND lower(replace(trim(path), '\"', '')) NOT LIKE 'system32\\%'\n  AND instr(lower(path), '%systemroot%') = 0)\n  OR (substr(trim(path), 1, 1) <> '\"'\n  AND instr(trim(path), ' ') > 0\n  AND instr(trim(path), ' ') < instr(lower(trim(path)), '.exe')))\nORDER BY name",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": "Softwares legítimos instalados em outros discos ou pastas (por exemplo D:\\Apps) e drivers de fabricantes.",
+      "validation": null
+    },
+    {
+      "id": "windows:tasks_user_dirs",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Tarefas agendadas que executam de pastas graváveis pelo usuário",
+      "description": "Ações de tarefas que apontam para perfis de usuário, AppData, Temp, ProgramData, PerfLogs ou variáveis de ambiente equivalentes.",
+      "category": "persistence",
+      "mitre": [
+        "T1053.005"
+      ],
+      "cost": "medium",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "scheduled_tasks"
+      ],
+      "sql": "SELECT name, path, enabled, state, hidden, action, last_run_time, next_run_time\nFROM scheduled_tasks\nWHERE instr(lower(action), '\\users\\') > 0 OR instr(lower(action), '\\appdata\\') > 0 OR instr(lower(action), '\\temp\\') > 0 OR instr(lower(action), '\\programdata\\') > 0 OR instr(lower(action), '\\perflogs\\') > 0 OR instr(lower(action), '%temp%') > 0 OR instr(lower(action), '%tmp%') > 0 OR instr(lower(action), '%appdata%') > 0 OR instr(lower(action), '%localappdata%') > 0 OR instr(lower(action), '%userprofile%') > 0 OR instr(lower(action), '%public%') > 0 OR instr(lower(action), '%programdata%') > 0\nORDER BY path",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": "Atualizadores por usuário (navegadores, Teams, OneDrive) rodam de AppData; as tarefas do Windows Defender rodam de ProgramData.",
+      "validation": null
+    },
+    {
+      "id": "windows:tasks_hidden",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Tarefas agendadas ocultas",
+      "description": "Tarefas marcadas como ocultas na interface do Agendador de Tarefas, com as ações exec.",
+      "category": "persistence",
+      "mitre": [
+        "T1053.005"
+      ],
+      "cost": "medium",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "scheduled_tasks"
+      ],
+      "sql": "SELECT name, path, enabled, state, action, last_run_time, next_run_time, last_run_code\nFROM scheduled_tasks\nWHERE hidden = 1\nORDER BY path",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": "O próprio Windows tem tarefas ocultas em \\Microsoft\\Windows\\.",
+      "validation": null
+    },
+    {
+      "id": "windows:startup_items",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Itens de inicialização (WMI)",
+      "description": "Comandos de inicialização informados pelo Win32_StartupCommand: chaves Run e pastas Inicializar.",
+      "category": "persistence",
+      "mitre": [
+        "T1547.001"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "startup_items"
+      ],
+      "sql": "SELECT name, command, location, user FROM startup_items ORDER BY location, name",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:wmi_event_filters",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "WMI: filtros de evento permanentes",
+      "description": "__EventFilter em root\\subscription; um filtro sozinho não executa nada, veja os vínculos.",
+      "category": "persistence",
+      "mitre": [
+        "T1546.003"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "wmi_event_filters"
+      ],
+      "sql": "SELECT name, query, query_language, event_namespace, relative_path FROM wmi_event_filters ORDER BY name",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": "Alguns agentes de gerenciamento (SCCM, fabricantes) usam filtros permanentes.",
+      "validation": null
+    },
+    {
+      "id": "windows:wmi_cli_consumers",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "WMI: consumidores de linha de comando",
+      "description": "CommandLineEventConsumer em root\\subscription: executa um comando quando o filtro vinculado dispara.",
+      "category": "persistence",
+      "mitre": [
+        "T1546.003"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "wmi_cli_event_consumers"
+      ],
+      "sql": "SELECT name, command_line_template, executable_path, relative_path FROM wmi_cli_event_consumers ORDER BY name",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:wmi_script_consumers",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "WMI: consumidores de script",
+      "description": "ActiveScriptEventConsumer em root\\subscription: executa VBScript/JScript quando o filtro vinculado dispara.",
+      "category": "persistence",
+      "mitre": [
+        "T1546.003"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "wmi_script_event_consumers"
+      ],
+      "sql": "SELECT name, scripting_engine, script_file_name, substr(script_text, 1, 2048) AS script_text, relative_path\nFROM wmi_script_event_consumers\nORDER BY name",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:wmi_bindings",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "WMI: vínculos filtro-consumidor",
+      "description": "__FilterToConsumerBinding: cada linha é uma assinatura WMI ativa (filtro + consumidor).",
+      "category": "persistence",
+      "mitre": [
+        "T1546.003"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "wmi_filter_consumer_binding"
+      ],
+      "sql": "SELECT consumer, filter, relative_path FROM wmi_filter_consumer_binding ORDER BY consumer",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": "O vínculo SCM Event Log Consumer é do próprio Windows.",
+      "validation": null
+    },
+    {
+      "id": "windows:installed_programs",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Programas instalados",
+      "description": "Programas registrados nas chaves Uninstall da máquina (64 e 32 bits) e dos usuários com hive carregado.",
+      "category": "inventory",
+      "mitre": [
+        "T1518"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "installed_programs"
+      ],
+      "sql": "SELECT name, version, publisher, install_date, install_location, identifying_number, source\nFROM installed_programs\nORDER BY name LIMIT 2000",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:logged_in_users",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Sessões e usuários conectados",
+      "description": "Sessões do Windows (WTS) com usuário, domínio, estação (Console, RDP-Tcp#N) e estado.",
+      "category": "triage",
+      "mitre": [
+        "T1033"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "logged_in_users"
+      ],
+      "sql": "SELECT session_id, user, domain, station, state FROM logged_in_users WHERE user <> '' ORDER BY session_id",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:registry_key",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Valores e subchaves de uma chave do registro",
+      "description": "Uma linha por valor e por subchave direta da chave informada (HKCU vira cada hive de usuário carregado).",
+      "category": "triage",
+      "mitre": [
+        "T1012"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "registry"
+      ],
+      "sql": "SELECT key, path, name, type, data, mtime FROM registry WHERE key = $$key$$ ORDER BY type, name",
+      "variables": [
+        {
+          "name": "key",
+          "label": "Chave",
+          "type": "string",
+          "required": true,
+          "default": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+          "description": "Caminho completo da chave, começando pelo hive (HKEY_LOCAL_MACHINE, HKLM, HKEY_USERS, HKEY_CURRENT_USER...)."
+        }
+      ],
+      "references": [
+        "crates/windows/22_live_query"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:journal_process_recent",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Eventos recentes de processo (diário do agente)",
+      "description": "Os 200 eventos de processo mais recentes ainda retidos no diário local (início, fim, bloqueio), com pid, processo pai, caminho e linha de comando quando o ETW a fornece.",
+      "category": "execution",
+      "mitre": [
+        "T1059"
+      ],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "journal_events"
+      ],
+      "sql": "SELECT seq, time, json_extract(data, '$.action') AS action, json_extract(data, '$.pid') AS pid,\n       json_extract(data, '$.parent') AS parent, json_extract(data, '$.path') AS path,\n       json_extract(data, '$.cmdline') AS cmdline, json_extract(data, '$.source') AS source\nFROM journal_events\nWHERE subject = 'Process'\nORDER BY seq DESC\nLIMIT 200",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query",
+        "crates/windows/20_journal_writer/kernel.rs",
+        "crates/windows/21_behavior_etw/telemetry.rs"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:journal_detections_recent",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Detecções recentes (diário do agente)",
+      "description": "As 200 detecções mais recentes ainda retidas no diário local, com o registro completo em data.",
+      "category": "triage",
+      "mitre": [],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "journal_events"
+      ],
+      "sql": "SELECT seq, time, event_type, data\nFROM journal_events\nWHERE subject = 'Detections'\nORDER BY seq DESC\nLIMIT 200",
+      "variables": [],
+      "references": [
+        "crates/windows/22_live_query",
+        "crates/windows/20_journal_writer/journal_writer.rs"
+      ],
+      "false_positives": null,
+      "validation": null
+    },
+    {
+      "id": "windows:journal_subject",
+      "source": "curated",
+      "engine": "endpoint",
+      "title": "Registros recentes do diário por assunto",
+      "description": "Os registros mais recentes de um assunto do diário local (Process, Image, Registry, Network, Dns, WinSec, Detections, System...).",
+      "category": "triage",
+      "mitre": [],
+      "cost": "low",
+      "privilege": "none",
+      "needs": [],
+      "tables": [
+        "journal_events"
+      ],
+      "sql": "SELECT seq, time, event_type, data\nFROM journal_events\nWHERE subject = $$subject$$\nORDER BY seq DESC\nLIMIT 200",
+      "variables": [
+        {
+          "name": "subject",
+          "label": "Assunto",
+          "type": "string",
+          "required": true,
+          "default": "Registry",
+          "description": "Nome exato do assunto (35 no total; por exemplo Process, Image, Registry, Network, Dns, WinSec, Detections, System)."
+        }
+      ],
+      "references": [
+        "crates/windows/22_live_query",
+        "crates/windows/20_journal_writer/journal_writer.rs"
+      ],
+      "false_positives": null,
+      "validation": null
+    }
+  ]
+}

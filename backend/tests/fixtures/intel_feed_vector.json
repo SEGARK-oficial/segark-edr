@@ -1,0 +1,24 @@
+{
+  "_aviso": "Chave SÓ DE TESTE (semente 00..1f). Nunca aceitar em produção.",
+  "canonical": "json.dumps(obj, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')",
+  "public_key_hex": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+  "vectors": [
+    {
+      "manifest_canonical": "{\"entries\":[{\"expires_at\":1772176000,\"name\":\"Linux/Teste\",\"published_at\":1764400000,\"reason_id\":\"r-teste-1\",\"score\":97,\"score_version\":\"score-v0\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"verdict\":\"malware\",\"version\":1}],\"expires_at\":1764900000,\"issued_at\":1764400000,\"key_id\":\"intel-feed-test\",\"kind\":\"snapshot\",\"removals\":[],\"ring\":\"pilot\",\"seq\":1,\"suspended\":false,\"type\":\"segark-intel-feed/1\"}",
+      "envelope": {
+        "manifest": "eyJlbnRyaWVzIjpbeyJleHBpcmVzX2F0IjoxNzcyMTc2MDAwLCJuYW1lIjoiTGludXgvVGVzdGUiLCJwdWJsaXNoZWRfYXQiOjE3NjQ0MDAwMDAsInJlYXNvbl9pZCI6InItdGVzdGUtMSIsInNjb3JlIjo5Nywic2NvcmVfdmVyc2lvbiI6InNjb3JlLXYwIiwic2hhMjU2IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInZlcmRpY3QiOiJtYWx3YXJlIiwidmVyc2lvbiI6MX1dLCJleHBpcmVzX2F0IjoxNzY0OTAwMDAwLCJpc3N1ZWRfYXQiOjE3NjQ0MDAwMDAsImtleV9pZCI6ImludGVsLWZlZWQtdGVzdCIsImtpbmQiOiJzbmFwc2hvdCIsInJlbW92YWxzIjpbXSwicmluZyI6InBpbG90Iiwic2VxIjoxLCJzdXNwZW5kZWQiOmZhbHNlLCJ0eXBlIjoic2VnYXJrLWludGVsLWZlZWQvMSJ9",
+        "signature": "2B0ZWydY1mr8F0IN5+4Hp7CJyFqLg9sBO/tzfNQQE6SVEKvFBRvhNkSydC+GhlF4mK/RNRP5nmTxngb1rTERAA==",
+        "key_id": "intel-feed-test"
+      }
+    },
+    {
+      "manifest_canonical": "{\"base_seq\":1,\"entries\":[],\"expires_at\":1764573100,\"issued_at\":1764400300,\"key_id\":\"intel-feed-test\",\"kind\":\"delta\",\"removals\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"ring\":\"pilot\",\"seq\":2,\"suspended\":false,\"type\":\"segark-intel-feed/1\"}",
+      "envelope": {
+        "manifest": "eyJiYXNlX3NlcSI6MSwiZW50cmllcyI6W10sImV4cGlyZXNfYXQiOjE3NjQ1NzMxMDAsImlzc3VlZF9hdCI6MTc2NDQwMDMwMCwia2V5X2lkIjoiaW50ZWwtZmVlZC10ZXN0Iiwia2luZCI6ImRlbHRhIiwicmVtb3ZhbHMiOlsiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSJdLCJyaW5nIjoicGlsb3QiLCJzZXEiOjIsInN1c3BlbmRlZCI6ZmFsc2UsInR5cGUiOiJzZWdhcmstaW50ZWwtZmVlZC8xIn0=",
+        "signature": "blsk5DxY6yMOh1UtWVGBiTpI9xcQI5rrBF+b5//97oMhDd9WLmTJgsXI7/5+v8cxyuD/2kzBV8WXkxf3sEhIBg==",
+        "key_id": "intel-feed-test"
+      }
+    }
+  ],
+  "_origem": "segark-labs docs/contratos/fase2-vetor.json (copia; a semente de teste, 00..1f, fica no teste: bytes(range(32)))"
+}

@@ -1,0 +1,197 @@
+/* História do incidente (IncidentStoryPage.tsx): the process cards reuse .tree / .proc of the process tree. */
+
+.story-prevalence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.3rem;
+  font-size: 0.82rem;
+}
+
+.story-chip {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0 0.4rem;
+}
+
+.story-detections {
+  margin-top: 0.4rem;
+}
+
+.story-items {
+  list-style: none;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.story-items > li {
+  padding: 0.15rem 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+/* The detection that opened the story: first on the page, and marked where it lives in the tree. */
+.story-trigger {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem 1rem;
+  align-items: start;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface));
+}
+
+.story-trigger-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  color: var(--danger-fg, var(--danger));
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.story-trigger-kicker {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.story-trigger-title {
+  margin-top: 0.15rem;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.story-trigger-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.story-trigger-reason {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+}
+
+.story-trigger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+
+.proc-trigger {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.proc:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.story-items > li.story-trigger-item {
+  margin: 0 -0.4rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: var(--radius);
+  border-bottom-color: transparent;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.story-notices {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.story-notices > p {
+  margin: 0;
+}
+
+.story-coverage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.story-coverage-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-coverage-sources > li {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-coverage-sources > li.is-empty {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.story-coverage-identity {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.story-coverage-warnings {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: calc(var(--space-4) + var(--space-2));
+}
+
+.story-attach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.story-chain {
+  margin-bottom: var(--space-4);
+}
+
+.story-limits > summary {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.story-before {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+@media (max-width: 720px) {
+  .story-trigger {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .story-trigger-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

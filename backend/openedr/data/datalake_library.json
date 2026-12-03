@@ -1,0 +1,512 @@
+{
+  "format": 1,
+  "engine": "datalake",
+  "default_range": "7d",
+  "categories": [
+    {"id": "ioc", "label": "Indicadores (IOC)"},
+    {"id": "network", "label": "Rede"},
+    {"id": "process", "label": "Processos"},
+    {"id": "auth", "label": "Autenticação"},
+    {"id": "persistence", "label": "Persistência"},
+    {"id": "containers", "label": "Contêineres"}
+  ],
+  "searches": [
+    {
+      "id": "ioc_sha256_sightings",
+      "category": "ioc",
+      "title": "Onde um hash apareceu",
+      "description": "Dispositivos e fontes onde um SHA-256 foi visto: detecções, antivírus, integridade de arquivos e execuções de processo (dos agentes que enviam o hash do binário).",
+      "mitre": ["T1204"],
+      "params": [
+        {"name": "sha256", "label": "SHA-256", "type": "sha256", "required": true, "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+      ],
+      "definition": {"kind": "ioc", "ioc": {"type": "sha256", "value": "{{sha256}}"}, "range": {"preset": "7d"}}
+    },
+    {
+      "id": "ioc_ip_sightings",
+      "category": "ioc",
+      "title": "Onde um endereço IP apareceu",
+      "description": "Dispositivos e fontes (conexões, autenticação, detecções) em que um IP aparece, com a primeira e a última ocorrência.",
+      "mitre": ["T1071"],
+      "params": [
+        {"name": "ip", "label": "Endereço IP", "type": "ip", "required": true, "example": "203.0.113.10"}
+      ],
+      "definition": {"kind": "ioc", "ioc": {"type": "ip", "value": "{{ip}}"}, "range": {"preset": "7d"}},
+      "live_discover": {"id": "hunt:ioc_connections_to_ip", "vars": {"ip": "{{ip}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "ioc_domain_sightings",
+      "category": "ioc",
+      "title": "Onde um domínio apareceu",
+      "description": "Dispositivos e fontes (DNS, TLS) em que um domínio aparece exatamente como informado.",
+      "mitre": ["T1071.004"],
+      "params": [
+        {"name": "domain", "label": "Domínio", "type": "domain", "required": true, "example": "exemplo.com"}
+      ],
+      "definition": {"kind": "ioc", "ioc": {"type": "domain", "value": "{{domain}}"}, "range": {"preset": "7d"}},
+      "live_discover": {"id": "hunt:ioc_dns_query_history", "vars": {"domain": "{{domain}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "ioc_user_sightings",
+      "category": "ioc",
+      "title": "Onde um usuário apareceu",
+      "description": "Dispositivos e fontes em que um nome de usuário aparece (detecções e autenticação).",
+      "mitre": ["T1078"],
+      "params": [
+        {"name": "user", "label": "Usuário", "type": "user", "required": true, "example": "root"}
+      ],
+      "definition": {"kind": "ioc", "ioc": {"type": "user", "value": "{{user}}"}, "range": {"preset": "7d"}}
+    },
+    {
+      "id": "detections_by_sha256",
+      "category": "ioc",
+      "title": "Detecções de um hash",
+      "description": "Detecções cujo arquivo tem o SHA-256 informado, com o processo e o dispositivo.",
+      "mitre": ["T1204"],
+      "params": [
+        {"name": "sha256", "label": "SHA-256", "type": "sha256", "required": true, "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "detections",
+        "filters": [{"field": "sha256", "op": "eq", "value": "{{sha256}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["name", "severity", "exe", "sha256"]
+      }
+    },
+    {
+      "id": "file_writer_from_detections",
+      "category": "ioc",
+      "title": "Quem gravou este arquivo (detecções)",
+      "description": "O processo que gravou o arquivo detectado, com linha de comando, usuário e pai. A detecção do antimalware ao fechar a escrita traz o processo, também fora dos diretórios observados (ex.: /tmp).",
+      "mitre": ["T1105"],
+      "params": [
+        {"name": "path", "label": "Caminho do arquivo", "type": "path", "required": true, "example": "/tmp/payload"},
+        {"name": "sha256", "label": "SHA-256 (opcional)", "type": "sha256", "required": false, "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "detections",
+        "filters": [
+          {"field": "target_path", "op": "eq", "value": "{{path}}"},
+          {"field": "sha256", "op": "eq", "value": "{{sha256}}"}
+        ],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "cmdline", "user", "parent_exe", "parent_cmdline", "process_guid", "name"]
+      }
+    },
+    {
+      "id": "file_writer_from_activity",
+      "category": "ioc",
+      "title": "Quem criou ou alterou este arquivo (atividade)",
+      "description": "Criação, escrita, ligação e troca de atributos do arquivo, com o processo. Só nos diretórios observados pela política (padrão: /etc, /root, binários, systemd, cron e chaves SSH).",
+      "mitre": ["T1105", "T1543"],
+      "params": [
+        {"name": "path", "label": "Caminho do arquivo", "type": "path", "required": true, "example": "/etc/sudoers.d/90-extra"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "file_events",
+        "filters": [
+          {"field": "target_path", "op": "eq", "value": "{{path}}"},
+          {"field": "action", "op": "in", "value": ["create", "modify", "append", "link", "setattr"]}
+        ],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "pid", "uid", "action", "process_guid"]
+      }
+    },
+    {
+      "id": "net_connections_to_ip",
+      "category": "network",
+      "title": "Conexões com um endereço IP",
+      "description": "Conexões de rede de qualquer dispositivo com o IP remoto informado, com o processo responsável.",
+      "mitre": ["T1071"],
+      "params": [
+        {"name": "ip", "label": "Endereço IP", "type": "ip", "required": true, "example": "203.0.113.10"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "network_connections",
+        "filters": [{"field": "remote_address", "op": "eq", "value": "{{ip}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "direction", "remote_address", "remote_port", "sni"]
+      },
+      "live_discover": {"id": "hunt:ioc_connections_to_ip", "vars": {"ip": "{{ip}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "net_connections_to_cidr",
+      "category": "network",
+      "title": "Conexões com uma faixa de rede (CIDR)",
+      "description": "Conexões com qualquer endereço de uma faixa IPv4 ou IPv6 (ex.: 203.0.113.0/24, 10.0.0.0/8).",
+      "mitre": ["T1071", "T1046"],
+      "params": [
+        {"name": "cidr", "label": "Faixa (CIDR)", "type": "cidr", "required": true, "example": "203.0.113.0/24"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "network_connections",
+        "filters": [{"field": "remote_address", "op": "cidr", "value": "{{cidr}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "direction", "remote_address", "remote_port", "sni"]
+      }
+    },
+    {
+      "id": "net_connections_to_port",
+      "category": "network",
+      "title": "Conexões para uma porta remota",
+      "description": "Conexões com a porta remota informada (ex.: 4444, 6667), em qualquer endereço.",
+      "mitre": ["T1571"],
+      "params": [
+        {"name": "port", "label": "Porta remota", "type": "port", "required": true, "example": "4444"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "network_connections",
+        "filters": [{"field": "remote_port", "op": "eq", "value": "{{port}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "remote_address", "remote_port", "sni"]
+      },
+      "live_discover": {"id": "hunt:ioc_connections_to_port", "vars": {"port": "{{port}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "net_tls_sni",
+      "category": "network",
+      "title": "Conexões TLS para um domínio (SNI)",
+      "description": "Conexões cujo nome de servidor TLS (SNI) contém o domínio informado, incluindo subdomínios.",
+      "mitre": ["T1071.001", "T1573"],
+      "params": [
+        {"name": "domain", "label": "Domínio", "type": "domain", "required": true, "example": "exemplo.com"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "network_connections",
+        "filters": [{"field": "sni", "op": "contains", "value": "{{domain}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "sni", "remote_address", "remote_port"]
+      },
+      "live_discover": {"id": "hunt:c2_sni_contains", "vars": {"text": "{{domain}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "dns_queries_for_domain",
+      "category": "network",
+      "title": "Consultas DNS a um domínio",
+      "description": "Consultas DNS cujo nome contém o domínio informado (o domínio e os subdomínios), com o processo que resolveu.",
+      "mitre": ["T1071.004"],
+      "params": [
+        {"name": "domain", "label": "Domínio", "type": "domain", "required": true, "example": "exemplo.com"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "dns_events",
+        "filters": [{"field": "query", "op": "contains", "value": "{{domain}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "query", "query_type", "resolver"]
+      },
+      "live_discover": {"id": "hunt:ioc_dns_query_history", "vars": {"domain": "{{domain}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "proc_children_of_process",
+      "category": "process",
+      "title": "Processos filhos de um processo",
+      "description": "Processos iniciados pelo processo de GUID informado (o GUID aparece nos detalhes da detecção e na árvore de processos).",
+      "mitre": ["T1059"],
+      "params": [
+        {"name": "guid", "label": "GUID do processo pai", "type": "guid", "required": true, "example": "4f1c2a9e-0000-0000-0000-000000000001"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "process_events",
+        "filters": [{"field": "parent_guid", "op": "eq", "value": "{{guid}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["path", "cmdline", "username", "pid", "ppid", "sha256"]
+      }
+    },
+    {
+      "id": "proc_executions_of_program",
+      "category": "process",
+      "title": "Execuções de um programa",
+      "description": "Processos cujo executável contém o nome ou o caminho informado (ex.: nc, /usr/bin/curl).",
+      "mitre": ["T1059", "T1204"],
+      "params": [
+        {"name": "process", "label": "Programa (nome ou caminho)", "type": "process", "required": true, "example": "nc"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "process_events",
+        "filters": [{"field": "path", "op": "contains", "value": "{{process}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["path", "cmdline", "username", "uid", "pid", "ppid", "sha256"]
+      }
+    },
+    {
+      "id": "proc_executions_of_sha256",
+      "category": "process",
+      "title": "Execuções de um hash",
+      "description": "Processos cujo binário tem o SHA-256 informado, com conta, grupo e linha de comando. Só as execuções em que o agente já tinha o hash em cache: a primeira de um binário novo pode vir sem ele (Onde um hash apareceu inclui detecções e antivírus).",
+      "mitre": ["T1204"],
+      "params": [
+        {"name": "sha256", "label": "SHA-256", "type": "sha256", "required": true, "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "process_events",
+        "filters": [{"field": "sha256", "op": "eq", "value": "{{sha256}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["path", "cmdline", "username", "groupname", "integrity", "pid", "ppid", "process_guid", "sha256"]
+      }
+    },
+    {
+      "id": "proc_executions_under_path",
+      "category": "process",
+      "title": "Execuções a partir de um diretório",
+      "description": "Processos cujo executável fica sob o diretório informado (ex.: /tmp/, /dev/shm/).",
+      "mitre": ["T1036", "T1204"],
+      "params": [
+        {"name": "path", "label": "Diretório", "type": "path", "required": true, "example": "/tmp/"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "process_events",
+        "filters": [{"field": "path", "op": "prefix", "value": "{{path}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["path", "cmdline", "username", "uid", "pid", "ppid", "sha256"]
+      }
+    },
+    {
+      "id": "proc_cmdline_contains",
+      "category": "process",
+      "title": "Linha de comando contém um texto",
+      "description": "Processos cuja linha de comando contém o texto informado, sem diferenciar maiúsculas.",
+      "mitre": ["T1059"],
+      "params": [
+        {"name": "text", "label": "Texto procurado", "type": "text", "required": true, "example": "base64 -d"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "process_events",
+        "filters": [{"field": "cmdline", "op": "contains", "value": "{{text}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["path", "cmdline", "username", "pid", "ppid", "sha256"]
+      },
+      "live_discover": {"id": "hunt:ioc_cmdline_contains", "vars": {"text": "{{text}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "auth_logins_from_ip",
+      "category": "auth",
+      "title": "Logins vindos de um endereço IP",
+      "description": "Sessões e autenticações (wtmp e linhas de autenticação) cuja origem é o IP informado.",
+      "mitre": ["T1021.004", "T1078"],
+      "params": [
+        {"name": "ip", "label": "IP de origem", "type": "ip", "required": true, "example": "203.0.113.10"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "user_events",
+        "filters": [{"field": "address", "op": "eq", "value": "{{ip}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["message", "address", "terminal", "uid"]
+      },
+      "live_discover": {"id": "hunt:lateral_logins_from_ip", "vars": {"ip": "{{ip}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "auth_user_sessions",
+      "category": "auth",
+      "title": "Sessões e autenticações de um usuário",
+      "description": "Eventos de login, logout, sudo e su cuja mensagem cita o usuário informado (user=<nome>).",
+      "mitre": ["T1078"],
+      "params": [
+        {"name": "user", "label": "Usuário", "type": "user", "required": true, "example": "root"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "user_events",
+        "filters": [{"field": "message", "op": "contains", "value": "user={{user}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["message", "address", "terminal"]
+      }
+    },
+    {
+      "id": "auth_failed_logins",
+      "category": "auth",
+      "title": "Falhas de login",
+      "description": "Tentativas de login recusadas (senha errada ou usuário inexistente), opcionalmente de um IP de origem.",
+      "mitre": ["T1110"],
+      "params": [
+        {"name": "ip", "label": "IP de origem (opcional)", "type": "ip", "required": false, "example": "203.0.113.10"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "user_events",
+        "filters": [
+          {"field": "message", "op": "contains", "value": "login_failed"},
+          {"field": "address", "op": "eq", "value": "{{ip}}"}
+        ],
+        "range": {"preset": "7d"},
+        "columns": ["message", "address", "terminal"]
+      },
+      "live_discover": {"id": "hunt:cred_brute_force_ssh", "vars": {}, "sistema": "linux"}
+    },
+    {
+      "id": "auth_account_changes",
+      "category": "auth",
+      "title": "Contas e grupos criados ou removidos",
+      "description": "Criação e remoção de usuários e grupos locais, com o processo que fez a mudança.",
+      "mitre": ["T1136", "T1531"],
+      "params": [],
+      "definition": {
+        "kind": "events",
+        "feed": "account_events",
+        "range": {"preset": "7d"},
+        "columns": ["entity", "action", "name", "exe"]
+      },
+      "live_discover": {"id": "hunt:persist_account_changes", "vars": {}, "sistema": "linux"}
+    },
+    {
+      "id": "file_writes_under_path",
+      "category": "persistence",
+      "title": "Arquivos escritos sob um caminho",
+      "description": "Arquivos criados, alterados, renomeados ou ligados sob o diretório informado, com o processo responsável.",
+      "mitre": ["T1105", "T1543"],
+      "params": [
+        {"name": "path", "label": "Diretório ou arquivo", "type": "path", "required": true, "example": "/etc/"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "file_events",
+        "filters": [
+          {"field": "target_path", "op": "prefix", "value": "{{path}}"},
+          {"field": "action", "op": "in", "value": ["create", "modify", "append", "rename", "link"]}
+        ],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "action", "target_path", "dest_path"]
+      },
+      "live_discover": {"id": "hunt:ioc_file_activity_under_path", "vars": {"path": "{{path}}"}, "sistema": "linux"}
+    },
+    {
+      "id": "persist_cron_changes",
+      "category": "persistence",
+      "title": "Alterações em tarefas agendadas (cron)",
+      "description": "Escritas sob /etc/cron* (crontab do sistema, cron.d, cron.daily...).",
+      "mitre": ["T1053.003"],
+      "params": [],
+      "definition": {
+        "kind": "events",
+        "feed": "file_events",
+        "filters": [
+          {"field": "target_path", "op": "prefix", "value": "/etc/cron"},
+          {"field": "action", "op": "in", "value": ["create", "modify", "append", "rename", "link"]}
+        ],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "action", "target_path"]
+      },
+      "live_discover": {"id": "agent:linux/persist_cron_suspicious_commands", "vars": {}, "sistema": "linux"}
+    },
+    {
+      "id": "persist_systemd_units",
+      "category": "persistence",
+      "title": "Unidades systemd criadas ou alteradas",
+      "description": "Escritas em /etc/systemd/system/ (serviços e timers instalados por administradores ou por um invasor).",
+      "mitre": ["T1543.002"],
+      "params": [],
+      "definition": {
+        "kind": "events",
+        "feed": "file_events",
+        "filters": [
+          {"field": "target_path", "op": "prefix", "value": "/etc/systemd/system/"},
+          {"field": "action", "op": "in", "value": ["create", "modify", "append", "rename", "link"]}
+        ],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "action", "target_path"]
+      },
+      "live_discover": {"id": "hunt:persist_recent_systemd_exec", "vars": {}, "sistema": "linux"}
+    },
+    {
+      "id": "persist_authorized_keys",
+      "category": "persistence",
+      "title": "Alterações em chaves SSH autorizadas",
+      "description": "Qualquer escrita num arquivo authorized_keys (acesso SSH persistente).",
+      "mitre": ["T1098.004"],
+      "params": [],
+      "definition": {
+        "kind": "events",
+        "feed": "file_events",
+        "filters": [{"field": "target_path", "op": "contains", "value": "authorized_keys"}],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "action", "target_path", "uid"]
+      },
+      "live_discover": {"id": "hunt:persist_authorized_keys_writes", "vars": {}, "sistema": "linux"}
+    },
+    {
+      "id": "persist_windows_run_keys",
+      "category": "persistence",
+      "title": "Chaves Run do registro alteradas (Windows)",
+      "description": "Mudanças observadas pela integridade de arquivos e registro do Windows Server em chaves ...\\CurrentVersion\\Run*.",
+      "mitre": ["T1547.001"],
+      "params": [],
+      "definition": {
+        "kind": "events",
+        "feed": "fim_events",
+        "filters": [{"field": "path", "op": "contains", "value": "\\CurrentVersion\\Run"}],
+        "range": {"preset": "7d"},
+        "columns": ["change", "path", "value_name", "process", "user"]
+      },
+      "live_discover": {
+        "id": "windows:registry_key",
+        "vars": {"key": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run"},
+        "sistema": "windows"
+      }
+    },
+    {
+      "id": "cont_containers_of_image",
+      "category": "containers",
+      "title": "Contêineres de uma imagem",
+      "description": "Início, parada e mudanças de contêineres cuja imagem contém o nome informado (ex.: nginx, registry/app:1.2).",
+      "mitre": ["T1610"],
+      "params": [
+        {"name": "image", "label": "Imagem", "type": "image", "required": true, "example": "nginx"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "container_events",
+        "filters": [{"field": "image", "op": "contains", "value": "{{image}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["action", "image", "name", "container_id"]
+      },
+      "live_discover": {"id": "agent:linux/cont_container_inventory", "vars": {}, "sistema": "linux"}
+    },
+    {
+      "id": "cont_detections_of_image",
+      "category": "containers",
+      "title": "Detecções em contêineres de uma imagem",
+      "description": "Detecções ocorridas dentro de contêineres cuja imagem contém o nome informado.",
+      "mitre": ["T1610", "T1611"],
+      "params": [
+        {"name": "image", "label": "Imagem", "type": "image", "required": true, "example": "nginx"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "detections",
+        "filters": [{"field": "image_name", "op": "contains", "value": "{{image}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["name", "severity", "image_name", "container_name", "exe"]
+      }
+    },
+    {
+      "id": "cont_network_of_container",
+      "category": "containers",
+      "title": "Conexões de rede de um contêiner",
+      "description": "Conexões feitas por um contêiner (ID completo ou o início dele, como mostra a lista de contêineres).",
+      "mitre": ["T1071"],
+      "params": [
+        {"name": "container", "label": "ID do contêiner", "type": "container", "required": true, "example": "3f2a9c1b7d4e"}
+      ],
+      "definition": {
+        "kind": "events",
+        "feed": "network_connections",
+        "filters": [{"field": "container_id", "op": "prefix", "value": "{{container}}"}],
+        "range": {"preset": "7d"},
+        "columns": ["exe", "remote_address", "remote_port", "sni", "container_id"]
+      }
+    }
+  ]
+}

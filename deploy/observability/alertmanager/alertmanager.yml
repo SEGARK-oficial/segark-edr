@@ -1,0 +1,40 @@
+# Alertmanager of the observability overlay. entrypoint.sh renders this file at start:
+#   * OPENEDR_ALERT_WEBHOOK_URL set   -> receiver `default` posts to it (Alertmanager webhook JSON,
+#     the URL is written to a 0600 file on the container's tmpfs and read through url_file);
+#   * OPENEDR_ALERT_WEBHOOK_URL empty -> the lines marked OPENEDR_WEBHOOK are dropped and `default`
+#     becomes a null receiver: alerts are only visible in Prometheus/Alertmanager/Grafana.
+route:
+  receiver: default
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: default
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers: ['severity="warning"']
+      receiver: default
+      repeat_interval: 12h
+
+inhibit_rules:
+  # A critical alert mutes the warnings of the same service.
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [service]
+  # A store that is down explains the failing feeds, 5xx and stalled ingest.
+  - source_matchers: ['alertname=~"OpenEDRClickHouseDown|OpenEDRPostgresDown"']
+    target_matchers: ['alertname=~"OpenEDRFeedStorageUnavailable|OpenEDRFeedDatabaseUnavailable|OpenEDRFeedInsertLatencyHigh|OpenEDRHigh5xxRate.*|OpenEDRIngestStalled|OpenEDRBackendDependencyDown"']
+  # No gateway at all explains a stalled ingest.
+  - source_matchers: ['alertname="OpenEDRGatewayDown"']
+    target_matchers: ['alertname=~"OpenEDRIngestStalled|OpenEDRGatewayReplicaDown"']
+  - source_matchers: ['alertname="OpenEDRApiDown"']
+    target_matchers: ['alertname=~"OpenEDRApiReplicaDown|OpenEDRSignerMetricsMissing|OpenEDRAuditAnchorStale"']
+
+receivers:
+  - name: default
+    webhook_configs: # OPENEDR_WEBHOOK
+      - url_file: /tmp/alertmanager/webhook-url # OPENEDR_WEBHOOK
+        send_resolved: true # OPENEDR_WEBHOOK
+        max_alerts: 50 # OPENEDR_WEBHOOK

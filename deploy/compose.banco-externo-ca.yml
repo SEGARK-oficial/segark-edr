@@ -1,0 +1,19 @@
+# Optional, on top of compose.banco-externo.yml: the signer checks the external PostgreSQL's certificate
+# (sslmode=verify-full: chain up to the CA and the host name OPENEDR_PG_HOST, which must appear in the
+# certificate's subjectAltName, DNS or IP). Guide: docs/BANCO-EXTERNO.md, Passo 1.3.
+#
+#   COMPOSE_FILE=docker-compose.yml:compose.banco-externo.yml:compose.banco-externo-ca.yml
+#   OPENEDR_PG_CA_FILE=/opt/openedr/pg-ca.pem    # CA certificate(s), PEM, readable by UID 65532
+#
+# Needs a signer image with TLS support (newer than 0.1.0). OPENEDR_SIGNER_PG_SSLMODE is ignored here.
+services:
+  signer:
+    environment:
+      OPENEDR_SIGNER_DATABASE_URL: postgres://openedr_signer:${OPENEDR_SIGNER_DB_PASSWORD:?run openedr gen-secrets}@${OPENEDR_PG_HOST:?set OPENEDR_PG_HOST}:${OPENEDR_PG_PORT:-5432}/openedr?sslmode=verify-full&sslrootcert=/run/openedr/pg-ca.pem
+    volumes:
+      - type: bind
+        source: ${OPENEDR_PG_CA_FILE:?set OPENEDR_PG_CA_FILE to the PostgreSQL CA certificate (PEM)}
+        target: /run/openedr/pg-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false

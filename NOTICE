@@ -1,0 +1,29 @@
+SEGARK EDR platform
+===================
+
+Copyright (c) 2026 Segark Consulting LTDA (CNPJ 64.471.727/0001-30).
+
+This repository contains the SEGARK EDR platform (agent-gateway, management API, console,
+deployment). It is licensed under the Elastic License 2.0; see LICENSE, and LICENSING.md for a
+plain-language summary. "SEGARK" and "SEGARK EDR" are names of Segark Consulting LTDA.
+
+The SEGARK endpoint agent (Linux and Windows sensor) and the platform's signer service are not part
+of this repository. They are distributed only in binary form (signed packages and a prebuilt signer
+container image) under the SEGARK agent EULA.
+
+Third-party software
+--------------------
+The platform is built on open-source components; the complete list, with versions and licenses, is
+THIRD_PARTY_LICENSES.md (regenerate it with scripts/third_party_licenses.py). Each keeps its own
+license. Notes on components with obligations beyond attribution:
+
+* psycopg / psycopg-binary (LGPL-3.0-only): used unmodified as a dynamically loaded library; the
+  backend image can be rebuilt against any compatible psycopg release (backend/uv.lock).
+* psycopg-binary bundles libpq (PostgreSQL License).
+* certifi (MPL-2.0): used unmodified.
+* Container base images (PostgreSQL, ClickHouse, nginx, Python, distroless) and the optional
+  observability images (Prometheus, Alertmanager, postgres-exporter, Grafana) are used unmodified,
+  pulled by digest from their publishers, and run as separate programs; their packages are under
+  their own licenses (Grafana: AGPL-3.0).
+
+backend/tests/fixtures/agent/ holds copies of the agent's example configuration files used by tests.

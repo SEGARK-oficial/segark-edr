@@ -1,0 +1,786 @@
+/* Live Discover (docs/features/live-discover.md): the catalogue (cards by category, filters on top) and the
+   execution page of one query (1. parâmetros, 2. alvo, 3. executar e resultados); schema reference in a drawer.
+   Tokens only (styles.css), so both themes follow. */
+
+/* ------------------------------------------------------------------ execution page */
+
+.ld-run-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* step number in front of a card title */
+.ld-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  vertical-align: 0.1em;
+}
+
+/* ------------------------------------------------------------------ catalogue: filters */
+
+.ld-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.ld-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+.ld-filters-search {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.ld-filters-category {
+  max-width: 14rem;
+}
+
+.ld-filters-count {
+  margin-left: auto;
+}
+
+.ld-os-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ld-more-filters > summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  width: fit-content;
+}
+
+.ld-more-filters-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding-top: var(--space-2);
+}
+
+.ld-more-filters-body select {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.ld-filter-count {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-bold);
+}
+
+.ld-load-warning {
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-fg);
+}
+
+/* ------------------------------------------------------------------ catalogue: sections and cards */
+
+.ld-section {
+  /* A long catalogue renders the sections off screen lazily. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20rem;
+}
+
+.ld-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ld-section-hint {
+  margin: 0 0 var(--space-2);
+}
+
+.ld-group-count {
+  min-width: 1.6rem;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-bg);
+  color: var(--neutral-fg);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ld-cards,
+.ld-tables,
+.ld-columns,
+.ld-device-list,
+.ld-target-devices ul,
+.ld-save-vars ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ld-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-3);
+}
+
+.ld-cards-compact {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.ld-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+
+.ld-card:hover,
+.ld-card:focus-within {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-sm, var(--shadow-xs));
+}
+
+.ld-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--fs-2xs);
+}
+
+.ld-card-title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-snug);
+}
+
+/* The title's link covers the card: one tab stop, one name, the whole card clickable. */
+.ld-card-link {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.ld-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ld-card-link:focus-visible {
+  outline: none;
+}
+
+.ld-card:has(.ld-card-link:focus-visible) {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 2px;
+}
+
+.ld-card-desc {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.ld-card-meta {
+  margin-top: auto;
+  padding-top: var(--space-1);
+}
+
+/* platform / origin / destination chips (smaller than badges: they repeat on every card) */
+.ld-os-marks {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.ld-os,
+.ld-engine,
+.ld-params {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 18px;
+  color: var(--text-muted);
+  background: var(--surface-2);
+}
+
+.ld-os-linux {
+  color: var(--info-fg);
+  background: var(--info-soft);
+  border-color: var(--info-border);
+}
+
+.ld-os-windows {
+  color: var(--neutral-fg);
+  background: var(--neutral-bg);
+  border-color: var(--neutral-border);
+}
+
+.ld-engine {
+  color: var(--success-fg, var(--text-muted));
+  background: var(--success-soft, var(--surface-2));
+  border-color: var(--success-border, var(--border));
+}
+
+.ld-params {
+  font-weight: var(--fw-regular);
+}
+
+.ld-empty-group {
+  padding: var(--space-2);
+}
+
+.ld-badges .badge {
+  font-size: var(--fs-2xs);
+}
+
+/* ------------------------------------------------------------------ parameters */
+
+.ld-optional {
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+  text-transform: lowercase;
+}
+
+.ld-variable.has-match {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: start;
+}
+
+.ld-variable.has-match .ld-var-hint {
+  grid-column: 1 / -1;
+}
+
+/* the comparison sits on the input's row, under the field's label */
+.ld-match {
+  margin-top: 1.55rem;
+}
+
+.ld-var-hint {
+  margin: var(--space-1) 0 0;
+  color: var(--info-fg);
+}
+
+.ld-cidr-warning {
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-fg);
+}
+
+.ld-save-vars {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ld-save-var {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.ld-save-modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+
+/* ------------------------------------------------------------------ query panel */
+
+.ld-query-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ld-kind {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ld-description {
+  margin: 0;
+  max-width: 75ch;
+}
+
+.ld-tables-used {
+  margin: 0;
+}
+
+.ld-tables-used .link-button {
+  font-weight: var(--fw-regular);
+}
+
+.ld-more > summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  width: fit-content;
+}
+
+.ld-more[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.ld-variables {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.ld-variables legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--fw-semibold);
+}
+
+.ld-variables-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-3);
+}
+
+.ld-variable input {
+  width: 100%;
+  font-family: var(--mono);
+}
+
+.ld-sql-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+
+.ld-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ld-sql-head .copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ld-sql-view {
+  margin: 0;
+  padding: var(--space-3);
+  max-height: 22rem;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.ld-sql {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+  overflow-x: auto;
+  resize: vertical;
+}
+
+.ld-sql-edit .field-hint {
+  display: block;
+  margin: var(--space-1) 0 0;
+}
+
+/* ------------------------------------------------------------------ schema drawer */
+
+.ld-schema .h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.ld-table {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ld-table-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.ld-table-head .badge {
+  font-size: var(--fs-2xs);
+}
+
+.ld-table-desc {
+  margin: 0 0 0 2rem;
+}
+
+.ld-table-body {
+  padding: var(--space-1) 0 var(--space-2) 2rem;
+}
+
+.ld-table-body p {
+  margin: var(--space-1) 0;
+}
+
+.ld-columns li {
+  font-size: var(--fs-sm);
+}
+
+.ld-columns .link-button {
+  font-weight: var(--fw-regular);
+}
+
+/* ------------------------------------------------------------------ target and run */
+
+.ld-os-hint {
+  margin: 0;
+}
+
+.ld-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ld-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.ld-picker .search-input {
+  max-width: 28rem;
+}
+
+.ld-device-list {
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+
+.ld-device-list li {
+  padding: 2px 0;
+}
+
+.ld-device-list .check {
+  gap: var(--space-2);
+}
+
+.ld-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ld-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.ld-chip:hover {
+  border-color: var(--danger);
+}
+
+.ld-target-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.ld-target-summary.over {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.ld-target-count {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: var(--fw-medium);
+}
+
+.ld-meter,
+.ld-progress {
+  display: block;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.ld-meter > span,
+.ld-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width var(--dur) var(--ease);
+}
+
+.ld-meter > span.over {
+  background: var(--danger);
+}
+
+.ld-progress > span {
+  background: var(--health-good);
+}
+
+.ld-target-devices > summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--primary);
+  width: fit-content;
+}
+
+.ld-target-devices ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 2px var(--space-3);
+  max-height: 10rem;
+  overflow-y: auto;
+  padding-top: var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+.ld-runbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft);
+}
+
+.ld-comment {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+
+.ld-comment input {
+  width: 100%;
+}
+
+.ld-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.ld-blockers {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) 1.75rem;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+  color: var(--warning-fg);
+}
+
+/* ------------------------------------------------------------------ results */
+
+.ld-results-anchor {
+  scroll-margin-top: var(--space-4);
+}
+
+.ld-run-meta {
+  margin: 0;
+}
+
+.ld-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.ld-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+button.ld-stat {
+  cursor: pointer;
+}
+
+button.ld-stat:hover {
+  background: var(--row-hover);
+}
+
+.ld-stat.active {
+  background: var(--row-selected);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.ld-stat-success {
+  border-left-color: var(--health-good);
+}
+
+.ld-stat-info {
+  border-left-color: var(--primary);
+}
+
+.ld-stat-neutral {
+  border-left-color: var(--health-unknown);
+}
+
+.ld-stat-danger {
+  border-left-color: var(--health-bad);
+}
+
+.ld-stat-rows {
+  border-left-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.ld-stat-value {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lh-tight);
+}
+
+.ld-stat-label {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.ld-rows-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ld-cell {
+  display: inline-block;
+  max-width: 36rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ld-host-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.ld-message {
+  max-width: 32rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* a time window variable: presets, and the number only for "Outro valor" */
+.ld-window {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.ld-window input {
+  width: 7rem;
+}

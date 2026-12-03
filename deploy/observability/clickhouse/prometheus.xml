@@ -1,0 +1,13 @@
+<!-- Mounted by observability/compose.observability.yml into the clickhouse service's config.d.
+     ClickHouse's built-in Prometheus endpoint on :9363/metrics, reachable only on the internal
+     `backend` network (no published port). Unauthenticated: it exposes counters, never data. -->
+<clickhouse>
+    <prometheus>
+        <endpoint>/metrics</endpoint>
+        <port>9363</port>
+        <metrics>true</metrics>
+        <events>true</events>
+        <asynchronous_metrics>true</asynchronous_metrics>
+        <errors>true</errors>
+    </prometheus>
+</clickhouse>

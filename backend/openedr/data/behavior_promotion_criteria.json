@@ -1,0 +1,18 @@
+{
+ "formato": 1,
+ "descricao": "Critérios PADRÃO (conservadores) para PROPOR a promoção de uma regra comportamental de sombra para alerta (chunk behavior v2, rules → alert na versão carregada). Uma regra só entra na proposta se cumprir TODOS. A proposta é para revisão humana: medir.py nunca aplica nada. Copie este arquivo para mudar um limite e passe com --criterios (registre o motivo na revisão). Significado de cada chave: docs/eficacia/LABORATORIO_E_SOMBRA.md §7.",
+ "janela_min_dias": 7,
+ "hosts_min": 10,
+ "obs_por_host_dia_max": 0.02,
+ "hosts_distintos_max": 2,
+ "confianca_permitida": ["medium", "high"],
+ "exigir_revisao_para_experimental": true,
+ "exigir_deteccao_laboratorio": true,
+ "taxa_laboratorio_min": 1.0,
+ "laboratorio_mesmo_pacote": true,
+ "saude_host": {
+  "engine_failures_max": 0,
+  "fracao_descartes_fila_max": 0.001,
+  "observacoes_descartadas_max": 0
+ }
+}

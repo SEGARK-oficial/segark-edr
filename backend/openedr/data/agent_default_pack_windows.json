@@ -1,0 +1,404 @@
+{
+ "format": "openedr-pack/1",
+ "name": "windows-baseline",
+ "source": "Pack padrão do agente Windows (crates/windows/22_live_query/packs/default-pack-windows.json)",
+ "decorators_note": null,
+ "queries": [
+  {
+   "id": "windows/windows_run_keys",
+   "pack": "windows",
+   "name": "windows_run_keys",
+   "sql": "SELECT key, name, type, data, mtime FROM registry WHERE key IN ('HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\RunOnce', 'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce') AND type <> 'subkey'",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Run/RunOnce autostart values of the machine (64/32-bit views) and of every loaded user hive.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "registry"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1547.001"
+   ],
+   "cost": "low",
+   "requires": [
+    "registry"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_winlogon",
+   "pack": "windows",
+   "name": "windows_winlogon",
+   "sql": "SELECT name, data, mtime FROM registry WHERE key = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon' AND name IN ('Shell', 'Userinit', 'Taskman', 'AppSetup')",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Winlogon helper values (Shell, Userinit) often hijacked for persistence.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "registry"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1547.004"
+   ],
+   "cost": "low",
+   "requires": [
+    "registry"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_ifeo_debuggers",
+   "pack": "windows",
+   "name": "windows_ifeo_debuggers",
+   "sql": "SELECT key, name, data FROM registry WHERE key LIKE 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\%' AND name IN ('Debugger', 'GlobalFlag')",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Image File Execution Options debuggers and silent-process-exit flags.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "registry"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1546.012"
+   ],
+   "cost": "medium",
+   "requires": [
+    "registry"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_services",
+   "pack": "windows",
+   "name": "windows_services",
+   "sql": "SELECT name, display_name, path, start_type, user FROM services",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Win32 services with binary path, start type and account.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "services"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1543.003"
+   ],
+   "cost": "low",
+   "requires": [
+    "services"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_scheduled_tasks",
+   "pack": "windows",
+   "name": "windows_scheduled_tasks",
+   "sql": "SELECT name, path, enabled, hidden, action FROM scheduled_tasks",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Scheduled tasks (all folders, hidden included) with their exec actions.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "scheduled_tasks"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1053.005"
+   ],
+   "cost": "medium",
+   "requires": [
+    "scheduled_tasks"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_startup_items",
+   "pack": "windows",
+   "name": "windows_startup_items",
+   "sql": "SELECT name, command, location, user FROM startup_items",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Startup commands reported by WMI (Win32_StartupCommand): Run keys and Startup folders.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "startup_items"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1547.001"
+   ],
+   "cost": "low",
+   "requires": [
+    "startup_items"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_wmi_event_filters",
+   "pack": "windows",
+   "name": "windows_wmi_event_filters",
+   "sql": "SELECT name, query, query_language, event_namespace FROM wmi_event_filters",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "WMI permanent event filters (root\\subscription).",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "wmi_event_filters"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1546.003"
+   ],
+   "cost": "low",
+   "requires": [
+    "wmi_event_filters"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_wmi_cli_consumers",
+   "pack": "windows",
+   "name": "windows_wmi_cli_consumers",
+   "sql": "SELECT name, command_line_template, executable_path FROM wmi_cli_event_consumers",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "WMI CommandLineEventConsumer persistence.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "wmi_cli_event_consumers"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1546.003"
+   ],
+   "cost": "low",
+   "requires": [
+    "wmi_cli_event_consumers"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_wmi_script_consumers",
+   "pack": "windows",
+   "name": "windows_wmi_script_consumers",
+   "sql": "SELECT name, scripting_engine, script_file_name, script_text FROM wmi_script_event_consumers",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "WMI ActiveScriptEventConsumer persistence.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "wmi_script_event_consumers"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1546.003"
+   ],
+   "cost": "low",
+   "requires": [
+    "wmi_script_event_consumers"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_wmi_bindings",
+   "pack": "windows",
+   "name": "windows_wmi_bindings",
+   "sql": "SELECT consumer, filter FROM wmi_filter_consumer_binding",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "WMI filter-to-consumer bindings (an active subscription).",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "wmi_filter_consumer_binding"
+   ],
+   "functions": [],
+   "category": "persistence",
+   "mitre": [
+    "T1546.003"
+   ],
+   "cost": "low",
+   "requires": [
+    "wmi_filter_consumer_binding"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_installed_programs",
+   "pack": "windows",
+   "name": "windows_installed_programs",
+   "sql": "SELECT name, version, publisher, install_location, install_date, identifying_number, source FROM installed_programs",
+   "interval": 86400,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Programs registered in the Uninstall keys (machine 64/32-bit and user hives).",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "installed_programs"
+   ],
+   "functions": [],
+   "category": "inventory",
+   "mitre": [
+    "T1518"
+   ],
+   "cost": "low",
+   "requires": [
+    "installed_programs"
+   ],
+   "privilege": "none",
+   "enabled": true
+  },
+  {
+   "id": "windows/windows_logged_in_users",
+   "pack": "windows",
+   "name": "windows_logged_in_users",
+   "sql": "SELECT session_id, user, domain, station, state FROM logged_in_users WHERE user <> ''",
+   "interval": 3600,
+   "platform": "windows",
+   "removed": true,
+   "snapshot": false,
+   "denylist": true,
+   "version": null,
+   "shard": null,
+   "description": "Interactive and remote sessions (WTS) with their user.",
+   "value": null,
+   "tag": "DataLake",
+   "discovery": [],
+   "supported": true,
+   "unsupported_reason": null,
+   "tables": [
+    "logged_in_users"
+   ],
+   "functions": [],
+   "category": "privilege",
+   "mitre": [
+    "T1078"
+   ],
+   "cost": "low",
+   "requires": [
+    "logged_in_users"
+   ],
+   "privilege": "none",
+   "enabled": true
+  }
+ ]
+}

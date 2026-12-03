@@ -1,0 +1,7 @@
+<!-- The platform authenticates as the dedicated `openedr` user (CLICKHOUSE_USER). The built-in
+     `default` user, which has no password, is removed instead of relying on network restrictions. -->
+<clickhouse>
+    <users>
+        <default remove="remove"/>
+    </users>
+</clickhouse>

@@ -1,0 +1,137 @@
+{
+  "backend": {
+    "base_url": "https://sensor-api.example.com",
+    "command_app_ids": ["LiveQuery", "LiveTerminal", "CORE", "ISOLATION"]
+  },
+  "tls": {
+    "ca_bundle": "/etc/sensor-spl/ca.pem",
+    "spki_pins": [
+      "1111111111111111111111111111111111111111111111111111111111111111",
+      "2222222222222222222222222222222222222222222222222222222222222222"
+    ],
+    "revocation_policy": "off"
+  },
+  "transport": {
+    "keep_alive": {
+      "enabled": true,
+      "max_idle_per_host": 2,
+      "idle_timeout_secs": 30,
+      "max_requests_per_conn": 100,
+      "max_conn_age_secs": 600
+    }
+  },
+  "wan": {
+    "daily_budget_bytes": 4000000000,
+    "alert_reserve_bytes": 52428800
+  },
+  "paths": {
+    "state_dir": "/var/lib/sensor-spl/agentd",
+    "action_keys_file": "/etc/sensor-spl/agentd-action-keys.json",
+    "status_file": "/var/lib/sensor-spl/agentd-status.json"
+  },
+  "enroll": {
+    "token_file": "/var/lib/sensor-spl/enroll.token",
+    "max_attempts": 6,
+    "total_deadline_secs": 600
+  },
+  "intervals": {
+    "command_poll_secs": 120,
+    "command_poll_min_secs": 15,
+    "command_poll_max_secs": 300,
+    "status_secs": 900,
+    "telemetry_flush_secs": 15,
+    "session_check_secs": 60,
+    "refresh_skew_secs": 300,
+    "status_file_secs": 10,
+    "shutdown_grace_secs": 20
+  },
+  "telemetry": {
+    "enabled": true,
+    "batch_items": 2000,
+    "queue_max_batches": 100000,
+    "queue_max_bytes": 1073741824,
+    "queue_ttl_secs": 1209600,
+    "start_splay_ms": 30000,
+    "packs": null,
+    "datafeed": true
+  },
+  "actions": {
+    "max_concurrent": 4,
+    "default_timeout_secs": 60,
+    "auth_max_clock_skew_secs": 120,
+    "auth_max_ttl_secs": 900,
+    "auth_max_timeout_secs": 3600,
+    "replay_max_entries": 4096
+  },
+  "sensor": {
+    "socket": "/run/sensor-spl/agentd-sensor.sock",
+    "allowed_uids": [0],
+    "ipc_group": "sensor-spl-ipc",
+    "queue_messages": 4096,
+    "event_store_max_bytes": 16777216,
+    "event_store_max_age_secs": 3600,
+    "journal_size_limit_bytes": 67108864,
+    "connected_timeout_secs": 30
+  },
+  "isolation": {
+    "control_socket": "/run/sensor-spl-isolation/control.sock"
+  },
+  "policy": {
+    "enabled": false,
+    "keys_file": "/etc/sensor-spl/policy-keys.json",
+    "check_interval_secs": 21600,
+    "min_interval_secs": 300,
+    "dir": "/var/lib/sensor-spl/agentd/policy",
+    "retain_generations": 3,
+    "max_chunk_bytes": 8388608,
+    "max_policy_bytes": 33554432,
+    "piece_bytes": 524288,
+    "control_socket": "/run/sensor-spl-control/sensor-control.sock",
+    "control_inline": true,
+    "control_timeout_secs": 30,
+    "respect_budget": true,
+    "max_validity_secs": 34560000,
+    "clock_skew_secs": 300,
+    "flag_defaults_file": "/opt/sensor-spl/share/flags-default.json",
+    "flags_file": "/run/sensor-spl/flags.json",
+    "allowlists_file": "/run/sensor-spl/allowlists.json",
+    "isolation_exceptions_file": "/run/sensor-spl/isolation-exceptions.json",
+    "data_collection_file": "/run/sensor-spl/data_collection.json",
+    "antimalware_file": "/run/sensor-spl/antimalware.json"
+  },
+  "log_sources": {
+    "enabled": true,
+    "allowed_prefixes": ["/var/log", "/var/run", "/run"],
+    "poll_interval_ms": 1000,
+    "max_events_per_sec": 200,
+    "max_line_bytes": 4096,
+    "max_read_bytes_per_poll": 4194304,
+    "initial_tail_bytes": 65536,
+    "utmp": {
+      "enabled": true,
+      "utmp_path": "/var/run/utmp",
+      "wtmp_path": "/var/log/wtmp",
+      "layout": "auto",
+      "max_utmp_bytes": 1048576,
+      "backfill_secs": 3600
+    },
+    "files": {
+      "enabled": true,
+      "paths": ["/var/log/auth.log", "/var/log/secure", "/var/log/syslog", "/var/log/messages"]
+    },
+    "journal": {
+      "enabled": false,
+      "binary": "/usr/bin/journalctl",
+      "profile": "auth",
+      "max_line_bytes": 65536,
+      "backoff_min_secs": 1,
+      "backoff_max_secs": 300
+    }
+  },
+  "files": {
+    "read_prefixes": ["/var/log"],
+    "write_prefixes": ["/var/lib/sensor-spl/downloads"],
+    "max_upload_bytes": 67108864,
+    "max_download_bytes": 536870912
+  }
+}

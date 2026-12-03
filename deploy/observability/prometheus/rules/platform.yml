@@ -1,0 +1,276 @@
+# SEGARK EDR platform alerts (gateway, management API, ingest, agents, actions, signer, audit).
+# Metric names: backend/openedr/metrics.py. Every alert has `severity` (critical|warning) and a
+# `runbook` annotation pointing to docs/OPERATIONS.md ("Observability" > "Runbooks").
+# Thresholds are starting points for a fleet of hundreds to a few thousand agents: tune them in a
+# copy of this file mounted over it, never by editing `for:` to silence an alert.
+groups:
+  - name: openedr-availability
+    rules:
+      # Docker DNS drops a stopped container's record, so its target disappears instead of reporting
+      # up=0: "no healthy replica" is absent(up == 1).
+      - alert: OpenEDRGatewayDown
+        expr: absent(up{job="gateway"} == 1)
+        for: 2m
+        labels: {severity: critical, service: gateway}
+        annotations:
+          summary: No agent-gateway replica answers
+          description: >-
+            Prometheus has found no healthy agent-gateway replica for 2 minutes. Agents cannot
+            enroll, refresh sessions, report status, send telemetry or fetch commands; they keep
+            their queues and retry.
+          runbook: docs/OPERATIONS.md#runbook-gateway-or-api-down
+
+      - alert: OpenEDRGatewayReplicaDown
+        expr: up{job="gateway"} == 0
+        for: 5m
+        labels: {severity: warning, service: gateway}
+        annotations:
+          summary: Gateway replica {{ $labels.instance }} does not answer /metrics
+          description: One agent-gateway replica has failed its scrape for 5 minutes; the others carry the load.
+          runbook: docs/OPERATIONS.md#runbook-gateway-or-api-down
+
+      - alert: OpenEDRApiDown
+        expr: absent(up{job="api"} == 1)
+        for: 2m
+        labels: {severity: critical, service: api}
+        annotations:
+          summary: No management API replica answers
+          description: >-
+            Prometheus has found no healthy management API replica for 2 minutes. The console is
+            down, no action can be requested or approved, and expiry/audit-anchor maintenance stops.
+          runbook: docs/OPERATIONS.md#runbook-gateway-or-api-down
+
+      - alert: OpenEDRApiReplicaDown
+        expr: up{job="api"} == 0
+        for: 5m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: API replica {{ $labels.instance }} does not answer /metrics
+          description: One management API replica has failed its scrape for 5 minutes.
+          runbook: docs/OPERATIONS.md#runbook-gateway-or-api-down
+
+      - alert: OpenEDRBackendDependencyDown
+        expr: max by (service, dependency) (openedr_dependency_up) == 0
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }} cannot reach {{ $labels.dependency }}"
+          description: The readiness probe of every {{ $labels.service }} replica reports {{ $labels.dependency }} unreachable.
+          runbook: docs/OPERATIONS.md#runbook-backend-dependency-down
+
+  - name: openedr-http
+    rules:
+      - alert: OpenEDRHigh5xxRate
+        expr: |
+          (
+            sum by (app) (rate(openedr_http_requests_total{status=~"5..", route!~"/metrics|/health/.*|/api/health/.*"}[5m]))
+            /
+            sum by (app) (rate(openedr_http_requests_total{route!~"/metrics|/health/.*|/api/health/.*"}[5m]))
+          ) > 0.05
+          and
+          sum by (app) (rate(openedr_http_requests_total{route!~"/metrics|/health/.*|/api/health/.*"}[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning, service: "{{ $labels.app }}"}
+        annotations:
+          summary: "{{ $labels.app }}: {{ $value | humanizePercentage }} of requests fail with 5xx"
+          description: More than 5% of {{ $labels.app }} requests (health and metrics excluded) answered 5xx for 10 minutes.
+          runbook: docs/OPERATIONS.md#runbook-high-5xx-rate
+
+      - alert: OpenEDRHigh5xxRateCritical
+        expr: |
+          (
+            sum by (app) (rate(openedr_http_requests_total{status=~"5..", route!~"/metrics|/health/.*|/api/health/.*"}[5m]))
+            /
+            sum by (app) (rate(openedr_http_requests_total{route!~"/metrics|/health/.*|/api/health/.*"}[5m]))
+          ) > 0.25
+          and
+          sum by (app) (rate(openedr_http_requests_total{route!~"/metrics|/health/.*|/api/health/.*"}[5m])) > 0.1
+        for: 5m
+        labels: {severity: critical, service: "{{ $labels.app }}"}
+        annotations:
+          summary: "{{ $labels.app }}: {{ $value | humanizePercentage }} of requests fail with 5xx"
+          description: More than 25% of {{ $labels.app }} requests answered 5xx for 5 minutes.
+          runbook: docs/OPERATIONS.md#runbook-high-5xx-rate
+
+  - name: openedr-ingest
+    rules:
+      - alert: OpenEDRFeedStorageUnavailable
+        expr: sum(rate(openedr_gateway_feed_batches_total{result="storage_unavailable"}[5m])) > 0
+        for: 5m
+        labels: {severity: critical, service: clickhouse}
+        annotations:
+          summary: Feed batches fail with storage_unavailable (ClickHouse inserts)
+          description: >-
+            The gateway has answered 503 storage_unavailable to feed batches for 5 minutes
+            ({{ $value | humanize }} batches/s): telemetry and detections are not stored. Agents keep
+            their queues (14-day TTL) and resend, so nothing is lost while the outage is shorter.
+          runbook: docs/OPERATIONS.md#runbook-feed-storage-unavailable
+
+      - alert: OpenEDRFeedDatabaseUnavailable
+        expr: sum(rate(openedr_gateway_feed_batches_total{result="database_unavailable"}[5m])) > 0
+        for: 5m
+        labels: {severity: critical, service: postgres}
+        annotations:
+          summary: Feed batches fail with database_unavailable (PostgreSQL)
+          description: The gateway cannot record feed batches in PostgreSQL ({{ $value | humanize }} batches/s fail).
+          runbook: docs/OPERATIONS.md#runbook-feed-storage-unavailable
+
+      - alert: OpenEDRFeedBatchQuarantined
+        expr: sum(increase(openedr_gateway_feed_batches_total{result=~"quarantined|quarantine_braked"}[15m])) > 0
+        labels: {severity: warning, service: gateway}
+        annotations:
+          summary: Feed batches were quarantined
+          description: >-
+            Feed batches were acknowledged without being completed in the last 15 minutes
+            (their own content fails, or they failed too many times): the agent moved on, the batch waits in
+            feed_quarantine for a replay. Their alerts, logins or action results may be missing.
+          runbook: docs/OPERATIONS.md#runbook-feed-batch-quarantined
+
+      - alert: OpenEDRFeedBatchesRejected
+        expr: |
+          sum(rate(openedr_gateway_feed_batches_total{result=~"rejected_.*"}[15m]))
+          / sum(rate(openedr_gateway_feed_batches_total[15m])) > 0.1
+          and sum(rate(openedr_gateway_feed_batches_total[15m])) > 0.05
+        for: 15m
+        labels: {severity: warning, service: gateway}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of feed batches are rejected"
+          description: More than 10% of feed batches were rejected (4xx) for 15 minutes; see openedr_gateway_feed_batches_total by result.
+          runbook: docs/OPERATIONS.md#runbook-feed-batches-rejected
+
+      - alert: OpenEDRAgentCredentialRejectionsSpike
+        expr: sum by (reason) (increase(openedr_gateway_auth_failures_total[10m])) > 100
+        for: 5m
+        labels: {severity: warning, service: gateway}
+        annotations:
+          summary: "{{ $value | humanize }} agent credentials rejected in 10 min (reason: {{ $labels.reason }})"
+          description: >-
+            The gateway rejected more than 100 agent bearers with reason {{ $labels.reason }} in 10
+            minutes: a revoked/blocked fleet segment still calling, a credential-guessing attempt, or a
+            session store problem.
+          runbook: docs/OPERATIONS.md#runbook-agent-credential-rejections
+
+      - alert: OpenEDRConsoleLoginFailuresSpike
+        expr: sum(increase(openedr_api_logins_total{result="failure"}[10m])) > 30
+        for: 0m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: "{{ $value | humanize }} failed console logins in 10 minutes"
+          description: "Console login failures are well above normal: password guessing or a broken identity integration."
+          runbook: docs/OPERATIONS.md#runbook-console-login-failures
+
+      - alert: OpenEDRFeedInsertLatencyHigh
+        expr: histogram_quantile(0.99, sum by (le) (rate(openedr_gateway_feed_insert_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels: {severity: warning, service: clickhouse}
+        annotations:
+          summary: "Durable ClickHouse insert p99 is {{ $value | humanizeDuration }}"
+          description: >-
+            The p99 of the gateway's durable insert into ClickHouse has been above 2 s for 10 minutes.
+            Agents wait for it on every batch; past the client timeout batches fail with
+            storage_unavailable.
+          runbook: docs/OPERATIONS.md#runbook-insert-latency
+
+      # Fires only on a platform that normally ingests (rows in the previous day): an idle or new
+      # installation stays quiet.
+      - alert: OpenEDRIngestStalled
+        expr: |
+          (sum(increase(openedr_gateway_feed_rows_total[15m])) or vector(0)) == 0
+          and on ()
+          sum(increase(openedr_gateway_feed_rows_total[1d] offset 15m)) > 0
+        for: 1m
+        labels: {severity: critical, service: gateway}
+        annotations:
+          summary: No telemetry row was ingested in 15 minutes
+          description: >-
+            The gateway persisted no feed row for 15 minutes although the platform ingested during the
+            previous day. Agents may be unable to reach the gateway (network, TLS, nginx), or every
+            batch is failing.
+          runbook: docs/OPERATIONS.md#runbook-ingest-stalled
+
+  - name: openedr-actions
+    rules:
+      - alert: OpenEDRActionsRejectedByAgents
+        expr: sum(increase(openedr_action_transitions_total{to_state="rejected"}[15m])) > 2
+        for: 0m
+        labels: {severity: warning, service: signer}
+        annotations:
+          summary: "{{ $value | humanize }} signed actions rejected by agents in 15 minutes"
+          description: >-
+            Agents refused signed actions (signature, key id, expiry or unsupported kind). After a key
+            rotation this usually means the agents do not have the new keyring yet.
+          runbook: docs/OPERATIONS.md#runbook-actions-rejected-or-expired
+
+      - alert: OpenEDRActionsExpiring
+        expr: sum(increase(openedr_action_transitions_total{to_state="expired"}[30m])) > 5
+        for: 0m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: "{{ $value | humanize }} actions expired in 30 minutes"
+          description: Actions are expiring before the agents run them (agents offline, signer slow, or TTL too short).
+          runbook: docs/OPERATIONS.md#runbook-actions-rejected-or-expired
+
+  # The signer and audit gauges are computed by the management API (the gateway exports them as a
+  # constant 0): always select job="api".
+  - name: openedr-signer
+    rules:
+      - alert: OpenEDRSignerBacklog
+        expr: max(openedr_signer_oldest_pending_seconds{job="api"}) > 120
+        for: 5m
+        labels: {severity: warning, service: signer}
+        annotations:
+          summary: "The oldest item waiting for the signer is {{ $value | humanizeDuration }} old"
+          description: >-
+            Queued actions or policy manifests have waited more than 2 minutes for a signature
+            (pending actions: {{ with query `max(openedr_signer_pending_actions{job="api"})` }}{{ . | first | value | humanize }}{{ end }},
+            pending manifests: {{ with query `max(openedr_signer_pending_manifests{job="api"})` }}{{ . | first | value | humanize }}{{ end }}).
+          runbook: docs/OPERATIONS.md#runbook-signer-backlog
+
+      # Actions live 900 s by default (OPENEDR_ACTION_DEFAULT_TTL_S): past 10 minutes they expire unsigned.
+      - alert: OpenEDRSignerStalled
+        expr: |
+          max(openedr_signer_oldest_pending_seconds{job="api"}) > 600
+          and on () (max(openedr_signer_pending_actions{job="api"}) + max(openedr_signer_pending_manifests{job="api"})) > 0
+        for: 2m
+        labels: {severity: critical, service: signer}
+        annotations:
+          summary: The signer has not signed anything for over 10 minutes
+          description: >-
+            Items have been waiting {{ $value | humanizeDuration }} for the signer: response actions will
+            expire unsigned and policy changes do not reach devices.
+          runbook: docs/OPERATIONS.md#runbook-signer-backlog
+
+      - alert: OpenEDRSignerManifestsNotDraining
+        expr: |
+          min_over_time(max(openedr_signer_pending_manifests{job="api"})[30m:1m]) > 0
+          and delta(max(openedr_signer_pending_manifests{job="api"})[30m:1m]) >= 0
+        for: 0m
+        labels: {severity: warning, service: signer}
+        annotations:
+          summary: "{{ $value | humanize }} policy manifests pending and not draining for 30 minutes"
+          description: The backlog of device policy manifests never reached zero and did not shrink in 30 minutes.
+          runbook: docs/OPERATIONS.md#runbook-signer-backlog
+
+      - alert: OpenEDRSignerMetricsMissing
+        expr: absent(openedr_signer_oldest_pending_seconds{job="api"}) and on () count(up{job="api"} == 1) > 0
+        for: 15m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: The API exposes no signer gauges
+          description: The management API is up but openedr_signer_* is missing, so the signer alerts above cannot fire.
+          runbook: docs/OPERATIONS.md#runbook-signer-backlog
+
+  - name: openedr-audit
+    rules:
+      # Anchors are logged every OPENEDR_AUDIT_ANCHOR_INTERVAL_S (default 60 s): 3 intervals missed.
+      - alert: OpenEDRAuditAnchorStale
+        expr: min(openedr_audit_anchor_age_seconds{job="api"}) > 180
+        for: 2m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: "No audit anchor logged for {{ $value | humanizeDuration }}"
+          description: >-
+            The API has not logged an `audit.anchor` line for more than 3 intervals: the anchor trail
+            that `openedr verify-audit --anchor` relies on (the log you ship off the host, and the
+            ClickHouse copy) has a gap.
+          runbook: docs/OPERATIONS.md#runbook-audit-anchor-stale

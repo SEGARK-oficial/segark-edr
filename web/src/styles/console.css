@@ -1,0 +1,774 @@
+/* Console shell and the shared table styles. The page pieces (facets, charts, dashboard, side
+   panel, health) live next to their components and load with their chunks. Colours come only from
+   the tokens in styles.css, so light and dark themes both work. */
+
+/* ------------------------------------------------------------------ shell */
+
+.app {
+  --sidebar-w: 15.5rem;
+  --topbar-h: 3.25rem;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+}
+
+.app.sidebar-collapsed {
+  --sidebar-w: 3.5rem;
+}
+
+.icon {
+  flex: none;
+  vertical-align: -0.2em;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgb(255 255 255 / 6%);
+  z-index: 40;
+}
+
+.brand {
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.nav-section + .nav-section {
+  margin-top: 0.75rem;
+}
+
+.nav-heading {
+  font-weight: 700;
+  color: var(--sidebar-muted);
+}
+
+.sidebar nav ul {
+  display: block;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  position: relative;
+}
+
+.nav-link .icon {
+  opacity: 0.85;
+}
+
+/* A label that does not fit (bold when active, or a sidebar scrollbar taking width) breaks onto a second
+   line inside the item instead of running past its box. */
+.nav-label {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.nav-link.active {
+  font-weight: 600;
+}
+
+.nav-link.active::before {
+  content: '';
+  position: absolute;
+  left: -0.5rem;
+  top: 0.35rem;
+  bottom: 0.35rem;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--sidebar-accent);
+}
+
+.sidebar-toggle {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 0.7rem;
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--sidebar-muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sidebar-toggle:hover {
+  color: var(--sidebar-text);
+  background: rgb(255 255 255 / 6%);
+}
+
+.sidebar-collapsed .brand-name,
+.sidebar-collapsed .nav-label,
+.sidebar-collapsed .nav-heading {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.sidebar-collapsed .nav-link,
+.sidebar-collapsed .sidebar-toggle,
+.sidebar-collapsed .brand {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.sidebar-collapsed .nav-section + .nav-section {
+  border-top: 1px solid rgb(255 255 255 / 8%);
+  padding-top: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.nav-scrim {
+  display: none;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  height: var(--topbar-h);
+}
+
+.topbar-menu {
+  display: none;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.tenant-chip {
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.content {
+  max-width: none;
+}
+
+/* A page that fits the window (useFitViewport) needs no room under it: the document does not scroll. */
+.content:has(.page-fit) {
+  padding-bottom: 0;
+}
+
+.page-actions .time-range {
+  border: 0;
+  padding: 0;
+  flex-wrap: nowrap;
+}
+
+.page-actions .time-range legend {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.page-actions .time-range .field-label:not(.sr-only) {
+  font-size: var(--fs-xs);
+}
+
+/* ------------------------------------------------------------------ global search */
+
+.global-search {
+  position: relative;
+  flex: 1 1 auto;
+  max-width: 38rem;
+  display: flex;
+  align-items: center;
+}
+
+.global-search-icon {
+  position: absolute;
+  left: 0.65rem;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.global-search input {
+  width: 100%;
+  padding: 0.42rem 2rem 0.42rem 2.1rem;
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.global-search input:focus {
+  background: var(--surface);
+  border-color: var(--primary);
+}
+
+.global-search-kbd {
+  position: absolute;
+  right: 0.55rem;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 0.3rem;
+  pointer-events: none;
+}
+
+.global-search-list {
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  z-index: 45;
+}
+
+.global-search-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.global-search-list li.active {
+  background: var(--row-selected);
+}
+
+.global-search-label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.global-search-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------------ user menu */
+
+.user-menu {
+  position: relative;
+}
+
+.user-menu-button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem 0.15rem 0.15rem;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.user-menu-button:hover,
+.user-menu-button[aria-expanded='true'] {
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  color: var(--on-strong);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.user-menu-name {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.user-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 0.4rem;
+  z-index: 45;
+}
+
+.user-menu-head {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.6rem 0.6rem;
+  border-bottom: 1px solid var(--border-soft);
+  margin-bottom: 0.3rem;
+}
+
+.user-menu-item {
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  background: none;
+  border: 0;
+  font: inherit;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.user-menu-item:hover {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+.user-menu-logout {
+  border-top: 1px solid var(--border-soft);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  margin-top: 0.3rem;
+}
+
+.theme-picker {
+  border: 0;
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.75rem;
+}
+
+.theme-picker legend {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 0;
+  margin-bottom: 0.2rem;
+}
+
+
+/* ------------------------------------------------------------------ dense tables, row spines */
+
+.table-dense th,
+.table-dense td {
+  vertical-align: middle;
+}
+
+.table-spine tbody td:first-child {
+  box-shadow: inset 3px 0 0 var(--spine, transparent);
+}
+
+.spine-critical {
+  --spine: var(--fill-critical);
+}
+
+.spine-high {
+  --spine: var(--fill-high);
+}
+
+.spine-medium {
+  --spine: var(--fill-medium);
+}
+
+.spine-low {
+  --spine: var(--fill-low);
+}
+
+.spine-informational {
+  --spine: var(--fill-informational);
+}
+
+.spine-unknown {
+  --spine: var(--fill-unknown);
+}
+
+.spine-health-good {
+  --spine: var(--health-good);
+}
+
+.spine-health-warning {
+  --spine: var(--health-warning);
+}
+
+.spine-health-bad {
+  --spine: var(--health-bad);
+}
+
+.spine-health-unknown {
+  --spine: var(--health-unknown);
+}
+
+.clickable-rows tbody tr {
+  cursor: pointer;
+}
+
+.row-current {
+  background: var(--row-selected);
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.cell-main {
+  max-width: 34rem;
+}
+
+.table time,
+.nowrap {
+  white-space: nowrap;
+}
+
+.truncate-sm {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Device list, Sistema column: the platform's mark, then the distribution's name (truncated). */
+.device-os {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.device-os > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.device-os-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+/* The first reason of a device's health, on one line: the whole text is in the cell's tooltip and in
+   the device page. Wrapped, it made each row several lines tall and the list unreadable at a glance. */
+.cell-reason {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Links in dense tables keep an underline (not colour alone) but a quieter one. */
+.table a:not(.btn):not(.count-pill) {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+}
+
+.cell-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-top: 0.1rem;
+}
+
+/* The rule confidence under a severity badge: one line, never wrapped word by word in a narrow column. */
+.confidence {
+  white-space: nowrap;
+}
+
+.col-action {
+  width: 2.5rem;
+  text-align: right;
+}
+
+.count-pill {
+  display: inline-block;
+  min-width: 1.8rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: 999px;
+  padding: 0 0.45rem;
+  border: 1px solid currentcolor;
+  text-decoration: none;
+}
+
+.sev-text-critical {
+  color: var(--fill-critical);
+}
+
+.sev-text-high {
+  color: var(--fill-high);
+}
+
+.sev-text-medium {
+  color: var(--warning-fg);
+}
+
+.sev-text-low {
+  color: var(--fill-low);
+}
+
+.sev-text-informational,
+.sev-text-unknown {
+  color: var(--text-muted);
+}
+
+.result-count {
+  margin: 0 0 0.35rem;
+}
+
+/* severity and health fills (charts, swatches, bars) */
+.fill-critical {
+  background: var(--fill-critical);
+}
+
+.fill-high {
+  background: var(--fill-high);
+}
+
+.fill-medium {
+  background: var(--fill-medium);
+}
+
+.fill-low {
+  background: var(--fill-low);
+}
+
+.fill-informational {
+  background: var(--fill-informational);
+}
+
+.fill-unknown {
+  background: var(--fill-unknown);
+}
+
+.fill-primary {
+  background: var(--primary);
+}
+
+.health-fill-good {
+  background: var(--health-good);
+}
+
+.health-fill-warning {
+  background: var(--health-warning);
+}
+
+.health-fill-bad {
+  background: var(--health-bad);
+}
+
+.health-fill-unknown {
+  background: var(--health-unknown);
+}
+
+/* ------------------------------------------------------------------ device page */
+
+.tabs-underline {
+  margin-bottom: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.tabs-underline > .tab {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tab-count {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.tab-panel:focus-visible {
+  outline-offset: 4px;
+}
+
+.top-detection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.8rem;
+  margin-bottom: 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: inset 4px 0 0 var(--spine, transparent);
+}
+
+.top-detection .btn-link {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ narrow screens */
+
+@media (max-width: 1000px) {
+  .app,
+  .app.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 16rem;
+    height: 100vh;
+    transform: translateX(-100%);
+    transition: transform 0.18s ease-out;
+    box-shadow: var(--shadow-lg);
+  }
+  .sidebar ul {
+    display: block;
+  }
+  .nav-open .sidebar {
+    transform: none;
+  }
+  .nav-open .nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: var(--overlay);
+    z-index: 35;
+  }
+  .sidebar-toggle {
+    display: none;
+  }
+  .sidebar-collapsed .brand-name,
+  .sidebar-collapsed .nav-label,
+  .sidebar-collapsed .nav-heading {
+    position: static !important;
+    width: auto;
+    height: auto;
+    clip: auto;
+  }
+  .sidebar-collapsed .nav-link,
+  .sidebar-collapsed .brand {
+    justify-content: flex-start;
+    padding-left: 0.7rem;
+  }
+  .topbar {
+    padding: 0 0.75rem;
+  }
+  .topbar-menu {
+    display: inline-flex;
+  }
+  .user-menu-name,
+  .tenant-chip,
+  .global-search-kbd {
+    display: none;
+  }
+  .content {
+    padding: 0.9rem 1rem 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}
+
+/* MenuDisclosure (ui.tsx): secondary actions behind one button */
+.menu-disclosure {
+  position: relative;
+  display: inline-block;
+}
+
+.menu-disclosure > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.menu-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu-disclosure-body {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--space-1));
+  display: grid;
+  min-width: 15rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.menu-disclosure.align-end .menu-disclosure-body {
+  right: 0;
+}
+
+.menu-disclosure.align-start .menu-disclosure-body {
+  left: 0;
+}
+
+.menu-disclosure-body > :is(a, button) {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu-disclosure-body > :is(a, button):hover,
+.menu-disclosure-body > :is(a, button):focus-visible {
+  background: var(--row-hover);
+}
+
+.menu-disclosure-body > .is-danger {
+  color: var(--danger);
+}
+
+/* TabDef.group: a quieter run of tabs after a small label (operational and admin tools of a page) */
+.tab-group-label {
+  align-self: center;
+  margin-left: var(--space-4);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tab.tab-secondary:not(.active) {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* the case's next operational step, under its header */
+.case-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

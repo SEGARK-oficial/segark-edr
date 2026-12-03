@@ -1,0 +1,30 @@
+# Production with external databases: PostgreSQL and ClickHouse run outside this Compose project
+# (a dedicated server, LXC container or managed service). Step-by-step guide: docs/BANCO-EXTERNO.md.
+#
+# Use it in deploy/.env (Compose reads COMPOSE_FILE from there, so scripts/rollout.sh picks it up too):
+#   COMPOSE_FILE=docker-compose.yml:compose.banco-externo.yml
+#   OPENEDR_PG_HOST=<PostgreSQL address>      OPENEDR_PG_PORT=5432
+#   OPENEDR_CH_URL=http://<ClickHouse address>:8123
+#
+# The bundled `postgres` and `clickhouse` services move to the `banco-embutido` profile: they no longer
+# start, and their volumes stay untouched (rollback = remove the four variables above and `up -d`;
+# data written while on the external databases stays there).
+# Without this file the stack is the all-in-one setup used for development and small installs.
+#
+# Not combined with ha/compose.ha.yml (its replica follows the bundled PostgreSQL) nor with the
+# observability exporters of the bundled databases: monitor the external servers where they run.
+services:
+  postgres:
+    profiles: ["banco-embutido"]
+  clickhouse:
+    profiles: ["banco-embutido"]
+  migrate:
+    depends_on: !reset {}
+    networks: [backend, bancos]
+  # `backend` is internal (no route out): the services that only sit there need a way to the databases.
+  # gateway, api, relay, release-sync and intel-exporter already leave through `edge`.
+  signer:
+    networks: [backend, bancos]
+
+networks:
+  bancos: {}  # outbound only to reach the external PostgreSQL/ClickHouse

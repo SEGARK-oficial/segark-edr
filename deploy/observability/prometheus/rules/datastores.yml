@@ -1,0 +1,95 @@
+# PostgreSQL (postgres_exporter, role openedr_monitor) and ClickHouse (built-in endpoint :9363).
+groups:
+  - name: openedr-postgres
+    rules:
+      - alert: OpenEDRPostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels: {severity: critical, service: postgres}
+        annotations:
+          summary: PostgreSQL does not answer
+          description: >-
+            postgres_exporter cannot query PostgreSQL. Identity, sessions, commands, policies and the
+            console all depend on it; the gateway answers 503 and agents retry.
+          runbook: docs/OPERATIONS.md#runbook-postgres-down
+
+      - alert: OpenEDRPostgresExporterDown
+        expr: up{job="postgres"} == 0
+        for: 5m
+        labels: {severity: warning, service: postgres}
+        annotations:
+          summary: postgres_exporter does not answer
+          description: PostgreSQL is not monitored (OpenEDRPostgresDown and the WAL archiving alert cannot fire).
+          runbook: docs/OPERATIONS.md#runbook-postgres-down
+
+      - alert: OpenEDRPostgresConnectionsHigh
+        expr: sum(pg_stat_activity_count) / max(pg_settings_max_connections) > 0.8
+        for: 10m
+        labels: {severity: warning, service: postgres}
+        annotations:
+          summary: "PostgreSQL uses {{ $value | humanizePercentage }} of max_connections"
+          description: Connections are close to max_connections; new gateway/API workers and the signer will be refused.
+          runbook: docs/OPERATIONS.md#runbook-postgres-down
+
+      # Point-in-time recovery depends on every WAL segment reaching the archive.
+      - alert: OpenEDRPostgresWalArchivingFailing
+        expr: increase(pg_stat_archiver_failed_count[10m]) > 0
+        for: 0m
+        labels: {severity: critical, service: postgres}
+        annotations:
+          summary: WAL archiving fails
+          description: >-
+            archive_command failed {{ $value | humanize }} times in 10 minutes. PostgreSQL keeps the
+            segments in pg_wal (the disk fills up) and point-in-time recovery cannot go past the last
+            archived segment.
+          runbook: docs/OPERATIONS.md#runbook-wal-archiving
+
+      - alert: OpenEDRPostgresWalArchiveStale
+        expr: pg_stat_archiver_last_archive_age > 3600 and on () increase(pg_stat_database_xact_commit{datname="openedr"}[1h]) > 100
+        for: 10m
+        labels: {severity: warning, service: postgres}
+        annotations:
+          summary: "No WAL segment archived for {{ $value | humanizeDuration }}"
+          description: The database commits transactions but nothing reached the WAL archive for over an hour.
+          runbook: docs/OPERATIONS.md#runbook-wal-archiving
+
+  - name: openedr-clickhouse
+    rules:
+      - alert: OpenEDRClickHouseDown
+        expr: up{job="clickhouse"} == 0
+        for: 2m
+        labels: {severity: critical, service: clickhouse}
+        annotations:
+          summary: ClickHouse does not answer
+          description: >-
+            The data lake is unreachable: feed batches fail with storage_unavailable (agents keep their
+            queues and retry) and investigation queries fail.
+          runbook: docs/OPERATIONS.md#runbook-clickhouse-down
+
+      - alert: OpenEDRClickHouseDiskLow
+        expr: ClickHouseAsyncMetrics_FilesystemMainPathAvailableBytes / ClickHouseAsyncMetrics_FilesystemMainPathTotalBytes < 0.10
+        for: 15m
+        labels: {severity: warning, service: clickhouse}
+        annotations:
+          summary: "ClickHouse disk has {{ $value | humanizePercentage }} free"
+          description: Less than 10% of the ClickHouse data volume is free; inserts fail when it is full.
+          runbook: docs/OPERATIONS.md#runbook-clickhouse-down
+
+      # parts_to_delay_insert is 1000 in ClickHouse 24.3 (parts_to_throw_insert 3000).
+      - alert: OpenEDRClickHouseTooManyParts
+        expr: ClickHouseAsyncMetrics_MaxPartCountForPartition > 800
+        for: 15m
+        labels: {severity: warning, service: clickhouse}
+        annotations:
+          summary: "{{ $value | humanize }} active parts in one partition"
+          description: Merges are not keeping up with inserts; at 1000 parts ClickHouse delays inserts, at 3000 it rejects them.
+          runbook: docs/OPERATIONS.md#runbook-clickhouse-down
+
+      - alert: OpenEDRClickHouseRejectedInserts
+        expr: increase(ClickHouseProfileEvents_RejectedInserts[10m]) > 0
+        for: 0m
+        labels: {severity: critical, service: clickhouse}
+        annotations:
+          summary: ClickHouse rejected inserts (too many parts)
+          description: "{{ $value | humanize }} inserts were rejected in 10 minutes; the gateway answers storage_unavailable."
+          runbook: docs/OPERATIONS.md#runbook-clickhouse-down

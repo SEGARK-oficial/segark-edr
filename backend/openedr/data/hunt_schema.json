@@ -1,0 +1,201 @@
+{
+  "format": 1,
+  "common": [
+    {"name": "time", "type": "DateTime64(3, 'UTC')", "description": "Quando o evento aconteceu no dispositivo (UTC).", "example": "2026-11-30 14:02:11.000"},
+    {"name": "device_id", "type": "String", "description": "Identificador do dispositivo.", "example": "5f0c2a8e-0b1d-4d8f-9a51-0c7d1e2f3a4b"},
+    {"name": "device_name", "type": "String", "description": "Nome do dispositivo (hostname informado pelo agente).", "example": "web-01"},
+    {"name": "device_os", "type": "String", "description": "Sistema do dispositivo: linux ou windows.", "example": "linux"},
+    {"name": "event_id", "type": "String", "description": "Identificador do evento no data lake.", "example": "9f86d081884c7d65…"}
+  ],
+  "views": [
+    {
+      "name": "process",
+      "title": "Processos",
+      "description": "Execuções e inventário de processos, com o processo pai resolvido (pelo parent_guid ou pelo último exec do ppid antes do evento).",
+      "columns": [
+        {"name": "action", "type": "String", "description": "exec (Linux), start, exit e image_load (Windows) ou snapshot (inventário).", "example": "exec"},
+        {"name": "process_pid", "type": "UInt32", "description": "PID do processo.", "example": "4242"},
+        {"name": "process_guid", "type": "String", "description": "Identidade única do processo (<boot>:<pid>:<início> no Linux, win:<pid>:<CreateTime> no Windows).", "example": "8c1f2a3b:4242:91822"},
+        {"name": "process_name", "type": "String", "description": "Nome do executável (sem o diretório).", "example": "curl"},
+        {"name": "process_path", "type": "String", "description": "Caminho absoluto do executável.", "example": "/usr/bin/curl"},
+        {"name": "process_command_line", "type": "String", "description": "Linha de comando completa.", "example": "curl -s http://198.51.100.7/x.sh"},
+        {"name": "process_sha256", "type": "String", "description": "SHA-256 do executável, quando o agente o tinha.", "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+        {"name": "process_uid", "type": "UInt32", "description": "UID real (4294967295 = não informado).", "example": "1000"},
+        {"name": "process_euid", "type": "UInt32", "description": "UID efetivo (4294967295 = não informado).", "example": "0"},
+        {"name": "process_gid", "type": "UInt32", "description": "GID real (4294967295 = não informado).", "example": "1000"},
+        {"name": "process_egid", "type": "UInt32", "description": "GID efetivo (4294967295 = não informado).", "example": "1000"},
+        {"name": "user_name", "type": "String", "description": "Conta que executou (Linux: nome local; Windows: DOMÍNIO\\nome).", "example": "deploy"},
+        {"name": "group_name", "type": "String", "description": "Grupo principal (Linux).", "example": "deploy"},
+        {"name": "user_sid", "type": "String", "description": "SID da conta (Windows).", "example": "S-1-5-21-1004336348-1177238915-682003330-1001"},
+        {"name": "integrity", "type": "String", "description": "Nível de integridade (Windows).", "example": "high"},
+        {"name": "parent_pid", "type": "UInt32", "description": "PID do pai.", "example": "1"},
+        {"name": "parent_guid", "type": "String", "description": "Identidade do processo pai.", "example": "8c1f2a3b:1:12"},
+        {"name": "parent_path", "type": "String", "description": "Caminho absoluto do pai (vazio quando o pai não está na janela).", "example": "/usr/bin/bash"},
+        {"name": "parent_name", "type": "String", "description": "Nome do executável do pai.", "example": "bash"},
+        {"name": "parent_command_line", "type": "String", "description": "Linha de comando do pai.", "example": "bash -i"}
+      ]
+    },
+    {
+      "name": "file",
+      "title": "Arquivos",
+      "description": "Criação, escrita, renomeação e remoção de arquivos, com o processo que fez a mudança resolvido.",
+      "columns": [
+        {"name": "action", "type": "String", "description": "Operação no arquivo.", "example": "modified"},
+        {"name": "file_path", "type": "String", "description": "Arquivo alvo.", "example": "/root/.ssh/authorized_keys"},
+        {"name": "file_dest_path", "type": "String", "description": "Destino de uma renomeação.", "example": "/tmp/x.bak"},
+        {"name": "count", "type": "UInt32", "description": "Repetições agregadas pelo agente.", "example": "1"},
+        {"name": "container_id", "type": "String", "description": "Contêiner do processo, quando houver.", "example": "3f2a9c…"},
+        {"name": "process_pid", "type": "UInt32", "description": "PID do processo.", "example": "4242"},
+        {"name": "process_guid", "type": "String", "description": "Identidade do processo (do evento ou resolvida).", "example": "8c1f2a3b:4242:91822"},
+        {"name": "process_path", "type": "String", "description": "Caminho absoluto do processo, resolvido pelo exec do mesmo PID.", "example": "/usr/bin/vim.basic"},
+        {"name": "process_name", "type": "String", "description": "Nome do executável.", "example": "vim.basic"},
+        {"name": "process_exe_raw", "type": "String", "description": "Executável como o agente enviou (pode ser só o nome).", "example": "vim"},
+        {"name": "process_command_line", "type": "String", "description": "Linha de comando do processo resolvido.", "example": "vim /root/.ssh/authorized_keys"},
+        {"name": "process_sha256", "type": "String", "description": "SHA-256 do executável do processo resolvido.", "example": ""},
+        {"name": "user_name", "type": "String", "description": "Conta do processo resolvido.", "example": "root"},
+        {"name": "process_uid", "type": "UInt32", "description": "UID informado no evento.", "example": "0"},
+        {"name": "parent_path", "type": "String", "description": "Caminho do pai do processo resolvido.", "example": "/usr/bin/bash"},
+        {"name": "parent_name", "type": "String", "description": "Nome do pai do processo resolvido.", "example": "bash"}
+      ]
+    },
+    {
+      "name": "network",
+      "title": "Rede",
+      "description": "Conexões de rede com o processo resolvido.",
+      "columns": [
+        {"name": "direction", "type": "String", "description": "outbound, inbound ou listen.", "example": "outbound"},
+        {"name": "protocol", "type": "String", "description": "Protocolo.", "example": "tcp"},
+        {"name": "src_port", "type": "UInt16", "description": "Porta local.", "example": "51544"},
+        {"name": "dst_ip", "type": "String", "description": "Endereço remoto.", "example": "198.51.100.7"},
+        {"name": "dst_port", "type": "UInt16", "description": "Porta remota.", "example": "443"},
+        {"name": "sni", "type": "String", "description": "Nome do servidor TLS (SNI), em minúsculas.", "example": "example.com"},
+        {"name": "bytes_in", "type": "UInt64", "description": "Bytes recebidos.", "example": "5120"},
+        {"name": "bytes_out", "type": "UInt64", "description": "Bytes enviados.", "example": "320"},
+        {"name": "count", "type": "UInt32", "description": "Conexões agregadas pelo agente.", "example": "1"},
+        {"name": "container_id", "type": "String", "description": "Contêiner do processo, quando houver.", "example": ""},
+        {"name": "process_pid", "type": "UInt32", "description": "PID do processo.", "example": "4242"},
+        {"name": "process_guid", "type": "String", "description": "Identidade do processo (do evento ou resolvida).", "example": "8c1f2a3b:4242:91822"},
+        {"name": "process_path", "type": "String", "description": "Caminho absoluto do processo resolvido.", "example": "/usr/bin/curl"},
+        {"name": "process_name", "type": "String", "description": "Nome do executável.", "example": "curl"},
+        {"name": "process_exe_raw", "type": "String", "description": "Executável como o agente enviou.", "example": "curl"},
+        {"name": "process_command_line", "type": "String", "description": "Linha de comando do processo resolvido.", "example": "curl -s https://example.com"},
+        {"name": "process_sha256", "type": "String", "description": "SHA-256 do executável resolvido.", "example": ""},
+        {"name": "user_name", "type": "String", "description": "Conta do processo resolvido.", "example": "www-data"},
+        {"name": "process_uid", "type": "UInt32", "description": "UID informado no evento.", "example": "33"},
+        {"name": "parent_path", "type": "String", "description": "Caminho do pai do processo resolvido.", "example": "/usr/sbin/apache2"},
+        {"name": "parent_name", "type": "String", "description": "Nome do pai do processo resolvido.", "example": "apache2"}
+      ]
+    },
+    {
+      "name": "dns",
+      "title": "DNS",
+      "description": "Consultas DNS com o processo resolvido.",
+      "columns": [
+        {"name": "query", "type": "String", "description": "Nome consultado (minúsculas).", "example": "example.com"},
+        {"name": "query_type", "type": "String", "description": "Tipo do registro.", "example": "A"},
+        {"name": "resolver", "type": "String", "description": "Servidor DNS usado.", "example": "127.0.0.53"},
+        {"name": "count", "type": "UInt32", "description": "Consultas agregadas pelo agente.", "example": "1"},
+        {"name": "process_pid", "type": "UInt32", "description": "PID do processo.", "example": "4242"},
+        {"name": "process_guid", "type": "String", "description": "Identidade do processo (do evento ou resolvida).", "example": ""},
+        {"name": "process_path", "type": "String", "description": "Caminho absoluto do processo resolvido.", "example": "/usr/bin/curl"},
+        {"name": "process_name", "type": "String", "description": "Nome do executável.", "example": "curl"},
+        {"name": "process_exe_raw", "type": "String", "description": "Executável como o agente enviou.", "example": "curl"},
+        {"name": "process_command_line", "type": "String", "description": "Linha de comando do processo resolvido.", "example": "curl -s https://example.com"},
+        {"name": "process_sha256", "type": "String", "description": "SHA-256 do executável resolvido.", "example": ""},
+        {"name": "user_name", "type": "String", "description": "Conta do processo resolvido.", "example": "deploy"},
+        {"name": "process_uid", "type": "UInt32", "description": "UID informado no evento.", "example": "1000"},
+        {"name": "parent_path", "type": "String", "description": "Caminho do pai do processo resolvido.", "example": "/usr/bin/bash"},
+        {"name": "parent_name", "type": "String", "description": "Nome do pai do processo resolvido.", "example": "bash"}
+      ]
+    },
+    {
+      "name": "auth",
+      "title": "Logins e contas",
+      "description": "Sessões, autenticações e mudanças de contas (user_events e account_events).",
+      "columns": [
+        {"name": "feed", "type": "String", "description": "user_events ou account_events.", "example": "user_events"},
+        {"name": "type", "type": "UInt32", "description": "Código do evento (1112 login, 1100 falha de autenticação, 1115 conta criada…).", "example": "1112"},
+        {"name": "action", "type": "String", "description": "Ação sobre a conta (account_events).", "example": "added"},
+        {"name": "user_name", "type": "String", "description": "Conta (account_events; em user_events, o user= da mensagem).", "example": "deploy"},
+        {"name": "uid", "type": "UInt32", "description": "UID (4294967295 = não informado).", "example": "1000"},
+        {"name": "src_ip", "type": "String", "description": "Origem remota da sessão.", "example": "203.0.113.9"},
+        {"name": "terminal", "type": "String", "description": "Terminal.", "example": "pts/0"},
+        {"name": "message", "type": "String", "description": "Mensagem resumida do agente.", "example": "login user=deploy tty=pts/0 host=203.0.113.9"},
+        {"name": "process_pid", "type": "UInt32", "description": "PID da sessão ou do processo.", "example": "811"},
+        {"name": "process_path", "type": "String", "description": "Executável (account_events).", "example": "/usr/sbin/useradd"}
+      ]
+    },
+    {
+      "name": "detection",
+      "title": "Detecções",
+      "description": "Detecções do agente com o contexto do processo e do pai no momento do alerta.",
+      "columns": [
+        {"name": "alert_id", "type": "String", "description": "Identificador do alerta no agente.", "example": "a1b2c3"},
+        {"name": "rule_id", "type": "String", "description": "Regra que disparou.", "example": "linux.reverse_shell"},
+        {"name": "rule_name", "type": "String", "description": "Nome da detecção.", "example": "Reverse shell"},
+        {"name": "severity", "type": "String", "description": "Severidade.", "example": "high"},
+        {"name": "mitre", "type": "Array(String)", "description": "Técnicas MITRE ATT&CK.", "example": "['T1059.004']"},
+        {"name": "process_pid", "type": "UInt32", "description": "PID do processo.", "example": "4242"},
+        {"name": "process_guid", "type": "String", "description": "Identidade do processo.", "example": "8c1f2a3b:4242:91822"},
+        {"name": "process_name", "type": "String", "description": "Nome do executável.", "example": "bash"},
+        {"name": "process_path", "type": "String", "description": "Caminho do executável.", "example": "/usr/bin/bash"},
+        {"name": "process_command_line", "type": "String", "description": "Linha de comando.", "example": "bash -i"},
+        {"name": "process_sha256", "type": "String", "description": "SHA-256 do executável.", "example": ""},
+        {"name": "process_uid", "type": "UInt32", "description": "UID real.", "example": "33"},
+        {"name": "process_euid", "type": "UInt32", "description": "UID efetivo.", "example": "33"},
+        {"name": "user_name", "type": "String", "description": "Conta.", "example": "www-data"},
+        {"name": "parent_pid", "type": "UInt32", "description": "PID do pai.", "example": "811"},
+        {"name": "parent_guid", "type": "String", "description": "Identidade do pai.", "example": "8c1f2a3b:811:400"},
+        {"name": "parent_name", "type": "String", "description": "Nome do pai.", "example": "php-fpm"},
+        {"name": "parent_path", "type": "String", "description": "Caminho do pai.", "example": "/usr/sbin/php-fpm8.2"},
+        {"name": "parent_command_line", "type": "String", "description": "Linha de comando do pai.", "example": "php-fpm: pool www"},
+        {"name": "target_path", "type": "String", "description": "Objeto sobre o qual o processo agiu.", "example": "/etc/shadow"},
+        {"name": "lineage", "type": "String", "description": "Ancestralidade em JSON ([0] = processo, [1] = pai…).", "example": "[{\"pid\":4242,…}]"}
+      ]
+    },
+    {
+      "name": "av",
+      "title": "Malware/AV",
+      "description": "Quarentenas, restaurações e anomalias de processo do antimalware.",
+      "columns": [
+        {"name": "kind", "type": "String", "description": "clean, restore, process_anomaly, scan_start, scan_complete…", "example": "clean"},
+        {"name": "threat_name", "type": "String", "description": "Nome da ameaça.", "example": "EICAR-Test-File"},
+        {"name": "file_path", "type": "String", "description": "Arquivo.", "example": "/tmp/eicar.com"},
+        {"name": "file_sha256", "type": "String", "description": "SHA-256 do arquivo.", "example": "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"},
+        {"name": "action", "type": "String", "description": "Resultado (quarantined, restored, reported…).", "example": "quarantined"},
+        {"name": "blocked", "type": "UInt8", "description": "1 quando a ameaça foi contida com sucesso.", "example": "1"},
+        {"name": "process_guid", "type": "String", "description": "Identidade do processo envolvido.", "example": ""},
+        {"name": "process_path", "type": "String", "description": "Caminho do processo envolvido (anomalias).", "example": ""}
+      ]
+    },
+    {
+      "name": "fim",
+      "title": "Integridade de arquivos (Windows Server)",
+      "description": "Mudanças registradas pelo FIM do Windows Server (arquivos e registro).",
+      "columns": [
+        {"name": "change", "type": "String", "description": "Tipo de mudança.", "example": "modified"},
+        {"name": "target_kind", "type": "String", "description": "file, directory, registry_key ou registry_value.", "example": "registry_value"},
+        {"name": "path", "type": "String", "description": "Caminho do arquivo ou chave.", "example": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run"},
+        {"name": "value_name", "type": "String", "description": "Valor do registro.", "example": "Updater"},
+        {"name": "value_type", "type": "String", "description": "Tipo do valor do registro.", "example": "REG_SZ"},
+        {"name": "user_name", "type": "String", "description": "Conta, quando o agente a atribuiu.", "example": "CORP\\admin"},
+        {"name": "process_name", "type": "String", "description": "Processo, quando o agente o atribuiu.", "example": "reg.exe"}
+      ]
+    },
+    {
+      "name": "events",
+      "title": "Eventos (genérica)",
+      "description": "Todos os feeds como chegaram (colunas em Map): pacotes agendados, syslog, action_result e feeds sem view própria.",
+      "columns": [
+        {"name": "feed", "type": "String", "description": "Feed de origem.", "example": "syslog_events"},
+        {"name": "columns", "type": "Map(String, String)", "description": "Colunas do evento; leia com columns['nome'].", "example": "{'message':'…'}"}
+      ]
+    }
+  ],
+  "functions_hint": [
+    "positionCaseInsensitive", "ilike", "like", "match", "extract", "lower", "splitByChar", "arrayJoin",
+    "groupArray", "groupUniqArray", "uniq", "uniqExact", "count", "countIf", "sumIf", "min", "max", "argMin", "argMax",
+    "any", "anyLast", "toStartOfHour", "toStartOfDay", "dateDiff", "now", "has", "hasAny", "length",
+    "replaceRegexpAll", "IPv4StringToNum", "isIPAddressInRange", "JSONExtractString", "mapKeys"
+  ]
+}

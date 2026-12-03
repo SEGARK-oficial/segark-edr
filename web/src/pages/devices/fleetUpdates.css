@@ -1,0 +1,429 @@
+/* Endpoints › Atualizações (FleetUpdatesPage.tsx): the fleet against its rings. Colour says one thing only here:
+   where a host stands against the version its ring offers. */
+
+.fu {
+  display: grid;
+  gap: var(--space-4);
+  --fu-current: var(--health-good);
+  --fu-outdated: #d97706;
+  --fu-failing: var(--danger);
+  --fu-ahead: #2563eb;
+  --fu-unknown: var(--border-strong);
+}
+
+/* ------------------------------------------------------------------ summary */
+
+/* the main count, then one tile per state of the bar (they add up to the fleet), then contact apart: a silent host
+   is also in a state, so it never sits in the same row as the states */
+.fu-summary {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1.3fr) minmax(0, 3fr) minmax(11rem, 1fr);
+  gap: var(--space-3);
+}
+
+.fu-tiles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+}
+
+.fu-tiles > li {
+  display: grid;
+}
+
+.fu-comm {
+  border-style: dashed;
+}
+
+.fu-summary-main,
+.fu-tile {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.fu-summary-value {
+  font-family: var(--display);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fu-summary-title {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.fu-summary-main .fu-bar {
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.fu-summary-sub,
+.fu-tile-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fu-tile {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+  padding-left: calc(var(--space-4) + 4px);
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.fu-tile::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--fu-unknown);
+}
+
+.fu-tile.tone-current::before {
+  background: var(--fu-current);
+}
+
+.fu-tile.tone-outdated::before {
+  background: var(--fu-outdated);
+}
+
+.fu-tile.tone-silent::before {
+  background: var(--text-muted);
+}
+
+.fu-tile.tone-failing::before {
+  background: var(--fu-failing);
+}
+
+.fu-tile.tone-ahead::before {
+  background: var(--fu-ahead);
+}
+
+.fu-tile.tone-unknown::before {
+  background: var(--fu-unknown);
+}
+
+.fu-tile:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.fu-tile-value {
+  font-family: var(--display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fu-tile-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ the bar */
+
+.fu-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.fu-bar > span {
+  min-width: 4px;
+}
+
+.seg-current {
+  background: var(--fu-current);
+}
+
+.seg-outdated {
+  background: var(--fu-outdated);
+}
+
+.seg-failing {
+  background: var(--fu-failing);
+}
+
+.seg-ahead {
+  background: var(--fu-ahead);
+}
+
+.seg-unknown {
+  background: var(--fu-unknown);
+}
+
+.seg-empty {
+  background: var(--surface-3);
+}
+
+.fu-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fu-dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-left: var(--space-2);
+  border-radius: 2px;
+}
+
+.fu-dot:first-child {
+  margin-left: 0;
+}
+
+.fu-legend-time {
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------------ rings */
+
+.fu-ring {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.fu-ring-head {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.fu-ring-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fu-ring-title h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.fu-ring-order {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.fu-ring-name {
+  font-family: var(--mono);
+}
+
+.fu-ring-devices {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fu-ring-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fu-group {
+  display: inline-block;
+  margin-right: var(--space-1);
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-family: var(--mono);
+}
+
+.fu-ring-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.fu-target {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr) minmax(14rem, 22rem);
+  gap: var(--space-3) var(--space-5);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.fu-ring-head + .fu-target {
+  border-top: 0;
+}
+
+.fu-offer {
+  display: grid;
+  gap: 2px;
+}
+
+.fu-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.fu-version strong {
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.fu-since {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fu-progress {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.fu-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--fs-sm);
+}
+
+.fu-count {
+  position: relative;
+  padding-left: 0.9rem;
+  color: inherit;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fu-count::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  background: var(--fu-unknown);
+}
+
+.fu-count.tone-current::before {
+  background: var(--fu-current);
+}
+
+.fu-count.tone-outdated::before {
+  background: var(--fu-outdated);
+}
+
+.fu-count.tone-failing::before {
+  background: var(--fu-failing);
+}
+
+.fu-count.tone-ahead::before {
+  background: var(--fu-ahead);
+}
+
+.fu-count:hover {
+  text-decoration: underline;
+}
+
+.fu-facts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.fu-held {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  background: var(--surface-2);
+}
+
+.fu-held .icon {
+  vertical-align: -2px;
+}
+
+.fu-held.is-waiting {
+  background: var(--warning-soft);
+  color: var(--warning-fg);
+}
+
+.fu-held.is-blocked {
+  background: var(--danger-soft);
+  color: var(--danger-fg);
+}
+
+.fu-held.is-ready {
+  background: var(--success-soft);
+  color: var(--success-fg);
+}
+
+.fu-held.is-pinned {
+  background: var(--info-soft);
+  color: var(--info-fg);
+}
+
+.fu-held.is-clear {
+  color: var(--text-muted);
+}
+
+@media (max-width: 1200px) {
+  .fu-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fu-target {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fu-tile {
+    transition: none;
+  }
+}

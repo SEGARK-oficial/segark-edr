@@ -1,0 +1,23 @@
+{
+  "install_id": "2f6c0b1e-8f5a-4c3e-9a57-0d1c2b3a4f5e",
+  "installation_key": {
+    "inst_key": "NNC-988Os73gGX3awbj1w6p7-eUMi74b48eh59odErM",
+    "label": "segark-edr-test-installation-key",
+    "public_b64u": "8QWIrRVALV6jMNiNH2EePpM936OnU2ET0dc-MpNIHms",
+    "seed_hex": "230078d74a522162e2018d4fb826f19ad1ab266d69e5b9c41cb885e6abd976ce"
+  },
+  "license_key": {
+    "kid": "segark-test-license",
+    "label": "segark-edr-test-license-key",
+    "public_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAr0zrwxeGDnQ2+EdVp6SrUgi9EkgXXmjjv3WLjPQ15JQ=\n-----END PUBLIC KEY-----\n",
+    "seed_hex": "5aca25996c6ef70fa7f115917ad1ca94e60e0bf9b0b2214bfdc07727e98a7529"
+  },
+  "maintenance_key": {
+    "kid": "segark-maint-test",
+    "label": "segark-edr-test-maintenance-key",
+    "public_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAQSE377fRVc+uJ2DMGejW9O14tZEPs9OSwzx1fGNtDsw=\n-----END PUBLIC KEY-----\n",
+    "seed_hex": "880819bc1c1c0341cc0940a8de43d03f190470b3da5d998f14ed2b20e8ede1e9"
+  },
+  "note": "TEST KEYS ONLY: each seed is the SHA-256 of the public label next to it. Protects nothing.",
+  "reference_now": "2026-11-11T12:00:00Z"
+}

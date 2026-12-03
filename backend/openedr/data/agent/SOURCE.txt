@@ -1,0 +1,11 @@
+Copied unchanged from SEGARK-oficial/Linux-Agent@6d152ee systemd/ (the agent's configuration templates).
+The thin installer (openedr/install_script.py) merges the site overlays onto them; the agent's
+template stays authoritative for every key the platform does not set. Refresh them together with
+the agent release the platform supports (tests/test_installer.py compares them with
+tests/fixtures/agent/).
+
+Registro histórico: 6d152ee é um commit do repositório antigo do agente, SEGARK-oficial/Linux-Agent
+(arquivado). O agente vive hoje em SEGARK-oficial/segark-edr-agent, que começou de uma importação
+sem o histórico (f5c420f, 12/11/2026): 6d152ee não existe lá. Os modelos do systemd/ do
+segark-edr-agent já diferem destes (17/11/2026); renová-los é mudança do instalador, com teste
+próprio, e fica para quando a plataforma fixar a release suportada do repositório novo.

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="t d">
+  <title id="t">SEGARK EDR</title>
+  <desc id="d">SEGARK EDR: self-hosted endpoint detection and response platform</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07131f"/>
+      <stop offset="0.55" stop-color="#0f2742"/>
+      <stop offset="1" stop-color="#123a5c"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#7dd3fc" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.2" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#grid)"/>
+  <rect width="1280" height="320" rx="24" fill="url(#glow)"/>
+  <g transform="translate(150 70) scale(5.6)">
+    <path d="M16 5l9 4v6c0 6-4 10-9 12-5-2-9-6-9-12V9z" fill="#0b1e33" stroke="url(#accent)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M11.5 16l3 3 6-6" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+    <text x="372" y="160" fill="#f8fafc" font-size="84" font-weight="800" letter-spacing="2">SEGARK <tspan fill="url(#accent)">EDR</tspan></text>
+    <text x="376" y="214" fill="#cbd5e1" font-size="28" font-weight="500">Self-hosted endpoint detection &amp; response for Linux and Windows</text>
+    <text x="376" y="258" fill="#7dd3fc" font-size="20" font-weight="600" letter-spacing="3">CONSOLE · API · AGENT GATEWAY · DATA LAKE</text>
+  </g>
+</svg>

@@ -1,0 +1,765 @@
+/* Policies (ordered lists and settings forms). Only `pol-` classes live here. */
+
+.pol-list-table td.pol-order {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pol-draggable {
+  cursor: grab;
+}
+
+.pol-dragging {
+  opacity: 0.55;
+  outline: 2px dashed var(--primary);
+}
+
+.pol-grip {
+  color: var(--text-muted);
+  margin-right: 0.4rem;
+  letter-spacing: -0.15em;
+}
+
+.pol-base-row {
+  background: var(--surface-2);
+}
+
+.pol-move .btn-icon {
+  min-width: 2rem;
+}
+
+.pol-order-bar {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  border-radius: var(--radius);
+  align-items: center;
+}
+
+.pol-archived {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.pol-description {
+  margin-top: 0;
+}
+
+.pol-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: #d97706;
+  vertical-align: middle;
+}
+
+/* ------------------------------------------------------------------ settings form */
+
+.pol-form-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  /* Below the shell's sticky top bar: at top 0 the bar (and its publish button) slid under it. */
+  position: sticky;
+  top: var(--topbar-h, 0);
+  z-index: 2;
+}
+
+.pol-section-help {
+  margin-top: 0;
+}
+
+.pol-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 0.75rem 1.25rem;
+}
+
+.pol-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.pol-field-wide {
+  grid-column: 1 / -1;
+}
+
+.pol-field-deviates {
+  border-left-color: #d97706;
+  background: #fffdf5;
+}
+
+.pol-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pol-field-label {
+  font-weight: 600;
+}
+
+.pol-badges .badge {
+  font-size: var(--fs-2xs);
+}
+
+.pol-field .field-hint {
+  margin: 0;
+}
+
+.pol-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pol-switch input[type='checkbox'] {
+  width: 2.4rem;
+  height: 1.3rem;
+  margin: 0;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--border-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.pol-switch input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: transform 0.15s ease;
+}
+
+.pol-switch input[type='checkbox']:checked {
+  background: var(--primary);
+}
+
+.pol-switch input[type='checkbox']:checked::after {
+  transform: translateX(1.1rem);
+}
+
+.pol-switch input[type='checkbox']:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pol-number {
+  width: 7.5rem;
+}
+
+.pol-ports {
+  width: 9rem;
+}
+
+.pol-no-effect {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: #78350f;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: var(--radius);
+  padding: 0.3rem 0.5rem;
+}
+
+.pol-restore {
+  align-self: flex-start;
+  font-size: var(--fs-xs);
+}
+
+.pol-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pol-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.pol-chip-on {
+  background: #e0e7ff;
+  border-color: var(--primary);
+}
+
+.pol-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pol-list-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.pol-list-items li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.2rem 0.4rem;
+  background: var(--surface-2);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.pol-list-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.pol-row-deviates th,
+.pol-row-deviates td {
+  background: #fffdf5;
+}
+
+.pol-cell-help {
+  font-weight: 400;
+  max-width: 22rem;
+}
+
+.pol-issues {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+/* ------------------------------------------------------------------ scheduled queries */
+
+.pol-mode {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.5rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.pol-mode-option {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.pol-mode-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.pol-mode-option:has(input:checked) {
+  border-color: var(--primary);
+  background: #eff6ff;
+}
+
+.pol-counter {
+  margin: 0;
+  font-weight: 600;
+}
+
+.pol-queries {
+  max-height: 32rem;
+  overflow: auto;
+}
+
+.pol-sql pre {
+  max-width: 40rem;
+  white-space: pre-wrap;
+}
+
+.pol-custom-form {
+  padding: 0.7rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+/* ------------------------------------------------------------------ targets, history */
+
+.pol-targets,
+.pol-results {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.pol-targets li,
+.pol-results li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.pol-target-add {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+
+.pol-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pol-versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.pol-version {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pol-version-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.pol-version-note {
+  color: var(--text-muted);
+}
+
+.pol-version-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.pol-version-meta dt {
+  display: inline;
+  color: var(--text-muted);
+}
+
+.pol-version-meta dt::after {
+  content: ': ';
+}
+
+.pol-version-meta dd {
+  display: inline;
+  margin: 0;
+}
+
+.pol-risky {
+  font-size: var(--fs-xs);
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  border-radius: var(--radius);
+}
+
+.pol-risky ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.pol-diff-old {
+  color: #991b1b;
+  text-decoration: line-through;
+  text-decoration-color: rgb(153 27 27 / 40%);
+  overflow-wrap: anywhere;
+}
+
+.pol-diff-new {
+  color: #166534;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pol-skipped {
+  margin-top: 0.25rem;
+  font-size: var(--fs-xs);
+}
+
+/* ------------------------------------------------------------------ servers / workstations, summary (0042) */
+
+.pol-devswitch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.pol-devswitch-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 15rem;
+  max-width: 24rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.pol-devswitch-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pol-devswitch-option > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.pol-devswitch-hint {
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+}
+
+.pol-devswitch-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pol-devswitch-on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.pol-precedence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius);
+  background: var(--info-soft);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.pol-precedence > span:last-child {
+  flex: 1 1 20rem;
+}
+
+.pol-rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  background: var(--surface-3);
+  font-weight: 600;
+  font-size: var(--fs-xs);
+}
+
+.pol-name {
+  font-weight: 600;
+}
+
+.pol-row-off td {
+  color: var(--text-muted);
+}
+
+.pol-status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pol-switch-inline input[type='checkbox'] {
+  width: 2.1rem;
+  height: 1.15rem;
+}
+
+.pol-switch-inline input[type='checkbox']:checked::after {
+  transform: translateX(0.9rem);
+}
+
+.pol-summary {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1.2fr) minmax(14rem, 2fr);
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.pol-summary-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.pol-summary-title {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.pol-summary-scope strong {
+  font-size: var(--fs-lg);
+}
+
+.pol-summary-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.pol-summary-facts dt {
+  font-size: var(--fs-2xs);
+  color: var(--text-muted);
+}
+
+.pol-summary-facts dd {
+  margin: 0.15rem 0 0;
+}
+
+@media (max-width: 720px) {
+  .pol-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pol-os-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.pol-os-filter legend {
+  float: left;
+  margin-right: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.pol-os-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.pol-os-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pol-os-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+}
+
+.pol-os-on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.pol-weaken {
+  padding: var(--space-3);
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger-fg);
+}
+
+.pol-weaken ul {
+  margin: 0.35rem 0;
+}
+
+.pol-weaken-inline {
+  margin: 0.25rem 0 0;
+  color: var(--danger-fg);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.pol-setting {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.pol-setting-label {
+  font-weight: 600;
+}
+
+.pol-all-toggle {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.pol-group-picks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-2);
+}
+
+.pol-group-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.pol-group-pick-name {
+  font-weight: 600;
+}
+
+.pol-group-pick-on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.pol-target-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.pol-why {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.pol-device-kind {
+  margin: 0;
+}
+
+.pol-sticky-actions {
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-2) 0;
+  background: var(--bg);
+}
+
+/* The policy types and the device kind on one row. The kind switch is compact here: its description
+   is the option's tooltip, not a second line. */
+.pol-nav-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+/* The tabs take their own width when there is room, with the device switch beside them; otherwise the
+   switch goes below and the tabs break onto a second line. Nothing scrolls: a scrolling strip hid the
+   last tab, and the active tab's underline (1px over the row's border) made a vertical scrollbar. */
+.pol-nav-row > .tabs {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.pol-nav-row > .tabs .tab {
+  white-space: nowrap;
+}
+
+.pol-nav-row .pol-devswitch {
+  flex: none;
+  flex-wrap: nowrap;
+  margin-bottom: var(--space-2);
+}
+
+.pol-nav-row .pol-devswitch-option {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  min-height: var(--control-h);
+}
+
+.pol-nav-row .pol-devswitch-hint {
+  display: none;
+}

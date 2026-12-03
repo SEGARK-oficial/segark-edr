@@ -1,0 +1,60 @@
+[project]
+name = "openedr-backend"
+version = "1.0.0"
+description = "OpenEDR platform backend: agent-gateway and management API for the SEGARK Linux sensor"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.34,<1",
+  "pydantic>=2.10,<3",
+  "pydantic-settings>=2.7,<3",
+  "sqlalchemy>=2.0.36,<2.1",
+  "psycopg[binary]>=3.2,<4",
+  "alembic>=1.14,<2",
+  "clickhouse-connect>=0.8,<1",
+  "argon2-cffi>=23.1,<26",
+  "pyjwt[crypto]>=2.15,<3",
+  "defusedxml>=0.7.1,<1",
+  "prometheus-client>=0.21,<1",
+  "httpx>=0.28,<1",
+  "python-multipart>=0.0.31,<1",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3,<10",
+  "pytest-cov>=6,<8",
+  "ruff>=0.8,<1",
+  "pip-audit>=2.7,<3",
+]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["openedr"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "integration: needs the Postgres and ClickHouse test services (see tests/README.md)",
+  "realagent: runs the real sensor-agentd binary against the gateway",
+]
+filterwarnings = ["error::DeprecationWarning:openedr.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "S", "BLE", "DTZ", "UP", "SIM", "RUF"]
+ignore = ["S101", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.File", "fastapi.Form", "openedr.api.security.require_role"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S311", "S603", "S607", "BLE001"]
+"migrations/**" = ["E501"]

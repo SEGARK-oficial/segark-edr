@@ -1,0 +1,16 @@
+# End-to-end override: the agent container joins the `edge` network and reaches nginx by the name
+# in the server certificate (openedr-gateway). Ports are bound to 127.0.0.1 only.
+services:
+  nginx:
+    networks:
+      edge:
+        aliases: [openedr-gateway]
+  # The extra license issuer keys reach only the api in deploy/docker-compose.yml, but the gateway (seat
+  # admission at /enroll) and release-sync (import authorization) verify the stored license too. The
+  # docs-screenshots run trusts a throwaway issuer this way (empty, i.e. unchanged, in every other run).
+  gateway:
+    environment:
+      OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}
+  release-sync:
+    environment:
+      OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}

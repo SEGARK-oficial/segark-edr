@@ -1,0 +1,1273 @@
+/* The investigation of a detection: path strip, toolbar, graph canvas (StoryGraph.tsx) and inspector
+   (StoryInspector.tsx). Colours are the console's tokens: the graph follows the theme like every other screen. */
+
+.sx {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* ------------------------------------------------------------------ the chain at a glance */
+
+.sx-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-1) 0;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.sx-strip > li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.sx-strip-arrow {
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-2);
+  color: var(--border-strong);
+}
+
+.sx-strip-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.sx-strip-step {
+  cursor: pointer;
+}
+
+button.sx-strip-step:hover {
+  background: var(--row-hover);
+}
+
+button.sx-strip-step.is-selected {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.sx-strip-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+
+.sx-strip-icon.tone-actor {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.sx-strip-icon.tone-trigger {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.sx-strip-text {
+  display: grid;
+  min-width: 0;
+}
+
+.sx-strip-kicker {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sx-strip-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 22rem;
+}
+
+.sx-strip-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------------ toolbar and frame */
+
+.sx-card {
+  overflow: hidden;
+}
+
+.sx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* why the full tree is the path again: one quiet line beside the reading it concerns */
+.sx-tree-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 42ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+}
+
+.sx-tree-note svg {
+  flex: none;
+}
+
+.sx-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.sx-field select {
+  width: auto;
+}
+
+.sx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--fs-sm);
+}
+
+.sx-filters .check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* canvas · divider · inspector: the inspector's width is the viewer's (StoryExplorer, --si-width) */
+.sx-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0.5rem var(--si-width, 24rem);
+  height: clamp(30rem, 66vh, 48rem);
+}
+
+.sx-canvas {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.sx-canvas > .sg {
+  grid-row: 2;
+}
+
+.sx-split {
+  position: relative;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sx-split::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 2.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--graph-edge);
+  transform: translate(-50%, -50%);
+}
+
+.sx-split:hover,
+.sx-split:focus-visible {
+  background: var(--primary-soft);
+}
+
+.sx-split:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.sx-inspector {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sx-inspector:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* a selection the current reading does not draw: said above the canvas, with the way to show it */
+.sx-hidden {
+  grid-row: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  border-radius: 0;
+}
+
+/* keyboard: from the canvas straight to the details, visible only when focused */
+.sx-skip {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 3;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  transform: translateY(200%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sx-skip:focus-visible {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* what can make the picture incomplete, folded under one line */
+.sx-notices {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.sx-notices > summary {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sx-notices > summary strong {
+  color: var(--text);
+}
+
+.sx-notices.has-issues {
+  border-left: 3px solid var(--warning-border);
+}
+
+.sx-notices[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.sx-notices > .story-notices {
+  padding: var(--space-3);
+}
+
+/* activity and filters: one click away, never in the way of the first reading */
+.sx-more {
+  position: relative;
+}
+
+.sx-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.sx-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sx-more-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+}
+
+.sx-more-body {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  display: grid;
+  gap: var(--space-3);
+  min-width: 18rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.sx-actions {
+  margin-left: auto;
+}
+
+/* the graph over the whole screen (narrow screens, or a long chain) */
+.sx-card.is-expanded {
+  position: fixed;
+  inset: var(--space-3);
+  z-index: 40;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  overflow: auto;
+  box-shadow: var(--shadow-lg);
+}
+
+.sx-card.is-expanded .sx-body {
+  height: auto;
+  min-height: 0;
+}
+
+.sx-list {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.sx-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.sx-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sx-legend-line {
+  display: inline-block;
+  flex: none;
+  width: 1.75rem;
+  border-top: 2px solid var(--graph-edge);
+}
+
+.sx-legend-line.ev-associated {
+  border-top-style: dashed;
+}
+
+.sx-legend-line.ev-mixed {
+  border-top: none;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--graph-edge) 0 10px, transparent 10px 13px, var(--graph-edge) 13px 15px, transparent 15px 18px);
+}
+
+.sx-legend-line.ev-alert {
+  border-top-style: dotted;
+}
+
+.sx-legend-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ canvas */
+
+.sg {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--surface-2);
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.sg-viewport {
+  height: 100%;
+  overflow: auto;
+  cursor: grab;
+}
+
+.sg-viewport.is-panning {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.sg-canvas {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+.sg-scale {
+  position: relative;
+  transform-origin: 0 0;
+}
+
+.sg-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.sg-edge path {
+  fill: none;
+  stroke: var(--graph-edge);
+  stroke-width: 1.5;
+}
+
+.sg-edge.on-path path {
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+
+.sg-edge.is-weak path {
+  stroke-dasharray: 5 4;
+}
+
+/* part observed, part associated: a long-short dash, never read as either */
+.sg-edge.ev-mixed path {
+  stroke-dasharray: 10 3 2 3;
+}
+
+/* the console's record of the detection, not a telemetry row */
+.sg-edge.ev-alert path {
+  stroke-dasharray: 1.5 4;
+  stroke-linecap: round;
+}
+
+.sg-edge text {
+  font-size: 10.5px;
+  fill: var(--text-muted);
+  paint-order: stroke;
+  stroke: var(--surface-2);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.sg-edge.on-path text {
+  fill: var(--primary);
+  font-weight: 600;
+}
+
+.sg-arrow {
+  fill: var(--border-strong);
+}
+
+.sg-arrow-path {
+  fill: var(--primary);
+}
+
+/* ------------------------------------------------------------------ nodes */
+
+.sg-node {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  transition:
+    box-shadow 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.sg-node:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.sg-node.is-selected {
+  border-color: var(--primary);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--primary) 28%, transparent),
+    var(--shadow-sm);
+}
+
+.sg-process {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.sg-process.on-path {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+.sg-process.role-actor {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface));
+}
+
+/* another process an ancestor started: beside the chain, quieter than it (the chain stays the figure) */
+.sg-process.role-sibling {
+  background: var(--surface-2);
+}
+
+.role-sibling .sg-name {
+  font-weight: 500;
+}
+
+.role-sibling .sg-icon {
+  border: 1px solid var(--border);
+  background: transparent;
+}
+
+/* the worst severity detected on the process, as a stripe on its left edge */
+.sg-process.has-sev {
+  border-left-width: 4px;
+}
+
+.sev-edge-critical {
+  border-left-color: var(--sev-critical-bg);
+}
+
+.sev-edge-high {
+  border-left-color: var(--sev-high-bg);
+}
+
+.sev-edge-medium {
+  border-left-color: #d97706;
+}
+
+.sev-edge-low {
+  border-left-color: #2563eb;
+}
+
+.sg-tag {
+  position: absolute;
+  top: -9px;
+  left: 10px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.role-actor > .sg-tag {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.sg-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px 2px;
+  border: 0;
+  border-radius: 10px 10px 0 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sg-main:focus-visible,
+.sg-artifact:focus-visible,
+.sg-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sg-step {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+
+.role-actor .sg-icon {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.sg-text {
+  display: grid;
+  min-width: 0;
+}
+
+.sg-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.sg-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.sg-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px 6px 10px;
+}
+
+.sg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sg-chip:hover,
+.sg-chip.is-selected {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.sg-chip.kind-detections {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.sg-expander {
+  margin-left: auto;
+  border-style: dashed;
+}
+
+.sg-artifact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.sg-artifact.is-weak {
+  border-style: dashed;
+}
+
+.sg-artifact.ev-alert {
+  border-style: dotted;
+}
+
+/* how many of the listed items the process's GUID names, on a mixed group */
+.sg-mixed {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px dashed var(--graph-edge);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sg-artifact .sg-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+}
+
+.sg-artifact .sg-name {
+  font-size: 12px;
+}
+
+.sg-artifact.kind-network .sg-icon,
+.sg-artifact.kind-dns .sg-icon {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.sg-artifact.kind-detections .sg-icon,
+.si-icon.kind-detections {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.sg-artifact.kind-trigger {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.sg-artifact.kind-trigger .sg-icon,
+.si-icon.kind-trigger {
+  background: var(--danger);
+  color: var(--on-strong);
+}
+
+.sg-artifact.kind-trigger .sg-step {
+  background: var(--danger);
+}
+
+.sg-controls {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.sg-zoom {
+  min-width: 2.75rem;
+  padding: 0 var(--space-1);
+  text-align: center;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------------ timeline (StoryTimeline.tsx) */
+
+.st {
+  margin: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.st > summary {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.st-list {
+  max-height: 17rem;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.st-row + .st-row {
+  border-top: 1px solid var(--border-soft);
+}
+
+.st-event {
+  display: grid;
+  grid-template-columns: 6.5rem 8.5rem auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: baseline;
+  width: 100%;
+  padding: 3px var(--space-2);
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-event:hover {
+  background: var(--row-hover);
+}
+
+.st-row.is-lit > .st-event {
+  border-left-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.st-row.kind-trigger > .st-event {
+  border-left-color: var(--danger);
+  font-weight: 600;
+}
+
+.st-offset {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  text-align: right;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.st-time {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.st-icon {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+
+.st-row.kind-trigger .st-icon {
+  background: var(--danger);
+  color: var(--on-strong);
+}
+
+.st-row.kind-detections .st-icon {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.st-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-detail {
+  color: var(--text-muted);
+}
+
+.st-weak {
+  padding: 0 6px;
+  white-space: nowrap;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.st-empty,
+.st-note {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+/* ------------------------------------------------------------------ inspector */
+
+.si {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4) var(--space-5);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.si-empty {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding-top: var(--space-4);
+  color: var(--text-muted);
+}
+
+.si-empty p {
+  margin: 0;
+}
+
+.si-head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.si-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+
+.si-icon.kind-network,
+.si-icon.kind-dns {
+  background: var(--info-bg);
+  color: var(--info-fg);
+}
+
+.si-head-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.si-kicker {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.si-name {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.25;
+}
+
+.si-head-text .mono,
+.si-head-text .btn-link {
+  font-size: var(--fs-xs);
+  justify-self: start;
+  text-align: left;
+}
+
+.si-section {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.si-section:last-child {
+  border-bottom: 0;
+}
+
+.si-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.si-signals,
+.si-activity,
+.si-pivots,
+.si-items {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.si-signals > li {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
+.si-signal-detail {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.si-rows {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.si-rows > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.si-rows dt {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.si-rows dd {
+  margin: 0;
+}
+
+.si-activity-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.si-activity-row:hover {
+  border-color: var(--primary);
+  background: var(--row-hover);
+}
+
+.si-pivots {
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+/* how the listed items are tied to the process: the count of each tie, before the explanation */
+.si-evidence {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--graph-edge);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+
+.si-evidence.ev-associated,
+.si-evidence.ev-mixed {
+  border-left-style: dashed;
+}
+
+.si-evidence.ev-alert {
+  border-left-style: dotted;
+}
+
+.si-note {
+  margin: var(--space-3) 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.si-none {
+  margin: var(--space-3) 0 0;
+}
+
+.si-items > li,
+.si-trigger {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
+}
+
+.si-trigger {
+  margin-top: var(--space-3);
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.si-items > li.is-trigger {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.si-item-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.si-item-pivot {
+  justify-self: start;
+  font-size: var(--fs-xs);
+}
+
+.si-detection-name {
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.si-truncated {
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 1100px) {
+  .sx-body {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .sx-split {
+    display: none;
+  }
+
+  .sg {
+    height: 26rem;
+  }
+
+  .si {
+    border-top: 1px solid var(--border);
+    max-height: 32rem;
+  }
+
+  .sx-card.is-expanded .sg {
+    height: 70vh;
+  }
+}
+
+/* timeline on a phone: time on its own line, the event's text gets the whole width */
+@media (max-width: 560px) {
+  .st-event {
+    grid-template-columns: 1.5rem auto minmax(0, 1fr);
+    grid-template-areas:
+      'icon offset time'
+      'icon text text'
+      'icon tag tag';
+    row-gap: 2px;
+  }
+
+  .st-offset {
+    grid-area: offset;
+  }
+
+  .st-time {
+    grid-area: time;
+  }
+
+  .st-icon {
+    grid-area: icon;
+    align-self: start;
+  }
+
+  .st-text {
+    grid-area: text;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .st-weak {
+    grid-area: tag;
+    justify-self: start;
+  }
+
+  .sx-actions {
+    margin-left: 0;
+  }
+
+  .sx-more-body {
+    position: static;
+    min-width: 0;
+    margin-top: var(--space-2);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-node {
+    transition: none;
+  }
+}
+
+/* Where the chain to the host's root stops (or that it reaches it). */
+.sx-ancestry {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  border-left: 3px solid var(--warning-border);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.sx-ancestry.is-complete {
+  border-left-color: var(--success-border);
+}
+
+.sx-body.is-canvas-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sx-branch-list {
+  list-style: none;
+  max-height: min(55vh, 28rem);
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.sx-branch-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  gap: 0.2rem 0.75rem;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sx-branch-list button:hover {
+  background: var(--surface-2);
+}
+
+.sx-branch-list code {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}

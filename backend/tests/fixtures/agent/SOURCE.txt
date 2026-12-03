@@ -1,0 +1,9 @@
+Copied unchanged from SEGARK-oficial/Linux-Agent systemd/ (configuration templates of the agent):
+agentd.example.json from 6d152ee, updater.example.json from bb50f31 (branch p19-o4-upd, Onda 4:
+no window, no trust_anchors_pem, sus_cache_ttl_secs 3300).
+Used to prove the site overlay merges onto the real templates.
+
+Registro histórico: 6d152ee e bb50f31 são commits do repositório antigo do agente,
+SEGARK-oficial/Linux-Agent (arquivado). O repositório atual, SEGARK-oficial/segark-edr-agent, começou
+de uma importação sem o histórico, então esses commits não existem lá. Veja
+openedr/data/agent/SOURCE.txt.

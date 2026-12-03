@@ -1,0 +1,126 @@
+/* Device health (HealthBadge, the checks list). Loaded with its chunk. */
+
+/* ------------------------------------------------------------------ health */
+
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.health-dot {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  flex: none;
+  background: var(--dot, var(--health-unknown));
+}
+
+.health-good,
+.check-ok {
+  --dot: var(--health-good);
+}
+
+.health-warning,
+.check-warning {
+  --dot: var(--health-warning);
+}
+
+.health-bad,
+.check-bad {
+  --dot: var(--health-bad);
+}
+
+.health-unknown,
+.check-unknown,
+.check-off {
+  --dot: var(--health-unknown);
+}
+
+.health-reason {
+  font-weight: 400;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14rem;
+}
+
+.health-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: baseline;
+  margin: 0 0 0.75rem;
+}
+
+.check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.check-row {
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--dot);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.65rem;
+}
+
+.check-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.check-state {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.check-codes {
+  margin: 0.15rem 0 0;
+  padding-left: 1.05rem;
+  font-size: var(--fs-sm);
+}
+
+.check-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0.35rem 0 0;
+  font-size: var(--fs-xs);
+}
+
+.check-metrics div {
+  min-width: 0;
+  padding-block: var(--space-1);
+  border-bottom: 1px dotted var(--border-soft);
+}
+
+.check-metrics dt {
+  color: var(--text-muted);
+}
+
+.check-metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.check-metrics :is(dt, dd, time, .mono) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.health-other-checks .check-list { margin-top: var(--space-2); }

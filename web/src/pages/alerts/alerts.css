@@ -1,0 +1,504 @@
+/* Detections: the detail layout (what happened | next steps and triage) and quick classifications. */
+
+.detection-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+  margin-bottom: var(--space-4);
+}
+
+.detection-layout .card {
+  margin-bottom: 0;
+}
+
+.next-steps .button-row {
+  gap: var(--space-2);
+}
+
+.resolution-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chip-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.chip-button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.preview-nav {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+@media (max-width: 1200px) {
+  .detection-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Detection context (contract deteccao-contexto): "Ativos afetados" side by side, the story's trigger flag. */
+.assets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.assets h3 {
+  margin: 0 0 0.3rem;
+}
+
+.proc-flag {
+  margin-left: 0.5rem;
+}
+
+.detection-priority, .detection-views, .detection-case-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.detection-priority {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--danger);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.detection-priority > .icon { color: var(--danger-fg); }
+.detection-priority .btn { margin-inline-start: auto; }
+.detection-views > .field { margin-inline-start: auto; }
+.detection-workspace { min-width: 0; }
+.detection-workspace > * { min-width: 0; }
+
+.detections-page .side-panel {
+  position: static;
+  width: auto;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.detections-page .side-panel-body { overflow-wrap: anywhere; }
+.detections-page .side-panel-head { background: var(--surface-2); }
+.detections-page .side-panel-head h2 { font-size: var(--fs-xl); letter-spacing: -.03em; }
+
+/* Preview open: list | panel, side by side. The queue inside keeps its own grid (filters | list): the filters step
+   aside below a very wide window (AlertsPage) rather than stacking over the list. */
+@media (min-width: 1240px) {
+  .has-side-panel .detection-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(24rem, 32rem);
+    gap: var(--space-4);
+    align-items: start;
+  }
+  .has-side-panel .queue-search .field input[type='search'] { min-width: 0; }
+  /* the panel has its own column here: no room to keep for the floating panel (sidePanel.css) */
+  .detections-page.has-side-panel .queue { margin-right: 0; }
+}
+
+@media (max-width: 1239px) {
+  .detections-page .side-panel { margin-top: var(--space-4); }
+}
+
+.detection-table .cell-main {
+  min-width: 9rem;
+}
+
+/* With the preview open the queue is narrower: what the preview already shows (time, assignee) leaves
+   the table, so severity and title stay in view instead of scrolling out to the left. */
+@media (min-width: 1240px) {
+  .has-side-panel .detection-table :is(.detection-technical, .detection-secondary) { display: none; }
+  /* The one-line executable under the title is what set the table's width: narrower here, so the
+     status and the preview button fit without a horizontal scroll. */
+  .has-side-panel .detection-table .truncate { max-width: 16rem; }
+}
+
+@media (max-width: 640px) {
+  .detection-table .detection-technical { display: none; }
+  .detection-views > .field { margin-inline-start: 0; }
+}
+
+/* one line per host, the full name on hover and in the link's title */
+.detection-table .cell-host {
+  max-width: 14rem;
+}
+
+.detection-table .cell-host a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mitre-cell {
+  white-space: nowrap;
+}
+
+.mitre-more {
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.mitre-more:hover {
+  color: var(--text);
+}
+
+/* The queue's colour says one thing, the severity: the row's spine and a dot beside a neutral label. Category,
+   authorization and status are words; the red pill, the red badges and the coloured status were the same signal
+   four times over (UX review 2026-11-21). */
+.detection-table .sev {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.detection-table .sev::before {
+  content: '';
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--fill-unknown, var(--border-strong));
+}
+
+.detection-table .sev-critical::before { background: var(--fill-critical); }
+.detection-table .sev-high::before { background: var(--fill-high); }
+.detection-table .sev-medium::before { background: var(--fill-medium); }
+.detection-table .sev-low::before { background: var(--fill-low); }
+.detection-table .sev-informational::before { background: var(--fill-informational); }
+
+.detection-table a {
+  text-decoration: none;
+}
+
+.detection-table a:hover,
+.detection-table a:focus-visible {
+  text-decoration: underline;
+}
+
+.detection-table .status-text {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.detection-table .status-new {
+  color: var(--text);
+}
+
+.detection-table .occurrences {
+  margin-left: var(--space-1);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------------ summary: numbers and the trend, first */
+
+.detection-overview {
+  display: grid;
+  grid-template-columns: minmax(30rem, 1fr) minmax(0, 1.35fr);
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.detection-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+button.kpi {
+  cursor: pointer;
+}
+
+button.kpi:hover {
+  border-color: var(--border-strong);
+  background: var(--row-hover);
+}
+
+.kpi-active {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.kpi-value {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.kpi-label {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpi-danger {
+  border-inline-start: 3px solid var(--danger-solid);
+}
+
+.kpi-danger .kpi-value {
+  color: var(--danger-fg);
+}
+
+.kpi-severity {
+  grid-column: 1 / -1;
+  gap: var(--space-1);
+}
+
+.kpi-severity .segment-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+.detection-trend {
+  margin: 0;
+  min-width: 0;
+}
+
+.detection-trend .card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.detection-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.detection-case-actions-end {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 1100px) {
+  .detection-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .detection-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------------ the page fits the window (useFitViewport) */
+
+/* The header, the summary and the views stay in view; the list, the filters and the preview scroll inside. */
+.detections-page.page-fit {
+  display: flex;
+  flex-direction: column;
+  height: var(--fit-h);
+  min-height: 0;
+}
+
+.page-fit > :not(.detection-workspace) {
+  flex: none;
+}
+
+.page-fit .detection-workspace {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.page-fit.has-side-panel .detection-workspace {
+  align-items: stretch;
+}
+
+.page-fit .side-panel {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.page-fit .side-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ------------------------------------------------------------------ compact: one toolbar, one-line rows */
+
+.detection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.detection-toolbar .detection-views {
+  flex: none;
+  gap: var(--space-1);
+}
+
+.detection-toolbar .detection-search {
+  flex: 1 1 24rem;
+  margin: 0;
+  flex-wrap: nowrap;
+}
+
+.detection-toolbar .detection-search .queue-search-box {
+  max-width: none;
+}
+
+.detection-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.detection-sort select {
+  min-height: var(--control-h);
+}
+
+.detection-kpis {
+  grid-template-rows: repeat(2, minmax(0, auto));
+}
+
+.detection-kpis .kpi {
+  padding: 6px var(--space-3);
+}
+
+.detection-kpis .kpi-value {
+  font-size: var(--fs-lg);
+}
+
+.detection-trend {
+  padding: var(--space-2) var(--space-3);
+}
+
+.detection-trend .card-head {
+  margin-bottom: var(--space-1);
+}
+
+.detection-trend .trend {
+  --trend-h: 4.75rem;
+}
+
+.legend-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  list-style: none;
+  padding: 0;
+}
+
+.legend-counts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.legend-counts a:hover strong,
+.legend-counts a:focus-visible strong {
+  text-decoration: underline;
+}
+
+.legend-counts strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The detection column takes the remaining width and its lines never wrap: a row is two lines tall at most. */
+.detection-table td.cell-main {
+  width: 100%;
+  max-width: 0;
+}
+
+.detection-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.detection-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detection-line > :not(.detection-title) {
+  flex: none;
+}
+
+.detection-table td.cell-main .cell-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detection-table .detection-time,
+.detection-table .cell-host,
+.detection-table .status-text {
+  white-space: nowrap;
+}

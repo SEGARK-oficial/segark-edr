@@ -1,0 +1,14 @@
+{
+  "payload": {
+    "created_at": "2026-11-11T12:00:00Z",
+    "current_license_jti": null,
+    "install_id": "2f6c0b1e-8f5a-4c3e-9a57-0d1c2b3a4f5e",
+    "install_pubkey": "8QWIrRVALV6jMNiNH2EePpM936OnU2ET0dc-MpNIHms",
+    "kind": "segark-edr-request",
+    "nonce": "AAECAwQFBgcICQoLDA0ODw",
+    "platform_version": "0.2.0",
+    "seats_in_use": 42,
+    "v": 1
+  },
+  "sig": "bFhWaR5IbR7I63V3FWTgcRs-mM-wTJ8UVAC8uRLFaUlJ6eTyKsQqr2uqfZw1XhuPEOkce-QK7v2K1cVS3lm5CA"
+}

@@ -1,0 +1,11 @@
+name: Question
+description: Ask how something works or how to operate the platform.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Check docs/OPERATIONS.md and docs/features/ first, and tell us what you already tried.
+    validations:
+      required: true

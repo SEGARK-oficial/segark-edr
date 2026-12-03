@@ -1,0 +1,134 @@
+{
+  "services": [
+    {
+      "name": "isolation",
+      "argv": ["/opt/sensor-spl/bin/device_isolation", "--watchdog", "--interval-ms", "1000", "--config", "/etc/sensor-spl/isolation.json", "--state-file", "/var/lib/sensor-spl/isolation.state", "--control-socket", "/run/sensor-spl-isolation/control.sock", "--control-peer-uid", "sensor-spl", "--policy-keys", "/etc/sensor-spl/policy-keys.json", "--exceptions-file", "/run/sensor-spl/isolation-exceptions.json"],
+      "user": "sensor-spl",
+      "group": "sensor-spl",
+      "ambient_caps": ["NET_ADMIN"],
+      "critical": true,
+      "restart": {
+        "on_exit_codes_restart": [77],
+        "on_exit_codes_fatal": [2, 78],
+        "backoff_initial_ms": 1000,
+        "backoff_max_ms": 30000,
+        "jitter": 0.2,
+        "max_restarts_in_window": 20,
+        "window_secs": 60
+      },
+      "limits": { "memory_max": "128M", "cpu_percent": 100, "pids_max": 32 },
+      "stop_timeout_secs": 10
+    },
+    {
+      "name": "fanotify",
+      "argv": ["/opt/sensor-spl/bin/on_access_engine", "--mode", "auto", "--policy-keys", "/etc/sensor-spl/policy-keys.json", "--flag-defaults", "/opt/sensor-spl/share/flags-default.json", "--flags-file", "/run/sensor-spl/flags.json", "--allowlists-file", "/run/sensor-spl/allowlists.json", "--antimalware-file", "/run/sensor-spl/antimalware.json", "--av-actions-dir", "/run/sensor-spl/av-actions", "--action-keys", "/etc/sensor-spl/agentd-action-keys.json", "--status-file", "/run/sensor-spl/onaccess-status.json", "--workers", "4", "--timeout-ms", "5000", "--exclude", "/opt/sensor-spl", "--reputation", "/etc/sensor-spl/reputation.txt", "--quarantine-dir", "/var/lib/sensor-spl/quarantine", "--quarantine-key-file", "/var/lib/sensor-spl/quarantine.key", "--kernel-cache-max", "16384", "--kernel-cache-flush-s", "600", "--scanner-user", "sensor-spl-scan", "--scanner-chroot", "/run/sensor-spl-scan", "--engine-socket", "/run/sensor-spl-engine/scan.sock", "--engine-timeout-ms", "3000", "--exclude", "/var/lib/sensor-spl-av", "--exclude", "/etc/sensor-spl-av"],
+      "enabled": false,
+      "allow_root": true,
+      "critical": true,
+      "restart": {
+        "on_exit_codes_restart": [77],
+        "on_exit_codes_fatal": [2, 78],
+        "backoff_initial_ms": 3000,
+        "backoff_max_ms": 60000,
+        "jitter": 0.2,
+        "max_restarts_in_window": 5,
+        "window_secs": 300
+      },
+      "limits": { "memory_max": "1G", "pids_max": 256 },
+      "stop_timeout_secs": 15
+    },
+    {
+      "name": "agentd",
+      "argv": ["/opt/sensor-spl/bin/sensor-agentd", "run", "--config", "/etc/sensor-spl/agentd.json"],
+      "enabled": true,
+      "user": "sensor-spl",
+      "group": "sensor-spl",
+      "depends_on": ["isolation"],
+      "restart": {
+        "on_exit_codes_restart": [77],
+        "on_exit_codes_fatal": [2, 51, 52, 53, 78],
+        "backoff_initial_ms": 2000,
+        "backoff_max_ms": 60000,
+        "jitter": 0.3,
+        "max_restarts_in_window": 10,
+        "window_secs": 300
+      },
+      "limits": { "memory_max": "512M", "cpu_percent": 200, "pids_max": 128 },
+      "stop_timeout_secs": 20
+    },
+    {
+      "name": "ebpf",
+      "argv": ["/opt/sensor-spl/bin/sensor_daemon", "--rules", "/etc/sensor-spl/rules.yaml", "--export-socket", "/run/sensor-spl/agentd-sensor.sock", "--export-events", "process", "--export-peer-uid", "sensor-spl", "--telemetry-tables", "all"],
+      "enabled": false,
+      "user": "sensor-spl",
+      "group": "sensor-spl",
+      "ambient_caps": ["BPF", "PERFMON", "NET_ADMIN", "SYS_RESOURCE"],
+      "restart": {
+        "on_exit_codes_restart": [77, 69],
+        "on_exit_codes_fatal": [2, 78],
+        "backoff_initial_ms": 5000,
+        "backoff_max_ms": 60000,
+        "jitter": 0.2,
+        "max_restarts_in_window": 5,
+        "window_secs": 300
+      },
+      "limits": { "memory_max": "768M", "pids_max": 128 },
+      "stop_timeout_secs": 10
+    },
+    {
+      "name": "updater",
+      "argv": ["/opt/sensor-spl/bin/sensor-updater", "run", "--config", "/etc/sensor-spl/updater.json"],
+      "enabled": false,
+      "oneshot": true,
+      "user": "sensor-spl",
+      "group": "sensor-spl",
+      "restart": {
+        "on_exit_codes_restart": [],
+        "on_exit_codes_fatal": [2, 64, 78],
+        "backoff_initial_ms": 60000,
+        "backoff_max_ms": 600000,
+        "jitter": 0.3,
+        "max_restarts_in_window": 3,
+        "window_secs": 3600
+      },
+      "limits": { "memory_max": "512M", "cpu_percent": 50, "pids_max": 64 },
+      "stop_timeout_secs": 30
+    },
+    {
+      "name": "satellite-cache",
+      "argv": ["/opt/sensor-spl/bin/sensor-satellite", "cache", "--config", "/etc/sensor-spl/satellite-cache.json"],
+      "enabled": false,
+      "user": "sensor-spl",
+      "group": "sensor-spl",
+      "restart": {
+        "on_exit_codes_restart": [77],
+        "on_exit_codes_fatal": [2, 64, 78],
+        "backoff_initial_ms": 2000,
+        "backoff_max_ms": 60000,
+        "jitter": 0.3,
+        "max_restarts_in_window": 10,
+        "window_secs": 300
+      },
+      "limits": { "memory_max": "512M", "cpu_percent": 200, "pids_max": 128 },
+      "stop_timeout_secs": 25
+    },
+    {
+      "name": "satellite-relay",
+      "argv": ["/opt/sensor-spl/bin/sensor-satellite", "relay", "--config", "/etc/sensor-spl/satellite-relay.json"],
+      "enabled": false,
+      "user": "sensor-spl",
+      "group": "sensor-spl",
+      "restart": {
+        "on_exit_codes_restart": [77],
+        "on_exit_codes_fatal": [2, 64, 78],
+        "backoff_initial_ms": 2000,
+        "backoff_max_ms": 60000,
+        "jitter": 0.3,
+        "max_restarts_in_window": 10,
+        "window_secs": 300
+      },
+      "limits": { "memory_max": "256M", "cpu_percent": 200, "pids_max": 128 },
+      "stop_timeout_secs": 25
+    }
+  ]
+}

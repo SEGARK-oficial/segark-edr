@@ -1,0 +1,952 @@
+"""Effective policy per device and the pending manifest the signer turns into a signed document.
+
+Resolution, per policy type ("first match wins"): only the policies for the device's type count
+(``server`` or ``workstation``, ``groups.device_type_of``: separate server and workstation policies); they are
+ordered by ``priority`` (1 = top); the first one that is enabled, published, not archived and has a
+target matching the device (``all`` devices of that type, its ``device`` id, a ``group`` it belongs to — static
+by ``device.group_name``, dynamic by the group's rule —, a ``tag`` ``key`` or ``key:value``) wins; otherwise
+the base policy of the type and device type applies. Policy types map to the agent's chunk
+kinds (``types.TYPE_CHUNKS``); ``feature_flags`` is the union of the threat protection and data
+collection flags (disjoint keys). Only kinds the device announces in ``<policy chunkKinds>`` are sent.
+
+``av_blocklist`` is not a policy type: it is compiled per device from the tenant's active block entries
+(``hash_list_entry``) minus the hashes that device's effective exclusions policy allows
+(``allowlists.sha256_allow``), so a manifest never allows and blocks the same hash (agentd refuses
+such a policy, contract §7.4). It is capped at 10 000 entries and 1 MiB, keeping the newest.
+
+``av_suppress`` (K3 §7, the AV kill-switch) is not a policy type either: it is the union of the platform-wide
+(``tenant_id`` NULL: a platform administrator or the content auto-rollback) and the tenant's live
+``av_suppression`` rows, sent only to agents that announce it, always (empty when nothing is suppressed, so the
+last removal also reaches them).
+
+``tls_pins`` is not a policy type either: it carries the site's SPKI pins (``OPENEDR_SPKI_PINS``, the
+current and the reserve, agent contract §17.1) to every device that announces the kind, so a certificate
+rotation reaches the fleet without reinstalling. Changing the pins (or ``OPENEDR_TLS_PINS_NOT_BEFORE``)
+changes every desired manifest; the next compile of each device (status report, policy publication)
+queues it.
+
+``updating`` (contract §11) is the policy's product schedule (schema 1) for every agent; to an agent that
+announces ``<update updatingSchema="2">`` (contract §16) it goes as schema 2 with the device's release ring
+and, while its ring is pinned with a downgrade authorisation, ``allow_downgrade_to``/``allow_downgrade_until``
+(contract §8.8, openedr/release_rings.py). An older agent never receives those keys (it would refuse the
+chunk: strict schema).
+
+``self_protection`` (contract §15.1) goes to every agent that announces it with its §15.1 keys only; an agent that
+announces ``<selfHeal policySchema="2">`` (agent K5, docs/contratos/autorreparo-autoprotecao.md §3) gets the whole
+section, with ``integrity_self_heal``, ``integrity_self_heal_max_per_24h`` and ``mode``. An older agent never
+receives those keys (strict schema: it would refuse the chunk and its uninstall would then demand a token).
+
+``ransomguard`` (agent contract ``docs/contratos/ransomguard.md`` §1) comes from the threat protection policy (block
+with rollback in the secure defaults, migration 0042) and reaches only agents that announce it, like every kind
+added after the first agents shipped. The signer must know the kind (its vendored ``sensor_wire``) before such an
+agent exists. Block is gated per device (contract §1.1): a Linux agent that does not announce
+``<policy ransomguardSafe="2">`` (the engine that never contains or rolls back package managers and never touches
+system paths) gets the policy's chunk with ``mode=block`` turned into ``mode=audit`` and ``rollback=false``
+(``gate_ransomguard``): it only alerts until it is updated. The downgrade happens when the device's manifest is
+built (``compile_device``), never in the stored policy: chunks are content-addressed and shared, so the gated
+chunk is just another CAS entry, and the device moves to block in the same status report that first announces
+the safe engine (the gateway recompiles when the gate changes, like when the announced kinds change).
+
+``behavior`` (agent contract ``docs/contratos/comportamental.md`` §1) comes from the threat protection policy too
+(``off`` by default; ``shadow`` and the per-rule kill-switch ``disabled_rules`` set per policy) and reaches only agents
+that announce it. Its observations never become alerts (``alerts.BEHAVIOR_OBSERVATION``). Its version is rebaixada
+per device to what the agent announces in ``<policy behaviorPolicyVersions>`` (``_behavior_downgraded_ref``): the v3
+response (``rules.<id>.response`` and the ``response`` latch) only to an agent that announces ``3``, the v2
+per-rule modes only to one that announces ``2``; the gateway recompiles when the announcement changes.
+
+``antimalware``: os membros Windows da varredura agendada ``scan_memory``/``scan_boot`` (PR #137 do agente) nunca vão
+no chunk compartilhado (o agente Linux e os Windows anteriores recusam campos desconhecidos). Um agente Windows que
+anuncia ``scanMemory``/``scanBoot`` em ``<capabilities schema="1">`` recebe um chunk próprio com os membros que a
+política liga (``antimalware_ref``, só ``true``: falso é a forma antiga); o gateway recompila quando o anúncio muda.
+O modo do ML (agent PR #112) segue a mesma via: ``ml.elf`` só a um Linux e ``ml.pe`` só a um Windows que anunciam o
+tipo em ``<policy antimalwareMl>`` (``ml_kinds_announced``); o chunk compartilhado nunca leva ``ml``.
+
+``telemetry_pack`` is built per OS (``pack.build_telemetry_pack``): a Windows device that announces it gets the
+Windows pack (the Windows agent's default pack plus the policy's Windows custom queries), never the Linux one,
+and a Linux device never gets a Windows entry (the Linux agent schedules every entry whatever its platform and
+would refuse the whole policy). In ``agent_default`` mode neither OS receives one.
+The pack's ``format`` follows the agent (``pack.pack_format_for``): ``openedr-pack/1`` to an agent that announces
+``<policy packFormat="openedr-pack/1">``, the name before the rename to every other agent (it is the only one an
+older agent reads, and its chunk bytes stay the same).
+
+The compiler never signs. It writes the chunk bytes to the content-addressed store and a
+``device_policy`` row in ``pending`` state, then ``NOTIFY openedr_sign``.
+"""
+
+import hashlib
+import json
+import logging
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from openedr import release_rings, vendor_revocations
+from openedr.models import (
+    AvSuppression,
+    Device,
+    DevicePolicy,
+    HashListEntry,
+    Policy,
+    PolicyAssignment,
+    PolicyChunk,
+    PolicyVersion,
+)
+from openedr.policy import behavior, pack
+from openedr.policy.groups import device_type_of, dynamic_rules, in_group
+from openedr.policy.schemas import (
+    AV_CHUNK_MAX_BYTES,
+    BLOCKED_BY_ADMINISTRATOR,
+    MAX_BLOCKLIST_ENTRIES,
+    MAX_SUPPRESS_HASHES,
+    MAX_SUPPRESS_RULES,
+    TLS_PINS_MAX,
+    normalise,
+    valid_spki_pin,
+)
+from openedr.policy.types import SCHEDULED_WINDOWS_OPTIONS, TYPE_ORDER, chunks_for, self_protection_full
+from openedr.settings import get_settings
+from openedr.timeutil import utc_now
+
+logger = logging.getLogger("openedr.policy")
+
+# Chunk kinds the platform produces (never sensor_rules: rules.yaml ships signed in the agent package).
+SUPPORTED_KINDS = (
+    "telemetry_pack",
+    "isolation_exceptions",
+    "allowlists",
+    "feature_flags",
+    "data_collection",
+    "antimalware",
+    "av_reputation",  # W3.7, only to agents that announce it
+    "av_blocklist",
+    "av_suppress",  # K3 §7 (AV kill-switch), only to agents that announce it
+    "updating",  # agent contract §11 (Onda 4), only to agents that announce it
+    "tls_pins",  # agent contract §17.1 (Onda 4 round 2), only to agents that announce it
+    "self_protection",  # agent contract §15.1 (Onda 4 round 2), only to agents that announce it
+    "vendor_revocations",  # Windows only, explicit capability; append-only supplier denylist
+    "windows_scan_exclusions",  # Windows only; on-demand/scheduled scan exclusions (sensor_wire grammar)
+    "fim",  # Windows Server only; File Integrity Monitoring rules (sensor_wire::fim, agent crate 24)
+    # Anti-ransomware engine (agent contract docs/contratos/ransomguard.md §1): the 16th kind, last in the agent's
+    # signing order (after fim). Only to agents that announce it: an agent that does not know a kind refuses the
+    # whole policy. Linux and Windows.
+    "ransomguard",
+    # Behavioural engine in shadow mode (agent contract docs/contratos/comportamental.md §1): the 17th kind, last in
+    # the agent's signing order (after ransomguard). Only to agents that announce it (the Linux agentd does).
+    "behavior",
+)
+# Kinds no Linux agent may receive, whatever it announces.
+WINDOWS_ONLY_KINDS = ("vendor_revocations", "windows_scan_exclusions", "fim")
+# Kinds only a Windows SERVER receives (``is_server`` reported true): FIM is server-only, as in the reference
+# (``identity_deviceType == "server"``); a workstation, or a device that never reported, never gets it.
+WINDOWS_SERVER_ONLY_KINDS = ("fim",)
+
+
+@dataclass
+class LoadedPolicy:
+    id: uuid.UUID
+    name: str
+    type: str
+    is_base: bool
+    priority: int
+    enabled: bool
+    published_version: int | None
+    content: dict[str, Any] | None
+    targets: list[tuple[str, str]] = field(default_factory=list)
+    device_type: str = "server"
+    # The tenant's dynamic group rules (name -> rule), shared by every policy of one load.
+    groups: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+@dataclass
+class Resolved:
+    type: str
+    policy_id: uuid.UUID
+    policy_name: str
+    is_base: bool
+    version: int
+    content: dict[str, Any]
+    matched: tuple[str, str] | None
+    skipped: list[tuple[uuid.UUID, str, str]] = field(default_factory=list)
+
+
+def canonical_bytes(content: dict[str, Any]) -> bytes:
+    return json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+# Chunks agentd applies only after the eBPF sensor acknowledges them over its control channel; while it
+# cannot, agentd defers the WHOLE manifest (agent 14_agent_daemon/policy.rs:519-521, 725-734).
+SENSOR_KINDS = ("feature_flags",)
+
+
+def sensor_configured(device: Device) -> bool:
+    """agentd has an eBPF sensor configured: it then reports <sensorHealth> (crate 14 omits it when the
+    integration is disabled), connected or not."""
+    return bool((device.status_snapshot or {}).get("sensorHealth"))
+
+
+def announced_kinds(device: Device) -> list[str]:
+    """The chunk kinds this device can apply: those its agent announces, minus the sensor's when the host
+    has no sensor configured — sending them would hold back every other setting forever. A configured
+    sensor that is only down still gets them (the policy waits for it, as it should)."""
+    raw = (device.status_snapshot or {}).get("policy", {}).get("chunkKinds", "")
+    kinds = [k.strip() for k in str(raw).split(",") if k.strip()]
+    kinds = [k for k in kinds if k in SUPPORTED_KINDS]
+    if device.os != "windows":
+        kinds = [k for k in kinds if k not in WINDOWS_ONLY_KINDS]
+    if not (device.os == "windows" and device.is_server is True):
+        kinds = [k for k in kinds if k not in WINDOWS_SERVER_ONLY_KINDS]
+    if not sensor_configured(device):
+        kinds = [k for k in kinds if k not in SENSOR_KINDS]
+    return kinds
+
+
+def load_policies(db: Session, tenant_id: uuid.UUID) -> dict[str, list[LoadedPolicy]]:
+    """The tenant's non-archived policies per type (both device types), in evaluation order (bases last)."""
+    rows = db.execute(
+        select(Policy, PolicyVersion.content)
+        .outerjoin(
+            PolicyVersion, (PolicyVersion.policy_id == Policy.id) & (PolicyVersion.version == Policy.published_version)
+        )
+        .where(Policy.tenant_id == tenant_id, Policy.archived_at.is_(None))
+        .order_by(Policy.is_base, Policy.priority, Policy.created_at, Policy.id)
+    ).all()
+    targets: dict[uuid.UUID, list[tuple[str, str]]] = {}
+    for a in db.execute(select(PolicyAssignment).where(PolicyAssignment.tenant_id == tenant_id)).scalars():
+        targets.setdefault(a.policy_id, []).append((a.scope, a.target))
+    groups = dynamic_rules(db, tenant_id)
+    out: dict[str, list[LoadedPolicy]] = {t: [] for t in TYPE_ORDER}
+    for policy, content in rows:
+        out.setdefault(policy.type, []).append(
+            LoadedPolicy(
+                id=policy.id,
+                name=policy.name,
+                type=policy.type,
+                is_base=policy.is_base,
+                priority=policy.priority,
+                enabled=policy.enabled,
+                published_version=policy.published_version,
+                content=content,
+                targets=sorted(targets.get(policy.id, [])),
+                device_type=policy.device_type,
+                groups=groups,
+            )
+        )
+    return out
+
+
+def target_matches(scope: str, target: str, device: Device, groups: dict[str, dict[str, Any]] | None = None) -> bool:
+    """``groups``: the tenant's dynamic group rules (a group not in it is static: ``device.group_name``)."""
+    if scope == "all":
+        return True
+    if scope == "device":
+        return target == str(device.id)
+    if scope == "group":
+        return in_group(target, device, groups or {})
+    if scope == "tag":
+        tags = device.tags or {}
+        key, sep, value = target.partition(":")
+        if not sep:
+            return key in tags
+        return key in tags and str(tags[key]) == value
+    return False
+
+
+def resolve_loaded(loaded: dict[str, list[LoadedPolicy]], device: Device) -> dict[str, Resolved]:
+    result: dict[str, Resolved] = {}
+    device_type = device_type_of(device)
+    for policy_type, policies in loaded.items():
+        skipped: list[tuple[uuid.UUID, str, str]] = []
+        for p in policies:
+            if p.device_type != device_type:
+                continue  # a server policy never applies to a workstation, nor the reverse
+            if p.is_base:
+                if p.published_version is not None and p.content is not None:
+                    result[policy_type] = Resolved(
+                        policy_type, p.id, p.name, True, p.published_version, p.content, None, skipped
+                    )
+                break
+            match = next((t for t in p.targets if target_matches(t[0], t[1], device, p.groups)), None)
+            if match is None:
+                skipped.append((p.id, p.name, "no_match"))
+            elif not p.enabled:
+                skipped.append((p.id, p.name, "disabled"))
+            elif p.published_version is None or p.content is None:
+                skipped.append((p.id, p.name, "not_published"))
+            else:
+                result[policy_type] = Resolved(
+                    policy_type, p.id, p.name, False, p.published_version, p.content, match, skipped
+                )
+                break
+    return result
+
+
+def resolve(db: Session, device: Device) -> dict[str, Resolved]:
+    """Effective published policy per type for this device."""
+    return resolve_loaded(load_policies(db, device.tenant_id), device)
+
+
+@dataclass(frozen=True)
+class BlockEntry:
+    sha256: str
+    name: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class Blocklist:
+    """A tenant's effective block entries, newest first, and a digest of them (part of the chunk cache key)."""
+
+    entries: tuple[BlockEntry, ...] = ()
+    digest: str = hashlib.sha256(b"").hexdigest()
+
+
+@dataclass
+class BlocklistStats:
+    entries: int = 0
+    excluded_by_allowlist: int = 0
+    capped: int = 0
+
+
+def load_blocklist(db: Session, tenant_id: uuid.UUID) -> Blocklist:
+    """The tenant's effective block entries (active, not expired), newest first."""
+    now = utc_now()
+    rows = db.execute(
+        select(HashListEntry.sha256, HashListEntry.name, HashListEntry.created_at)
+        .where(
+            HashListEntry.tenant_id == tenant_id,
+            HashListEntry.list == "block",
+            HashListEntry.state == "active",
+            (HashListEntry.expires_at.is_(None)) | (HashListEntry.expires_at > now),
+        )
+        .order_by(HashListEntry.created_at.desc(), HashListEntry.sha256)
+    ).all()
+    entries = tuple(BlockEntry(sha, name, created) for sha, name, created in rows)
+    digest = hashlib.sha256("\n".join(f"{e.sha256}|{e.name or ''}" for e in entries).encode()).hexdigest()
+    return Blocklist(entries, digest)
+
+
+def _block_item(entry: BlockEntry) -> dict[str, str]:
+    # `comment` is audit-only (contract §7.4) and stays on the platform: the 1 MiB budget goes to hashes.
+    item = {"sha256": entry.sha256}
+    if entry.name and entry.name != BLOCKED_BY_ADMINISTRATOR:
+        item["name"] = entry.name
+    return item
+
+
+def blocklist_chunk(blocklist: Blocklist, resolved: dict[str, Resolved]) -> tuple[dict[str, Any], BlocklistStats]:
+    """The device's ``av_blocklist``: block entries minus its effective ``sha256_allow``, newest first up to
+    10 000 entries and 1 MiB, sorted by hash (the same list gives the same chunk on every device)."""
+    exclusions = resolved.get("exclusions")
+    allowed = set(((exclusions.content if exclusions else {}).get("allowlists") or {}).get("sha256_allow") or [])
+    stats = BlocklistStats()
+    kept: list[dict[str, str]] = []
+    size = len(canonical_bytes({"v": 1, "sha256_block": []}))
+    for entry in blocklist.entries:
+        if entry.sha256 in allowed:
+            stats.excluded_by_allowlist += 1
+            continue
+        item = _block_item(entry)
+        cost = len(canonical_bytes(item)) + 1  # the separating comma
+        if len(kept) >= MAX_BLOCKLIST_ENTRIES or size + cost > AV_CHUNK_MAX_BYTES:
+            stats.capped += 1
+            continue
+        kept.append(item)
+        size += cost
+    stats.entries = len(kept)
+    return {"v": 1, "sha256_block": sorted(kept, key=lambda i: i["sha256"])}, stats
+
+
+def load_suppression(db: Session, tenant_id: uuid.UUID) -> dict[str, Any]:
+    """The tenant's ``av_suppress`` chunk: its live entries plus the platform-wide ones (sorted, unique). Over the
+    agent's caps the oldest entries are left out (logged): the newest suppression is the one an incident needs."""
+    rows = db.execute(
+        select(AvSuppression.kind, AvSuppression.value)
+        .where(
+            AvSuppression.removed_at.is_(None),
+            (AvSuppression.tenant_id.is_(None)) | (AvSuppression.tenant_id == tenant_id),
+        )
+        .order_by(AvSuppression.created_at.desc(), AvSuppression.value)
+    ).all()
+    rules: list[str] = []
+    hashes: list[str] = []
+    for kind, value in rows:
+        bucket, cap = (rules, MAX_SUPPRESS_RULES) if kind == "rule" else (hashes, MAX_SUPPRESS_HASHES)
+        if value not in bucket and len(bucket) < cap:
+            bucket.append(value)
+    if len(rows) > len(rules) + len(hashes):
+        dropped = len(rows) - len(rules) - len(hashes)
+        logger.warning("av_suppress over its caps or with repeated entries: %d entries not sent", dropped)
+    return {"v": 1, "suppress_rules": sorted(rules), "suppress_hashes": sorted(hashes)}
+
+
+def _suppress_ref(db: Session, tenant_id: uuid.UUID, cache: "ChunkCache | None") -> tuple[str, str, int]:
+    key = ("av_suppress", str(tenant_id))
+    if cache is not None and key in cache:
+        return cache[key][0]
+    blob = canonical_bytes(normalise("av_suppress", load_suppression(db, tenant_id)))
+    digest = hashlib.sha256(blob).hexdigest()
+    db.execute(
+        pg_insert(PolicyChunk)
+        .values(sha256=digest, kind="av_suppress", size=len(blob), content=blob)
+        .on_conflict_do_nothing(index_elements=["sha256"])
+    )
+    ref = ("av_suppress", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref]
+    return ref
+
+
+def tls_pins_chunk() -> dict[str, Any] | None:
+    """The site's ``tls_pins`` chunk (agent contract §17.1), or None when the configured pins cannot make a
+    valid one (none, more than 8, malformed): the agent then keeps the pins it has."""
+    settings = get_settings()
+    pins = list(dict.fromkeys(p.strip() for p in settings.spki_pins if p.strip()))
+    if not pins:
+        return None
+    if len(pins) > TLS_PINS_MAX or not all(valid_spki_pin(p) for p in pins):
+        logger.warning("OPENEDR_SPKI_PINS is not 1 to %d lowercase hex SPKI pins: tls_pins not sent", TLS_PINS_MAX)
+        return None
+    return {"v": 1, "pins": pins, "not_before": settings.tls_pins_not_before}
+
+
+def _policy_chunks(resolved: dict[str, Resolved]) -> dict[str, dict[str, Any]]:
+    chunks: dict[str, dict[str, Any]] = {}
+    flags: dict[str, bool] = {}
+    for policy_type in TYPE_ORDER:
+        r = resolved.get(policy_type)
+        if r is None:
+            continue
+        for kind, content in chunks_for(policy_type, r.content, f"openedr policy {r.policy_id} v{r.version}").items():
+            if kind == "feature_flags":
+                flags.update(content)
+            else:
+                chunks[kind] = content
+    if flags:
+        chunks["feature_flags"] = flags
+    return chunks
+
+
+def desired_chunks(resolved: dict[str, Resolved], blocklist: Blocklist | None = None) -> dict[str, dict[str, Any]]:
+    """Every chunk the effective policies (and the tenant's block list) produce, before filtering by the
+    announced kinds. ``av_blocklist`` is always produced, empty when nothing is blocked, so removing the
+    last entry also reaches the agent."""
+    chunks = _policy_chunks(resolved)
+    chunks["av_blocklist"] = blocklist_chunk(blocklist or Blocklist(), resolved)[0]
+    pins = tls_pins_chunk()
+    if pins is not None:
+        chunks["tls_pins"] = pins
+    return chunks
+
+
+ChunkCache = dict[tuple[Any, ...], list[tuple[str, str, int]]]
+
+
+def _chunk_refs(
+    db: Session, resolved: dict[str, Resolved], blocklist: Blocklist, cache: ChunkCache | None
+) -> list[tuple[str, str, int]]:
+    """(kind, sha256, size) of every chunk the effective policies produce, stored in the CAS once."""
+    pins = tls_pins_chunk()
+    key = (
+        *sorted((t, str(r.policy_id), r.version) for t, r in resolved.items()),
+        blocklist.digest,
+        canonical_bytes(pins or {}),
+    )
+    if cache is not None and key in cache:
+        return cache[key]
+    chunks = _policy_chunks(resolved)
+    chunks["av_blocklist"], stats = blocklist_chunk(blocklist, resolved)
+    if pins is not None:
+        chunks["tls_pins"] = pins
+    if stats.capped:
+        logger.warning(
+            "av_blocklist over %d entries or %d bytes: the %d oldest block entries are not sent",
+            MAX_BLOCKLIST_ENTRIES,
+            AV_CHUNK_MAX_BYTES,
+            stats.capped,
+        )
+    refs: list[tuple[str, str, int]] = []
+    for kind, raw in sorted(chunks.items()):
+        blob = canonical_bytes(normalise(kind, raw))
+        digest = hashlib.sha256(blob).hexdigest()
+        db.execute(
+            pg_insert(PolicyChunk)
+            .values(sha256=digest, kind=kind, size=len(blob), content=blob)
+            .on_conflict_do_nothing(index_elements=["sha256"])
+        )
+        refs.append((kind, digest, len(blob)))
+    if cache is not None:
+        cache[key] = refs
+    return refs
+
+
+def _updating_ring_ref(
+    db: Session,
+    device: Device,
+    resolved: dict[str, Resolved],
+    rings: release_rings.RingContext,
+    cache: ChunkCache | None,
+) -> tuple[str, str, int] | None:
+    """The schema-2 ``updating`` chunk of this device (contract §16): the policy's schedule plus its ring and,
+    while authorised, the downgrade (§8.8). None when the effective policies produce no ``updating``."""
+    key = ("updating", *sorted((t, str(r.policy_id), r.version) for t, r in resolved.items()), rings.key(device))
+    if cache is not None and key in cache:
+        return cache[key][0]
+    base = _policy_chunks(resolved).get("updating")
+    if base is None:
+        return None
+    content = {**base, "schema": release_rings.UPDATING_SCHEMA_RINGS, **rings.updating_fields(device)}
+    blob = canonical_bytes(normalise("updating", content))
+    digest = hashlib.sha256(blob).hexdigest()
+    db.execute(
+        pg_insert(PolicyChunk)
+        .values(sha256=digest, kind="updating", size=len(blob), content=blob)
+        .on_conflict_do_nothing(index_elements=["sha256"])
+    )
+    ref = ("updating", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref]
+    return ref
+
+
+# Agent contract docs/contratos/ransomguard.md §1.1: ``<policy ransomguardSafe="2">`` = the RansomGuard engine that
+# never contains nor rolls back package managers and maintenance tools and never restores or deletes system paths.
+RANSOMGUARD_SAFE_ENGINE = 2
+
+
+def ransomguard_safe(device: Device) -> int:
+    """The RansomGuard engine generation the device's agent announces (``<policy ransomguardSafe>``; absent or
+    unreadable = 0, the old engine). Tolerant: surrounding blanks are ignored, anything but 1-3 ASCII digits is 0."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get("ransomguardSafe") if isinstance(policy, dict) else None
+    raw = raw.strip() if isinstance(raw, str) else ""
+    return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 3 else 0
+
+
+def ransomguard_gated(device: Device) -> bool:
+    """Block is withheld from this device: a Linux agent without the safe engine. (The Windows agent has its own
+    engine and contract; the gate is the Linux agent's.)"""
+    return device.os != "windows" and ransomguard_safe(device) < RANSOMGUARD_SAFE_ENGINE
+
+
+def gate_ransomguard(chunk: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """The chunk an agent without the safe engine receives: ``block`` becomes ``audit`` without rollback (alert
+    only); ``off`` and ``audit`` are sent as they are (rollback has no effect outside block). Returns the chunk and
+    whether it was downgraded."""
+    if chunk.get("mode") != "block":
+        return chunk, False
+    return {**chunk, "mode": "audit", "rollback": False}, True
+
+
+# Agent contract docs/contratos/comportamental.md §1.2 and §1.3: ``<policy behaviorPolicyVersions="1,2,3">``.
+BEHAVIOR_V2 = "2"
+BEHAVIOR_V3 = "3"
+
+
+def behavior_versions_announced(device: Device) -> frozenset[int]:
+    """The ``behavior`` chunk versions the device's agent reads (``<policy behaviorPolicyVersions>``). Absent or
+    unreadable = v1 only (every agent that announces the chunk reads v1)."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get("behaviorPolicyVersions") if isinstance(policy, dict) else None
+    tokens = [v.strip() for v in raw.split(",")] if isinstance(raw, str) else []
+    return frozenset({behavior.VERSION_V1} | {int(t) for t in tokens if t in (BEHAVIOR_V2, BEHAVIOR_V3)})
+
+
+def behavior_v2_announced(device: Device) -> bool:
+    """The device's agent reads the ``behavior`` chunk v2 (per-rule modes): it announces ``2`` in
+    ``<policy behaviorPolicyVersions>``. Absent or unreadable = v1 only."""
+    return behavior.VERSION_RULES in behavior_versions_announced(device)
+
+
+def behavior_v3_announced(device: Device) -> bool:
+    """The device's agent reads the ``behavior`` chunk v3 (response permission per rule and version, the response
+    latch): it announces ``3``. Only then a response reaches it; otherwise it gets the v2 (or v1) chunk."""
+    return behavior.VERSION_RESPONSE in behavior_versions_announced(device)
+
+
+def behavior_wire_version(device: Device) -> int:
+    """The highest ``behavior`` chunk version the platform sends this device (3, 2 or 1)."""
+    return max(behavior_versions_announced(device))
+
+
+def _behavior_downgraded_ref(
+    db: Session, resolved: dict[str, "Resolved"], cache: ChunkCache | None, versions: frozenset[int]
+) -> tuple[str, str, int] | None:
+    """The ``behavior`` chunk of the effective threat protection policy rebaixado to what the agent reads
+    (``behavior.for_versions``: v3 without any response = v2, without per-rule modes = v1), or None when the shared
+    chunk already fits."""
+    r = resolved.get("threat_protection")
+    target = max(versions)
+    key = (f"behavior:v{target}", None if r is None else (str(r.policy_id), r.version))
+    if cache is not None and key in cache:
+        cached = cache[key]
+        return cached[0] if cached else None
+    ref = None
+    chunk = _policy_chunks(resolved).get("behavior") if r is not None else None
+    if chunk is not None:
+        down, changed = behavior.for_versions(chunk, versions)
+        if changed:
+            blob = canonical_bytes(normalise("behavior", down))
+            digest = hashlib.sha256(blob).hexdigest()
+            db.execute(
+                pg_insert(PolicyChunk)
+                .values(sha256=digest, kind="behavior", size=len(blob), content=blob)
+                .on_conflict_do_nothing(index_elements=["sha256"])
+            )
+            ref = ("behavior", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref] if ref is not None else []
+    return ref
+
+
+def ransomguard_downgraded(device: Device, resolved: dict[str, "Resolved"]) -> bool:
+    """The device announces ``ransomguard``, its effective policy asks for block, and its agent does not have the
+    safe engine: it receives audit ("Bloqueio desativado neste host até atualizar o agente")."""
+    if "ransomguard" not in announced_kinds(device) or not ransomguard_gated(device):
+        return False
+    r = resolved.get("threat_protection")
+    # Stored content is explicit; a version without the section compiles to the off chunk (never downgraded).
+    section = r.content.get("ransomguard") if r is not None and isinstance(r.content, dict) else None
+    return isinstance(section, dict) and gate_ransomguard(section)[1]
+
+
+def _ransomguard_gated_ref(
+    db: Session, resolved: dict[str, Resolved], cache: ChunkCache | None
+) -> tuple[str, str, int] | None:
+    """The gated ``ransomguard`` chunk of the effective threat protection policy, or None when nothing changes
+    (no block, or no such policy)."""
+    r = resolved.get("threat_protection")
+    key = ("ransomguard:gated", None if r is None else (str(r.policy_id), r.version))
+    if cache is not None and key in cache:
+        cached = cache[key]
+        return cached[0] if cached else None
+    ref = None
+    chunk = _policy_chunks(resolved).get("ransomguard") if r is not None else None
+    if chunk is not None:
+        gated, downgraded = gate_ransomguard(chunk)
+        if downgraded:
+            blob = canonical_bytes(normalise("ransomguard", gated))
+            digest = hashlib.sha256(blob).hexdigest()
+            db.execute(
+                pg_insert(PolicyChunk)
+                .values(sha256=digest, kind="ransomguard", size=len(blob), content=blob)
+                .on_conflict_do_nothing(index_elements=["sha256"])
+            )
+            ref = ("ransomguard", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref] if ref is not None else []
+    return ref
+
+
+# PR #137 do agente: os membros Windows da varredura agendada e o atributo de ``<capabilities schema="1">`` de cada um.
+SCAN_OPTION_CAPABILITY = {"scan_memory": "scanMemory", "scan_boot": "scanBoot"}
+
+
+def scan_options_announced(device: Device) -> tuple[str, ...]:
+    """Os membros da varredura agendada (``scan_memory``, ``scan_boot``) que o agente do dispositivo aceita: um agente
+    Windows que anuncia ``scanMemory``/``scanBoot`` em ``<capabilities schema="1">``. Qualquer outro os recusa
+    (esquema estrito: a política inteira seria recusada)."""
+    caps = (device.status_snapshot or {}).get("capabilities")
+    if device.os != "windows" or not isinstance(caps, dict) or caps.get("schema") != "1":
+        return ()
+    return tuple(k for k in SCHEDULED_WINDOWS_OPTIONS if caps.get(SCAN_OPTION_CAPABILITY[k]) == "true")
+
+
+# Agent PR #112 (contratos ml-elf.md §2 e ml-pe.md §2.2): o tipo de ML que cada sistema aplica, se o agente o anuncia
+# em ``<policy antimalwareMl>``. O Linux nunca recebe ``pe`` nem o Windows ``elf``, anuncie o que anunciar.
+ML_KIND_FOR_OS = {"linux": "elf", "windows": "pe"}
+
+
+def ml_kinds_announced(device: Device) -> tuple[str, ...]:
+    """Os tipos de ``antimalware.ml`` que o agente do dispositivo aplica: o do sistema dele, se anunciado em
+    ``<policy antimalwareMl>``. Um agente sem o atributo recusaria o chunk inteiro pela chave (esquema estrito)."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get("antimalwareMl") if isinstance(policy, dict) else None
+    kind = ML_KIND_FOR_OS.get(device.os or "")
+    if not isinstance(raw, str) or kind is None or len(raw) > 64:
+        return ()
+    return (kind,) if kind in {k.strip() for k in raw.split(",")} else ()
+
+
+def _ml_members(stored: Any, kinds: tuple[str, ...]) -> dict[str, Any]:
+    """O ``ml`` do chunk para os tipos anunciados. ELF só quando ligado (ausente = desligado no agente). PE sempre
+    explícito, inclusive ``off``: no Windows a ausência devolve o modo ao valor local do registro (GPO/MDM), e a
+    política deve mandar. Uma versão guardada antes do campo (sem ``ml``) não manda nada."""
+    ml = stored.get("ml") if isinstance(stored, dict) else None
+    if not isinstance(ml, dict):
+        return {}
+    out: dict[str, Any] = {}
+    elf, pe = ml.get("elf"), ml.get("pe")
+    if "elf" in kinds and isinstance(elf, dict) and elf.get("mode", "off") != "off":
+        out["elf"] = {"mode": elf["mode"], "features": bool(elf.get("features", False))}
+    if "pe" in kinds and isinstance(pe, dict):
+        out["pe"] = {"mode": pe.get("mode", "off")}
+    return out
+
+
+def antimalware_ref(
+    db: Session,
+    resolved: dict[str, Resolved],
+    announced: tuple[str, ...],
+    cache: ChunkCache | None,
+    ml_kinds: tuple[str, ...] = (),
+) -> tuple[str, str, int] | None:
+    """O chunk ``antimalware`` do dispositivo: o compartilhado mais o que só ele aceita. Os membros da agenda que a
+    política liga e o agente anuncia (``scan_memory``/``scan_boot``, só ``true``: falso é a forma antiga) e o modo do
+    ML dos tipos que ele anuncia (``_ml_members``). None quando nada muda em relação ao chunk compartilhado."""
+    r = resolved.get("threat_protection")
+    if r is None or not (announced or ml_kinds):
+        return None
+    stored = r.content.get("antimalware") if isinstance(r.content, dict) else None
+    scheduled = stored.get("scheduled") if isinstance(stored, dict) else None
+    wanted = tuple(k for k in announced if isinstance(scheduled, dict) and scheduled.get(k) is True)
+    ml = _ml_members(stored, ml_kinds)
+    if not wanted and not ml:
+        return None
+    key = ("antimalware:device", str(r.policy_id), r.version, wanted, json.dumps(ml, sort_keys=True))
+    if cache is not None and key in cache:
+        return cache[key][0]
+    chunk = _policy_chunks(resolved).get("antimalware")
+    if not isinstance(chunk, dict):
+        return None
+    content = dict(chunk)
+    if wanted and isinstance(chunk.get("scheduled"), dict):
+        content["scheduled"] = {**chunk["scheduled"], **dict.fromkeys(wanted, True)}
+    if ml:
+        content["ml"] = ml
+    if content == chunk:
+        return None
+    blob = canonical_bytes(normalise("antimalware", content))
+    digest = hashlib.sha256(blob).hexdigest()
+    db.execute(
+        pg_insert(PolicyChunk)
+        .values(sha256=digest, kind="antimalware", size=len(blob), content=blob)
+        .on_conflict_do_nothing(index_elements=["sha256"])
+    )
+    ref = ("antimalware", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref]
+    return ref
+
+
+# Agent K5: the ``self_protection`` chunk schema an agent announces in ``<selfHeal policySchema>`` (absent = 1).
+SELF_PROTECTION_SCHEMA_K5 = 2
+
+
+def self_protection_schema(device: Device) -> int:
+    """The highest ``self_protection`` schema the device's agent accepts (``<selfHeal policySchema>``; absent = 1)."""
+    sh = (device.status_snapshot or {}).get("selfHeal")
+    raw = sh.get("policySchema") if isinstance(sh, dict) else None
+    return int(raw) if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw) <= 3 else 1
+
+
+def _self_protection_k5_ref(
+    db: Session, resolved: dict[str, Resolved], cache: ChunkCache | None
+) -> tuple[str, str, int] | None:
+    """The whole ``self_protection`` section of the effective threat protection policy (K5 chunk). None without a
+    threat protection policy."""
+    r = resolved.get("threat_protection")
+    key = ("self_protection:k5", None if r is None else (str(r.policy_id), r.version))
+    if cache is not None and key in cache:
+        cached = cache[key]
+        return cached[0] if cached else None
+    ref = None
+    if r is not None:
+        blob = canonical_bytes(normalise("self_protection", self_protection_full(r.content)))
+        digest = hashlib.sha256(blob).hexdigest()
+        db.execute(
+            pg_insert(PolicyChunk)
+            .values(sha256=digest, kind="self_protection", size=len(blob), content=blob)
+            .on_conflict_do_nothing(index_elements=["sha256"])
+        )
+        ref = ("self_protection", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref] if ref is not None else []
+    return ref
+
+
+def _telemetry_pack_ref(
+    db: Session, resolved: dict[str, Resolved], cache: ChunkCache | None, os_name: str, fmt: str
+) -> tuple[str, str, int] | None:
+    """The ``telemetry_pack`` of ``os_name`` for the effective data collection policy (that OS's default pack with
+    the overrides plus its custom queries of that OS), in pack format ``fmt``. None in ``agent_default`` mode or
+    without such a policy. The Linux one in FORMAT is the chunk ``chunks_for`` already produces."""
+    r = resolved.get("data_collection")
+    key = (f"telemetry_pack:{os_name}:{fmt}", None if r is None else (str(r.policy_id), r.version))
+    if cache is not None and key in cache:
+        cached = cache[key]
+        return cached[0] if cached else None
+    content = (
+        None
+        if r is None
+        else pack.build_telemetry_pack(
+            r.content["scheduled_queries"], f"openedr policy {r.policy_id} v{r.version}", os_name, fmt
+        )
+    )
+    ref = None
+    if content is not None:
+        blob = canonical_bytes(normalise("telemetry_pack", content))
+        digest = hashlib.sha256(blob).hexdigest()
+        db.execute(
+            pg_insert(PolicyChunk)
+            .values(sha256=digest, kind="telemetry_pack", size=len(blob), content=blob)
+            .on_conflict_do_nothing(index_elements=["sha256"])
+        )
+        ref = ("telemetry_pack", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref] if ref is not None else []
+    return ref
+
+
+def compile_device(
+    db: Session,
+    device: Device,
+    loaded: dict[str, list[LoadedPolicy]] | None = None,
+    cache: ChunkCache | None = None,
+    blocklist: Blocklist | None = None,
+    rings: release_rings.RingContext | None = None,
+    vendor_keys: list[str] | None = None,
+) -> DevicePolicy | None:
+    """Recompute the desired manifest; write a pending row only when it changed. Callers compiling many
+    devices pass ``loaded``, ``blocklist``, ``rings`` and a shared ``cache``, loaded once for the batch."""
+    kinds = announced_kinds(device)
+    resolved = resolve_loaded(loaded if loaded is not None else load_policies(db, device.tenant_id), device)
+    if blocklist is None:
+        blocklist = load_blocklist(db, device.tenant_id) if "av_blocklist" in kinds else Blocklist()
+    refs = _chunk_refs(db, resolved, blocklist, cache)
+    if "updating" in kinds and release_rings.updating_schema(device) >= release_rings.UPDATING_SCHEMA_RINGS:
+        if rings is None:
+            rings = release_rings.ring_context(db, device.tenant_id)
+        ring_ref = _updating_ring_ref(db, device, resolved, rings, cache)
+        if ring_ref is not None:
+            refs = [r for r in refs if r[0] != "updating"] + [ring_ref]
+    if "self_protection" in kinds and self_protection_schema(device) >= SELF_PROTECTION_SCHEMA_K5:
+        k5_ref = _self_protection_k5_ref(db, resolved, cache)
+        if k5_ref is not None:
+            refs = [r for r in refs if r[0] != "self_protection"] + [k5_ref]
+    announced, ml_kinds = scan_options_announced(device), ml_kinds_announced(device)
+    if "antimalware" in kinds and (announced or ml_kinds):
+        am_ref = antimalware_ref(db, resolved, announced, cache, ml_kinds)
+        if am_ref is not None:
+            refs = [r for r in refs if r[0] != "antimalware"] + [am_ref]
+    if "ransomguard" in kinds and ransomguard_gated(device):
+        gated_ref = _ransomguard_gated_ref(db, resolved, cache)
+        if gated_ref is not None:
+            refs = [r for r in refs if r[0] != "ransomguard"] + [gated_ref]
+    if "behavior" in kinds and not behavior_v3_announced(device):
+        # Never a response to an agent that does not announce v3; never per-rule modes to one without v2.
+        down_ref = _behavior_downgraded_ref(db, resolved, cache, behavior_versions_announced(device))
+        if down_ref is not None:
+            refs = [r for r in refs if r[0] != "behavior"] + [down_ref]
+    fmt = pack.pack_format_for(device.status_snapshot)
+    if device.os == "windows":
+        # The Linux pack is never sent to a Windows agent; it gets the one built from the Windows default pack.
+        refs = [r for r in refs if r[0] != "telemetry_pack"]
+        if "telemetry_pack" in kinds:
+            pack_ref = _telemetry_pack_ref(db, resolved, cache, "windows", fmt)
+            if pack_ref is not None:
+                refs = [*refs, pack_ref]
+    elif fmt != pack.FORMAT and any(r[0] == "telemetry_pack" for r in refs):
+        # An agent that does not announce the renamed pack format reads only the name before the rename.
+        pack_ref = _telemetry_pack_ref(db, resolved, cache, "linux", fmt)
+        refs = [r for r in refs if r[0] != "telemetry_pack"] + ([pack_ref] if pack_ref is not None else [])
+    if "av_suppress" in kinds:
+        refs = [*refs, _suppress_ref(db, device.tenant_id, cache)]
+    if "vendor_revocations" in kinds:
+        keys = (
+            vendor_keys if vendor_keys is not None else vendor_revocations.authorized_fingerprints(db, device.tenant_id)
+        )
+        key = ("vendor_revocations", *keys)
+        cached = cache.get(key) if cache is not None else None
+        if cached is None:
+            blob = canonical_bytes({"schema": 1, "revoked_key_sha256": keys})
+            digest = hashlib.sha256(blob).hexdigest()
+            db.execute(
+                pg_insert(PolicyChunk)
+                .values(sha256=digest, kind="vendor_revocations", size=len(blob), content=blob)
+                .on_conflict_do_nothing(index_elements=["sha256"])
+            )
+            cached = [("vendor_revocations", digest, len(blob))]
+            if cache is not None:
+                cache[key] = cached
+        refs = refs + cached
+    chunks = [
+        {"kind": kind, "name": f"{kind.replace('_', '-')}.json", "sha256": digest, "size": size}
+        for kind, digest, size in sorted(refs)
+        if kind in kinds
+    ]
+    desired_hash = hashlib.sha256(canonical_bytes({"chunks": chunks})).hexdigest()
+    existing = db.get(DevicePolicy, device.id, with_for_update=True)
+    if existing is not None and existing.desired_hash == desired_hash and existing.status != "failed":
+        return existing
+    if not chunks and existing is None:
+        return None
+    values = {
+        "tenant_id": device.tenant_id,
+        "status": "pending",
+        "chunks": chunks,
+        "desired_hash": desired_hash,
+        "error": None,
+        "requested_at": utc_now(),
+    }
+    if existing is None:
+        existing = DevicePolicy(device_id=device.id, **values)
+        db.add(existing)
+    else:
+        for key, value in values.items():
+            setattr(existing, key, value)
+    db.flush()
+    db.execute(text("SELECT pg_notify('openedr_sign', 'policy')"))
+    return existing
+
+
+def active_devices(db: Session, tenant_id: uuid.UUID) -> list[Device]:
+    return list(
+        db.execute(select(Device).where(Device.tenant_id == tenant_id, Device.state == "active")).scalars().all()
+    )
+
+
+def compile_tenant(db: Session, tenant_id: uuid.UUID) -> int:
+    """Recompile every active device of the tenant; returns how many desired manifests changed."""
+    loaded = load_policies(db, tenant_id)
+    blocklist = load_blocklist(db, tenant_id)
+    rings = release_rings.ring_context(db, tenant_id)
+    vendor_keys = vendor_revocations.authorized_fingerprints(db, tenant_id)
+    cache: ChunkCache = {}
+    changed = 0
+    for device in active_devices(db, tenant_id):
+        before = db.get(DevicePolicy, device.id)
+        before_hash = before.desired_hash if before else None
+        after = compile_device(db, device, loaded, cache, blocklist, rings, vendor_keys)
+        if after is not None and after.desired_hash != before_hash:
+            changed += 1
+    return changed
+
+
+def effective_counts(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """Active devices for which each policy is the effective one of its type."""
+    return {pid: c["total"] for pid, c in effective_breakdown(db, tenant_id).items()}
+
+
+def effective_breakdown(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, dict[str, int]]:
+    """Per policy, the active devices for which it is the effective one of its type: ``total``, ``linux`` and
+    ``windows`` (the console's "Esta política se aplica a ... (X Linux / Y Windows)"), and
+    ``ransomguard_downgraded``: of those, the Linux hosts that receive audit instead of the policy's RansomGuard
+    block because their agent lacks the safe engine (``ransomguard_downgraded``)."""
+    loaded = load_policies(db, tenant_id)
+    counts: dict[uuid.UUID, dict[str, int]] = {}
+    for device in active_devices(db, tenant_id):
+        os_name = "windows" if device.os == "windows" else "linux"
+        resolved = resolve_loaded(loaded, device)
+        downgraded = ransomguard_downgraded(device, resolved)
+        for policy_type, r in resolved.items():
+            c = counts.setdefault(r.policy_id, {"total": 0, "linux": 0, "windows": 0, "ransomguard_downgraded": 0})
+            c["total"] += 1
+            c[os_name] += 1
+            if downgraded and policy_type == "threat_protection":
+                c["ransomguard_downgraded"] += 1
+    return counts

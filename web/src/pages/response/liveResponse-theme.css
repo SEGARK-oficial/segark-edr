@@ -1,0 +1,48 @@
+/* Live Response: the recorded-session banner and the terminal frame (tokens only). */
+
+.lr-terminal-wrap {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.lr-recording {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--danger-border);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger-fg);
+  font-size: var(--fs-sm);
+}
+
+.lr-rec-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: lr-rec 1.6s ease-in-out infinite;
+}
+
+.lr-purpose-inline {
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+@keyframes lr-rec {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lr-rec-dot {
+    animation: none;
+  }
+}

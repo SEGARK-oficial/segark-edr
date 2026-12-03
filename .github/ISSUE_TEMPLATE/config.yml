@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/SEGARK-oficial/segark-edr/security/advisories/new
+    about: Never in a public issue. Use private vulnerability reporting (or support@segark.com, subject SECURITY).
+  - name: Licensing, partner (MSSP) licenses and commercial support
+    url: https://www.segark.com
+    about: Talk to SEGARK.

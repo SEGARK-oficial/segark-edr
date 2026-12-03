@@ -1,0 +1,182 @@
+{
+  "format": 1,
+  "queries": [
+    {
+      "id": "dl_process_generic_linux",
+      "title": "Busca genérica de processos (Linux)",
+      "description": "Agrupa as execuções iguais na frota (usuário, pai, processo, linha de comando, sha256 e caminho) e mostra em quantos dispositivos e quantas vezes apareceram, com a lista de dispositivos, primeira e última vez e os guids. Comece com tudo em % e vá estreitando.",
+      "category": "process",
+      "os": ["linux"],
+      "mitre": ["T1059"],
+      "default_range": "24h",
+      "sql": "-- Busca genérica de processos (Linux)\nSELECT\n    user_name,\n    parent_name,\n    parent_path,\n    process_name,\n    process_command_line,\n    process_sha256,\n    process_path,\n    uniqExact(device_id) AS Devices_With_Observable,\n    arraySort(groupUniqArray(100)(device_name)) AS Device_List,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen,\n    count() AS Counter,\n    groupUniqArray(100)(process_guid) AS PID_LIST,\n    groupUniqArray(100)(parent_guid) AS Parent_PID_LIST\nFROM process\nWHERE action IN ('exec', 'snapshot')\n  AND device_os != 'windows'\n  AND device_name ILIKE '$$Device$$'\n  AND process_command_line ILIKE '$$Command Line$$'\n  AND process_name ILIKE '$$Process Name$$'\n  AND parent_name ILIKE '$$Parent Process Name$$'\n  AND user_name ILIKE '$$User Name$$'\nGROUP BY user_name, parent_name, parent_path, process_name, process_command_line, process_sha256, process_path\nHAVING Counter <= $$Ignore when > N Duplicates$$\nORDER BY Devices_With_Observable DESC, Counter DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname (% = todos).", "required": false},
+        {"name": "Command Line", "type": "string", "label": "Linha de comando", "default": "%", "description": "Padrão LIKE, sem diferenciar maiúsculas (ex.: %curl%http%).", "required": false},
+        {"name": "Process Name", "type": "string", "label": "Nome do processo", "default": "%", "description": "Padrão LIKE sobre o nome do executável.", "required": false},
+        {"name": "Parent Process Name", "type": "string", "label": "Nome do processo pai", "default": "%", "description": "Padrão LIKE sobre o nome do pai.", "required": false},
+        {"name": "User Name", "type": "string", "label": "Usuário", "default": "%", "description": "Padrão LIKE sobre a conta.", "required": false},
+        {"name": "Ignore when > N Duplicates", "type": "int", "label": "Ignorar quando repetir mais de N vezes", "default": 1000, "description": "Esconde o que é rotina: grupos com mais execuções que isto.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_process_generic_windows",
+      "title": "Busca genérica de processos (Windows)",
+      "description": "Agrupa os inícios de processo iguais na frota Windows (usuário, pai, processo, linha de comando, sha256 e caminho), com a prevalência, a lista de dispositivos, primeira e última vez e os guids.",
+      "category": "process",
+      "os": ["windows"],
+      "mitre": ["T1059"],
+      "default_range": "24h",
+      "sql": "-- Busca genérica de processos (Windows)\nSELECT\n    user_name,\n    parent_name,\n    parent_path,\n    process_name,\n    process_command_line,\n    process_sha256,\n    process_path,\n    uniqExact(device_id) AS Devices_With_Observable,\n    arraySort(groupUniqArray(100)(device_name)) AS Device_List,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen,\n    count() AS Counter,\n    groupUniqArray(100)(process_guid) AS PID_LIST,\n    groupUniqArray(100)(parent_guid) AS Parent_PID_LIST\nFROM process\nWHERE action IN ('start', 'snapshot')\n  AND device_os != 'linux'\n  AND device_name ILIKE '$$Device$$'\n  AND process_command_line ILIKE '$$Command Line$$'\n  AND process_name ILIKE '$$Process Name$$'\n  AND parent_name ILIKE '$$Parent Process Name$$'\n  AND user_name ILIKE '$$User Name$$'\nGROUP BY user_name, parent_name, parent_path, process_name, process_command_line, process_sha256, process_path\nHAVING Counter <= $$Ignore when > N Duplicates$$\nORDER BY Devices_With_Observable DESC, Counter DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname (% = todos).", "required": false},
+        {"name": "Command Line", "type": "string", "label": "Linha de comando", "default": "%", "description": "Padrão LIKE, sem diferenciar maiúsculas (ex.: %-enc%).", "required": false},
+        {"name": "Process Name", "type": "string", "label": "Nome do processo", "default": "%", "description": "Padrão LIKE sobre o nome do executável (ex.: powershell.exe).", "required": false},
+        {"name": "Parent Process Name", "type": "string", "label": "Nome do processo pai", "default": "%", "description": "Padrão LIKE sobre o nome do pai.", "required": false},
+        {"name": "User Name", "type": "string", "label": "Usuário", "default": "%", "description": "Padrão LIKE sobre a conta (DOMÍNIO\\nome).", "required": false},
+        {"name": "Ignore when > N Duplicates", "type": "int", "label": "Ignorar quando repetir mais de N vezes", "default": 1000, "description": "Esconde o que é rotina: grupos com mais execuções que isto.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_process_events_linux",
+      "title": "Eventos de processo (Linux)",
+      "description": "Cada execução, uma a uma, com usuário, linha de comando, sha256 e o processo pai (equivalente ao running_processes_linux_events).",
+      "category": "process",
+      "os": ["linux"],
+      "mitre": ["T1059.004"],
+      "default_range": "1h",
+      "sql": "SELECT\n    time, device_name, user_name, process_pid, process_name, process_path, process_command_line,\n    process_sha256, parent_pid, parent_name, parent_path, parent_command_line, process_guid, parent_guid, device_id\nFROM process\nWHERE action = 'exec'\n  AND device_os != 'windows'\n  AND device_name ILIKE '$$Device$$'\n  AND process_command_line ILIKE '$$Command Line$$'\n  AND process_name ILIKE '$$Process Name$$'\n  AND user_name ILIKE '$$User Name$$'\nORDER BY time DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
+        {"name": "Command Line", "type": "string", "label": "Linha de comando", "default": "%", "description": "Padrão LIKE, sem diferenciar maiúsculas.", "required": false},
+        {"name": "Process Name", "type": "string", "label": "Nome do processo", "default": "%", "description": "Padrão LIKE sobre o nome do executável.", "required": false},
+        {"name": "User Name", "type": "string", "label": "Usuário", "default": "%", "description": "Padrão LIKE sobre a conta.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_process_events_windows",
+      "title": "Eventos de processo (Windows)",
+      "description": "Cada início de processo, um a um, com usuário, integridade, linha de comando, sha256 e o processo pai.",
+      "category": "process",
+      "os": ["windows"],
+      "mitre": ["T1059.001"],
+      "default_range": "1h",
+      "sql": "SELECT\n    time, device_name, user_name, user_sid, integrity, process_pid, process_name, process_path,\n    process_command_line, process_sha256, parent_pid, parent_name, parent_path, parent_command_line,\n    process_guid, parent_guid, device_id\nFROM process\nWHERE action = 'start'\n  AND device_os != 'linux'\n  AND device_name ILIKE '$$Device$$'\n  AND process_command_line ILIKE '$$Command Line$$'\n  AND process_name ILIKE '$$Process Name$$'\n  AND user_name ILIKE '$$User Name$$'\nORDER BY time DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
+        {"name": "Command Line", "type": "string", "label": "Linha de comando", "default": "%", "description": "Padrão LIKE, sem diferenciar maiúsculas.", "required": false},
+        {"name": "Process Name", "type": "string", "label": "Nome do processo", "default": "%", "description": "Padrão LIKE sobre o nome do executável.", "required": false},
+        {"name": "User Name", "type": "string", "label": "Usuário", "default": "%", "description": "Padrão LIKE sobre a conta.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_ssh_authorized_keys_changes",
+      "title": "Mudanças em authorized_keys (SSH)",
+      "description": "Quem criou, alterou ou renomeou um authorized_keys: o processo com caminho absoluto e linha de comando, a conta e o processo pai. Persistência clássica por chave SSH.",
+      "category": "persistence",
+      "os": ["linux"],
+      "mitre": ["T1098.004"],
+      "default_range": "7d",
+      "sql": "SELECT\n    time, device_name, action, file_path, file_dest_path, user_name, process_path, process_command_line,\n    parent_name, parent_path, process_pid, process_guid, process_exe_raw, device_id\nFROM file\nWHERE (file_path LIKE '%/.ssh/authorized_keys%' OR file_dest_path LIKE '%/.ssh/authorized_keys%')\n  AND device_name ILIKE '$$Device$$'\nORDER BY time DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_rare_binaries",
+      "title": "Binários raros na frota",
+      "description": "Executáveis vistos em poucos dispositivos no período (prevalência): o que é raro merece um olhar. Ajuste o máximo de dispositivos.",
+      "category": "process",
+      "os": ["linux", "windows"],
+      "mitre": ["T1204", "T1036"],
+      "default_range": "7d",
+      "sql": "SELECT\n    process_path,\n    any(process_sha256) AS sha256,\n    uniqExact(device_id) AS devices,\n    arraySort(groupUniqArray(20)(device_name)) AS Device_List,\n    count() AS executions,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen,\n    any(process_command_line) AS example_command_line\nFROM process\nWHERE action IN ('exec', 'start')\n  AND process_path != ''\n  AND device_name ILIKE '$$Device$$'\nGROUP BY process_path\nHAVING devices <= $$Max Devices$$\nORDER BY devices ASC, executions ASC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
+        {"name": "Max Devices", "type": "int", "label": "Máximo de dispositivos", "default": 2, "description": "Mostra binários vistos em até este número de dispositivos.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_process_from_tmp",
+      "title": "Processos executados de diretórios temporários",
+      "description": "Execuções a partir de /tmp, /var/tmp, /dev/shm e das pastas temporárias e públicas do Windows, onde malware costuma ser largado.",
+      "category": "evasion",
+      "os": ["linux", "windows"],
+      "mitre": ["T1036.005", "T1204.002"],
+      "default_range": "24h",
+      "sql": "WITH replaceAll(lower(process_path), '\\\\', '/') AS p\nSELECT\n    time, device_name, user_name, process_path, process_command_line, process_sha256, parent_name,\n    parent_command_line, process_guid, device_id\nFROM process\nWHERE action IN ('exec', 'start')\n  AND (startsWith(p, '/tmp/') OR startsWith(p, '/var/tmp/') OR startsWith(p, '/dev/shm/')\n       OR p LIKE '%/appdata/local/temp/%' OR p LIKE '%/windows/temp/%' OR p LIKE '%/users/public/%')\n  AND device_name ILIKE '$$Device$$'\nORDER BY time DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_network_by_process",
+      "title": "Conexões por processo e destino",
+      "description": "Conexões de saída agrupadas por processo e destino (IP e porta), com SNI, dispositivos, volume e primeira e última vez.",
+      "category": "network",
+      "os": ["linux", "windows"],
+      "mitre": ["T1071", "T1041"],
+      "default_range": "24h",
+      "sql": "SELECT\n    process_path,\n    dst_ip,\n    dst_port,\n    any(sni) AS sni,\n    uniqExact(device_id) AS devices,\n    arraySort(groupUniqArray(20)(device_name)) AS Device_List,\n    sum(greatest(count, 1)) AS connections,\n    sum(bytes_out) AS bytes_out,\n    sum(bytes_in) AS bytes_in,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen\nFROM network\nWHERE direction != 'inbound'\n  AND device_name ILIKE '$$Device$$'\n  AND process_name ILIKE '$$Process Name$$'\n  AND dst_ip LIKE '$$Destination IP$$'\nGROUP BY process_path, dst_ip, dst_port\nORDER BY connections DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
+        {"name": "Process Name", "type": "string", "label": "Nome do processo", "default": "%", "description": "Padrão LIKE sobre o nome do executável.", "required": false},
+        {"name": "Destination IP", "type": "string", "label": "IP de destino", "default": "%", "description": "Padrão LIKE sobre o IP remoto (ex.: 10.% ou 198.51.100.7).", "required": false}
+      ]
+    },
+    {
+      "id": "dl_dns_rare_domains",
+      "title": "Domínios raros (DNS)",
+      "description": "Nomes consultados por poucos dispositivos no período, com os processos que perguntaram: possíveis domínios de C2 ou de exfiltração.",
+      "category": "dns",
+      "os": ["linux", "windows"],
+      "mitre": ["T1071.004", "T1568"],
+      "default_range": "24h",
+      "sql": "SELECT\n    query,\n    uniqExact(device_id) AS devices,\n    arraySort(groupUniqArray(20)(device_name)) AS Device_List,\n    sum(greatest(count, 1)) AS queries,\n    groupUniqArray(10)(process_name) AS processes,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen\nFROM dns\nWHERE query != ''\n  AND device_name ILIKE '$$Device$$'\nGROUP BY query\nHAVING devices <= $$Max Devices$$\nORDER BY devices ASC, queries ASC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
+        {"name": "Max Devices", "type": "int", "label": "Máximo de dispositivos", "default": 1, "description": "Mostra nomes consultados por até este número de dispositivos.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_remote_logins",
+      "title": "Logins remotos",
+      "description": "Logins com origem remota (SSH e afins): conta, origem, terminal e se a tentativa falhou.",
+      "category": "auth",
+      "os": ["linux"],
+      "mitre": ["T1021.004", "T1078"],
+      "default_range": "24h",
+      "sql": "SELECT\n    time, device_name, user_name, src_ip, terminal,\n    multiIf(message LIKE 'login_failed%', 'falha', message LIKE 'invalid_user%', 'usuário inválido', 'sucesso') AS outcome,\n    message, process_pid, device_id\nFROM auth\nWHERE feed = 'user_events'\n  AND type = 1112\n  AND src_ip NOT IN ('', '-', ':0', ':0.0', 'localhost', '127.0.0.1', '::1')\n  AND device_name ILIKE '$$Device$$'\n  AND user_name ILIKE '$$User Name$$'\nORDER BY time DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
+        {"name": "User Name", "type": "string", "label": "Usuário", "default": "%", "description": "Padrão LIKE sobre a conta.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_detections_by_rule",
+      "title": "Detecções por regra",
+      "description": "Quantas vezes cada regra disparou, em quantos dispositivos, com severidade, técnicas MITRE e exemplos de linha de comando.",
+      "category": "detection",
+      "os": ["linux", "windows"],
+      "mitre": [],
+      "default_range": "7d",
+      "sql": "SELECT\n    rule_name,\n    rule_id,\n    any(severity) AS severity,\n    groupUniqArrayArray(mitre) AS mitre,\n    uniqExact(device_id) AS devices,\n    arraySort(groupUniqArray(20)(device_name)) AS Device_List,\n    count() AS hits,\n    groupUniqArray(5)(process_command_line) AS examples,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen\nFROM detection\nWHERE device_name ILIKE '$$Device$$'\nGROUP BY rule_name, rule_id\nORDER BY hits DESC\n",
+      "variables": [
+        {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false}
+      ]
+    },
+    {
+      "id": "dl_av_by_sha256",
+      "title": "Antimalware: arquivo por SHA-256",
+      "description": "Todos os registros do antimalware (quarentena, restauração, anomalias) de um arquivo, pelo hash.",
+      "category": "malware",
+      "os": ["linux", "windows"],
+      "mitre": ["T1204.002"],
+      "default_range": "30d",
+      "sql": "SELECT time, device_name, kind, threat_name, file_path, file_sha256, action, blocked, process_path, device_id\nFROM av\nWHERE file_sha256 = $$SHA256$$\nORDER BY time DESC\n",
+      "variables": [
+        {"name": "SHA256", "type": "sha256", "label": "SHA-256 do arquivo", "default": null, "description": "64 caracteres hexadecimais.", "required": true}
+      ]
+    }
+  ]
+}

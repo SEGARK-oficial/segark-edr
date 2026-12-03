@@ -1,0 +1,78 @@
+/* The preview drawer next to a list (SidePanel). Loaded with its chunk. */
+
+/* ------------------------------------------------------------------ side panel (preview) */
+
+.side-panel {
+  position: fixed;
+  right: 0;
+  top: var(--topbar-h, 3.25rem);
+  bottom: 0;
+  width: min(31rem, 100vw);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+}
+
+.side-panel-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.1rem 0.5rem;
+  padding: 0.8rem 1rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.side-panel-kicker {
+  grid-column: 1;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.side-panel-head h2 {
+  grid-column: 1;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
+.side-panel-head h2:focus {
+  outline: none;
+}
+
+.side-panel-close {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+.side-panel-actions {
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.side-panel-body {
+  padding: 0.75rem 1rem 1.5rem;
+  overflow-y: auto;
+}
+
+.side-panel .kv-row {
+  grid-template-columns: minmax(7rem, 9.5rem) 1fr;
+}
+
+.side-panel .h3 {
+  margin-top: 0.4rem;
+}
+
+.preview-close {
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 1500px) {
+  .has-side-panel .queue {
+    margin-right: 32rem;
+  }
+}

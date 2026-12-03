@@ -1,0 +1,1578 @@
+{
+ "agent_commit": "6d152ee",
+ "checked_at": "2026-10-22T11:39:26+00:00",
+ "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+ "format": "openedr-live-discover-validation/1",
+ "queries": {
+  "agent:auth_events_query_enabled_linux/authentication_activity_linux": {
+   "bytes": null,
+   "checked_at": "2026-10-22T11:34:50+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "failed: tabela 'syslog_events' exige um EventStore: nenhuma fonte local disponível (file:auth.log: arquivo ausente: /var/log/auth.log; file:secure: arquivo ausente: /var/log/secure; file:syslog: arquivo ausente: /var/log/syslog; file:messages: arquivo ausente: /var/log/messages); o sensor eBPF atual não tem fonte de syslog; fontes locais: seção log_sources do agentd.json",
+   "rows": null,
+   "run_id": "6fd60eb0-b191-46e6-8afb-3b8026213416",
+   "sql_sha256": "667b86842bbea2196ed440c4829d65df6ab325d14cfcdc2496b64f49edf7edc3",
+   "status": "unavailable"
+  },
+  "agent:edr_with_deb_package_install_times/linux_packages": {
+   "bytes": 3447,
+   "checked_at": "2026-10-22T11:34:57+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "88 linha(s)",
+   "rows": 88,
+   "run_id": "7cafceb6-fe0a-41f7-bcce-e72032c18fcd",
+   "sql_sha256": "10a1766a42596af2be64834dc381c419fa089242d78a8256db92cfd9620604e1",
+   "status": "ok"
+  },
+  "agent:edr_without_deb_package_install_times/linux_packages": {
+   "bytes": 2564,
+   "checked_at": "2026-10-22T11:34:59+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "88 linha(s)",
+   "rows": 88,
+   "run_id": "46310548-0ec5-4eb6-9bb6-fe38af74b5d4",
+   "sql_sha256": "0ce25e076bb88a05d6c555fbc6636cdfdfbd1f8d6912affc68f89340e49afedf",
+   "status": "ok"
+  },
+  "agent:linux/comp_kernel_boot_and_handler_tampering": {
+   "bytes": 202,
+   "checked_at": "2026-10-22T11:37:23+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "ff522147-ede4-44f8-869e-887ed9845635",
+   "sql_sha256": "58d4b07a06871a15e4fdd6a4c23d970466ed4b081cdd5130e1a9fb7cb4c34f39",
+   "status": "empty"
+  },
+  "agent:linux/comp_logging_and_audit_daemons": {
+   "bytes": 202,
+   "checked_at": "2026-10-22T11:37:23+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "cb2b670d-f7ca-4b16-91eb-90f8eb742853",
+   "sql_sha256": "cf261573559903022748d601b0e9c5afe8ff0fb30b05b12185889f4b6a1ffd60",
+   "status": "ok"
+  },
+  "agent:linux/comp_mandatory_access_control": {
+   "bytes": 339,
+   "checked_at": "2026-10-22T11:37:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "7d7aab78-0c72-4610-a452-eda75ce9ab89",
+   "sql_sha256": "0c261f6c6c79654893fd0fedd6b42a176227665c12f272bf754bb1d63c05906c",
+   "status": "ok"
+  },
+  "agent:linux/comp_password_aging_policy": {
+   "bytes": null,
+   "checked_at": "2026-10-22T11:37:15+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "failed: /etc/shadow ilegível (requer root)",
+   "rows": null,
+   "run_id": "b13613d7-e58d-4e99-9070-a280fca99492",
+   "sql_sha256": "a6db27183af3df980ff3b63f2ee3649d34a34ecbc977ca926ec1a36d237a94a7",
+   "status": "unavailable"
+  },
+  "agent:linux/comp_sensitive_file_permissions": {
+   "bytes": 509,
+   "checked_at": "2026-10-22T11:37:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "a2dcc98f-52e0-4f14-a01e-a9fa177692fa",
+   "sql_sha256": "eefd30a9bbf436461c2a97f8ab8e067a0f942337aaec01d5566dacdbe7c061e2",
+   "status": "empty"
+  },
+  "agent:linux/comp_shell_history_exposure": {
+   "bytes": 296,
+   "checked_at": "2026-10-22T11:37:23+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "cdef6dad-f809-4027-9134-3c8516cd420f",
+   "sql_sha256": "7d2b75894c45162f9d5e853c34e81408c5381a3a8eb08770c09916f6d249a1e2",
+   "status": "empty"
+  },
+  "agent:linux/comp_sshd_auth_policy": {
+   "bytes": 300,
+   "checked_at": "2026-10-22T11:37:08+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "897df17f-50fc-4f17-bc10-0f5164872521",
+   "sql_sha256": "8272f27e7ebecc0b8511904e12707175ded9119a83180a9fffb2e65bba11ff55",
+   "status": "empty"
+  },
+  "agent:linux/comp_sshd_dangerous_options": {
+   "bytes": 300,
+   "checked_at": "2026-10-22T11:37:08+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "b2d5f3f5-4944-4637-b000-549139cb42ca",
+   "sql_sha256": "41420f5f982d4f0e012f308266beedf1a643ebac8c9813e7e2dc5f1997ff8b5a",
+   "status": "empty"
+  },
+  "agent:linux/comp_sshd_effective_config": {
+   "bytes": 235,
+   "checked_at": "2026-10-22T11:37:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "ba8befe2-76cd-4a2c-b7fd-82220b5dd618",
+   "sql_sha256": "a355f32e2ccaca6a3b2591ee0f9080b4a335366c7e9119daf13aff954f549cc2",
+   "status": "empty"
+  },
+  "agent:linux/comp_sshd_weak_crypto": {
+   "bytes": 263,
+   "checked_at": "2026-10-22T11:37:08+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "2eee465a-98d9-4ef4-bfaa-8de5ea66f5db",
+   "sql_sha256": "57ca45c379275be2cd6452e9f90eb2a8f3fdc69161027806eea680f594083914",
+   "status": "empty"
+  },
+  "agent:linux/comp_sysctl_hardening_gaps": {
+   "bytes": 235,
+   "checked_at": "2026-10-22T11:37:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "1a231224-f70d-43ed-bea6-3f340b54dab7",
+   "sql_sha256": "39b94c6a9d62ce7d605c87e31bce3288c95906bf1603bf5b9c05a2fe18e0053d",
+   "status": "ok"
+  },
+  "agent:linux/comp_tmp_mounts_without_noexec": {
+   "bytes": 257,
+   "checked_at": "2026-10-22T11:37:23+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "ac875aef-e843-421d-8eb7-44e2f2c7efa9",
+   "sql_sha256": "88dc91eab2e18902dd5fb4b3dea0ce34b3d43ffc75b3d9f99b4ee14bc9945499",
+   "status": "empty"
+  },
+  "agent:linux/cont_container_inventory": {
+   "bytes": 215,
+   "checked_at": "2026-10-22T11:37:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "7d3af224-53fb-4a14-8108-cf2f699cc4e5",
+   "sql_sha256": "fa5883ef03032bf475da96c68f3cb56141a7dbe95642c7a6fc31e50d4cabf6cb",
+   "status": "empty"
+  },
+  "agent:linux/cont_namespace_divergent_processes": {
+   "bytes": 324,
+   "checked_at": "2026-10-22T11:37:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "4f5f343a-fafb-4c10-9a78-ef2aafebd7ed",
+   "sql_sha256": "086fb09d9e9e8a5232673dfb21a8c643dd02efa9eee0cd6067998d0fac136462",
+   "status": "empty"
+  },
+  "agent:linux/cont_runtime_api_ports_listening": {
+   "bytes": 257,
+   "checked_at": "2026-10-22T11:37:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "63e0d907-c46c-4398-8657-f9c2589beb2f",
+   "sql_sha256": "49435ddc4d6213d5f6f28c20698245e973fc25d2cf339e99115e7001c906e04d",
+   "status": "empty"
+  },
+  "agent:linux/cont_runtime_sockets_exposure": {
+   "bytes": 332,
+   "checked_at": "2026-10-22T11:37:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "14934291-27d7-48b2-bc80-d1af48d9be44",
+   "sql_sha256": "01d690cfc9af0023be3d3ef545243d0ff198089c1f6dccf0641e1e675dca9731",
+   "status": "empty"
+  },
+  "agent:linux/cont_weak_isolation_and_host_namespaces": {
+   "bytes": 467,
+   "checked_at": "2026-10-22T11:37:34+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "9cfbbdf3-8824-4278-adfd-d3eb45774e0e",
+   "sql_sha256": "7754abaefd4527b553a1154363cfb7bd13907ebfb71518e87459731707dc3c4b",
+   "status": "empty"
+  },
+  "agent:linux/evasion_hidden_kernel_modules": {
+   "bytes": 262,
+   "checked_at": "2026-10-22T11:36:47+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "20281003-8c38-4f68-9eee-76c74a2920bd",
+   "sql_sha256": "4a961925e60b1746ffe27b1f088ee12611e221f6e08a6dc4fbd5d7afd5856432",
+   "status": "empty"
+  },
+  "agent:linux/evasion_hidden_or_executable_files_in_temp_dirs": {
+   "bytes": 473,
+   "checked_at": "2026-10-22T11:36:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "44587c1c-2b85-4d6c-9a4d-44aeb9cd9bc9",
+   "sql_sha256": "536bd93e939b09062da1abb74b6baa2b1e3e0e14f2e1b5a47e80c240de36f691",
+   "status": "ok"
+  },
+  "agent:linux/evasion_history_files_nullified": {
+   "bytes": 405,
+   "checked_at": "2026-10-22T11:36:42+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "6cc7dcff-ff8f-4bc7-a63e-162375340ded",
+   "sql_sha256": "9a1dd114a1f16f2f0a0c6a07d3b8c29783f33d2bd106e4d41eb02f02e10576bd",
+   "status": "empty"
+  },
+  "agent:linux/evasion_history_logging_disabled": {
+   "bytes": 352,
+   "checked_at": "2026-10-22T11:36:42+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "d19159b0-be95-45f9-9c6f-4667d9ef70d4",
+   "sql_sha256": "e7d843c0d919e663359e6b0d2446f36d22d4b52748b5967447fae1edfcea228b",
+   "status": "ok"
+  },
+  "agent:linux/evasion_kernel_taint_forced_or_unsigned": {
+   "bytes": 372,
+   "checked_at": "2026-10-22T11:36:47+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "b55a959f-afe4-49a9-bc51-6641f59d07e2",
+   "sql_sha256": "fbfbe37e8ccd24745634fc773ae9e90061451a1d49d699677538e170e8a5fa3f",
+   "status": "ok"
+  },
+  "agent:linux/evasion_ld_preload_in_process_environment": {
+   "bytes": 354,
+   "checked_at": "2026-10-22T11:36:47+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "2b972dc5-e587-448c-9820-a7f9d18795e5",
+   "sql_sha256": "6657fe1c2c49f8d37435925c61cbca88b5081fe9e336e324afed24010c8dfc88",
+   "status": "ok"
+  },
+  "agent:linux/evasion_log_tampering_signals": {
+   "bytes": 354,
+   "checked_at": "2026-10-22T11:36:47+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "a2c186de-8e01-42ef-8351-13067a663887",
+   "sql_sha256": "eb7bc6fca9b50b3fff33822efa3673cd54c3f4d9b7308279a4aefd735c960635",
+   "status": "empty"
+  },
+  "agent:linux/evasion_proc_pid_bind_mounts": {
+   "bytes": 257,
+   "checked_at": "2026-10-22T11:36:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "372d1f21-aebc-4aba-ba4b-601a57da9b79",
+   "sql_sha256": "12ae0223c21b3d7a423eea747eb57bbfcbf5fe21519f6c54d7f8506613fa1a1b",
+   "status": "empty"
+  },
+  "agent:linux/exec_cryptominer_indicators": {
+   "bytes": 317,
+   "checked_at": "2026-10-22T11:36:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "7163f385-f1cc-4602-bfca-a41479cf6517",
+   "sql_sha256": "25412255049b4c5226607aac45815f96d3ec2078af22da61183f66e9414d82ae",
+   "status": "empty"
+  },
+  "agent:linux/exec_deleted_binary_processes": {
+   "bytes": 430,
+   "checked_at": "2026-10-22T11:35:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "7b23950d-11e7-4020-b047-6b7cf712e4f5",
+   "sql_sha256": "67c3aef5d2811fe0fc2b0675ceb3bf9fcb811a9502d94f488ee59911cd49324e",
+   "status": "ok"
+  },
+  "agent:linux/exec_download_decode_execute": {
+   "bytes": 287,
+   "checked_at": "2026-10-22T11:36:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "45b61796-70fc-4c81-bbe8-afbc43b8e13e",
+   "sql_sha256": "3212ab167656f429c7e11cc75d1ce4b3451288ac6fffdbd244597187ce30cc4e",
+   "status": "empty"
+  },
+  "agent:linux/exec_interactive_shell_without_tty": {
+   "bytes": 320,
+   "checked_at": "2026-10-22T11:35:56+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "922c5ecf-9a3a-4fc1-9b23-a01422e553b9",
+   "sql_sha256": "53e2d2eeddae385080c56891c92cedc9dbf423db3301e5f2f8cec55c19f886ab",
+   "status": "empty"
+  },
+  "agent:linux/exec_interpreter_inline_code": {
+   "bytes": 317,
+   "checked_at": "2026-10-22T11:36:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "70b81efc-7e7d-49b9-a393-f534430d9a80",
+   "sql_sha256": "0371ec33bbbf29011da1cc49a9fa4c5a9b2579a202838c7db3724777d5aff1af",
+   "status": "empty"
+  },
+  "agent:linux/exec_kernel_thread_masquerade": {
+   "bytes": 317,
+   "checked_at": "2026-10-22T11:35:55+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "765bf139-8d86-4e88-a0f4-3c5aae95ecd0",
+   "sql_sha256": "d4d6b3ad9b24cf9d54e9d9b2fa93b93df5ac1ac5cd525f6fdbfc070246ef6c87",
+   "status": "empty"
+  },
+  "agent:linux/exec_memfd_executable_processes": {
+   "bytes": 317,
+   "checked_at": "2026-10-22T11:35:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "622316f1-99a2-427d-a317-193dde443216",
+   "sql_sha256": "dbf703e9766cb17a0092cdd70d7db362e0bfb3c982ee05ec5c1ad429db7da41a",
+   "status": "empty"
+  },
+  "agent:linux/exec_reverse_shell_command_lines": {
+   "bytes": 287,
+   "checked_at": "2026-10-22T11:36:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "083ab4a0-5b5f-4994-ab56-5069f244c5ee",
+   "sql_sha256": "1d04652af4d6a9ee57295ca0e51f851fe33d7f0846a4b649515700af2049f1c8",
+   "status": "empty"
+  },
+  "agent:linux/exec_root_process_unusual_path": {
+   "bytes": 288,
+   "checked_at": "2026-10-22T11:36:10+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "7da76aac-5313-46e8-95a4-40ae083b69c3",
+   "sql_sha256": "3e6f1ca2e13de1de670a212a0cdd0e74564ccc4867fc17142194a99573f7a9f4",
+   "status": "empty"
+  },
+  "agent:linux/exec_run_from_temp_dirs": {
+   "bytes": 525,
+   "checked_at": "2026-10-22T11:35:55+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "e20b12ab-8333-4c9d-9489-a61709b8696a",
+   "sql_sha256": "d17fa093c9f3dfd0822c0c8999547a55190ae1ac6512f8628b30642333ae2d38",
+   "status": "ok"
+  },
+  "agent:linux/exec_shell_spawned_by_network_service": {
+   "bytes": 365,
+   "checked_at": "2026-10-22T11:35:55+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "754b8278-56d6-462d-a33c-9355df3f9eeb",
+   "sql_sha256": "b3099a5097a4834866c977aadc4e0bf8ab5db00cee76d4f2e2b368243d97889b",
+   "status": "empty"
+  },
+  "agent:linux/inv_block_devices": {
+   "bytes": 1158,
+   "checked_at": "2026-10-22T11:37:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "19 linha(s)",
+   "rows": 19,
+   "run_id": "fe8cca79-cbb6-45e7-be6e-c868e2cf5ea1",
+   "sql_sha256": "e584ec9addce5248881444372bf1d8b51c5bca240d769b748c3814bac5c2cb1d",
+   "status": "ok"
+  },
+  "agent:linux/inv_critical_binary_hashes": {
+   "bytes": 956,
+   "checked_at": "2026-10-22T11:37:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "9 linha(s)",
+   "rows": 9,
+   "run_id": "ee5bdce6-6561-42b8-9440-91dcc333b75a",
+   "sql_sha256": "d369d7275a05779f90320122d98898413e76b456523d5c3a1c1b7d628d7ce2c9",
+   "status": "ok"
+  },
+  "agent:linux/inv_hardware_summary": {
+   "bytes": 729,
+   "checked_at": "2026-10-22T11:36:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "cd6dacc7-e3f2-41de-bd1d-b0997542ec7b",
+   "sql_sha256": "da48afa67008827f77cb094c8ded6c25bd473848718bf2d92d294f002d3a5079",
+   "status": "ok"
+  },
+  "agent:linux/inv_mount_changes": {
+   "bytes": 2810,
+   "checked_at": "2026-10-22T11:37:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "26 linha(s)",
+   "rows": 26,
+   "run_id": "c4ac9758-3dbe-471a-b48f-73f85721991d",
+   "sql_sha256": "3f7ac86ffaf14d1d4516d9f6f1e461dda25f9bce51bb6feba2cd4c20a6fd185c",
+   "status": "ok"
+  },
+  "agent:linux/inv_os_kernel_identity": {
+   "bytes": 840,
+   "checked_at": "2026-10-22T11:36:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "73c066e3-74c7-4520-a277-ba206a03c797",
+   "sql_sha256": "d54e167cc4e05e7617fe5e8677782d9d8811f0b58cd54d043ab663aec7484a96",
+   "status": "ok"
+  },
+  "agent:linux/inv_recently_installed_packages": {
+   "bytes": 4169,
+   "checked_at": "2026-10-22T11:37:08+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "88 linha(s)",
+   "rows": 88,
+   "run_id": "c5cca479-9840-428a-800a-5f2b779af2d3",
+   "sql_sha256": "4cebbdddf45c490ccbb794a780130644f9f5263fda2ca7a45a30366f9df5c476",
+   "status": "ok"
+  },
+  "agent:linux/inv_usb_and_pci_devices": {
+   "bytes": 1215,
+   "checked_at": "2026-10-22T11:37:02+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "16 linha(s)",
+   "rows": 16,
+   "run_id": "31942810-9d42-41e3-903f-c9d145333763",
+   "sql_sha256": "cd88e75f2c21f5ac2e51cfc7e539bf8d43f10f29d792804e7aeaf1cc06a9e4ec",
+   "status": "ok"
+  },
+  "agent:linux/net_arp_duplicate_mac": {
+   "bytes": 272,
+   "checked_at": "2026-10-22T11:36:21+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "b93d594e-0536-49a8-94e9-a2a911a7aaf3",
+   "sql_sha256": "8c24cfacaad1182dc83eee85e11503aacab947bec9f4f38d40765be5a2813bba",
+   "status": "empty"
+  },
+  "agent:linux/net_default_and_host_routes": {
+   "bytes": 312,
+   "checked_at": "2026-10-22T11:36:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "643c49cd-fc58-47ff-873f-26f1c1b75b3c",
+   "sql_sha256": "858d7939c9a536ec87e8ffe913a96a49d91cc7e16a234143d35a515f3dd4f83c",
+   "status": "ok"
+  },
+  "agent:linux/net_dns_resolver_changes": {
+   "bytes": 337,
+   "checked_at": "2026-10-22T11:36:21+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "4a6284c2-3884-4c05-9e93-0fccb4dd8a9d",
+   "sql_sha256": "1fd521c6e808dce7f0f079526ee72f2ec5ff65749c6699a780c977503a7d3cb0",
+   "status": "ok"
+  },
+  "agent:linux/net_established_external_connections": {
+   "bytes": 300,
+   "checked_at": "2026-10-22T11:36:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "738505f2-c9a9-4e88-a835-2caf1fa64610",
+   "sql_sha256": "076312d3e34c16be53a28cf6143d8a552914ebcba8e39c4d7202160ca46866e2",
+   "status": "empty"
+  },
+  "agent:linux/net_established_unusual_remote_ports": {
+   "bytes": 300,
+   "checked_at": "2026-10-22T11:36:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "274a1d1f-90c0-4786-8668-86fe406f9c3c",
+   "sql_sha256": "38f9206c2120574b4fdba6eded838d6caa1a829dec401f15155451128bf478c9",
+   "status": "empty"
+  },
+  "agent:linux/net_exposed_sensitive_services": {
+   "bytes": 325,
+   "checked_at": "2026-10-22T11:36:11+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "c242337f-2d3d-407e-97bb-ac939e8042f8",
+   "sql_sha256": "73b240c8e4439d799e36a74673d4b82c3846c12322049054774c95b1bc2d2d76",
+   "status": "empty"
+  },
+  "agent:linux/net_gateway_arp_binding": {
+   "bytes": 231,
+   "checked_at": "2026-10-22T11:36:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "6629c886-022e-4895-b762-31edbd94742d",
+   "sql_sha256": "f306395b315cb8ac41dc981a980775d16209ea9c5ef1215b874cc17daaea0f54",
+   "status": "empty"
+  },
+  "agent:linux/net_hosts_file_entries": {
+   "bytes": 484,
+   "checked_at": "2026-10-22T11:36:21+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "7 linha(s)",
+   "rows": 7,
+   "run_id": "b1a9ec25-57b5-4edb-8135-698632822b73",
+   "sql_sha256": "3813e57c611dce7dafb784a3f6ad06cd69d2d91f55e95d3bea90d08c373d0a16",
+   "status": "ok"
+  },
+  "agent:linux/net_listening_nonstandard_ports": {
+   "bytes": 286,
+   "checked_at": "2026-10-22T11:36:10+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "fd86cc7a-0037-436c-890c-d783504c3c01",
+   "sql_sha256": "5fb8bd07adf0258ea2f9bf7a3c0415cb434277c8016c64a6c61a32e1f1dbd4ef",
+   "status": "empty"
+  },
+  "agent:linux/net_listening_ports_inventory": {
+   "bytes": 441,
+   "checked_at": "2026-10-22T11:36:10+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "c756939c-b908-4c52-bfc8-e83daa45c247",
+   "sql_sha256": "f6a4891efc9c0bcc60d53334c7ffb8b5703d079b8fa6a8e5352bd371ce25d8ff",
+   "status": "ok"
+  },
+  "agent:linux/net_promiscuous_and_tunnel_interfaces": {
+   "bytes": 259,
+   "checked_at": "2026-10-22T11:36:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "ef176094-a193-4d01-9bb8-25f3cd119cce",
+   "sql_sha256": "5a117f9a4546829cada9ac5a6f22ba9f5f82fb0cc6d1579cb913e3c38f44b6de",
+   "status": "empty"
+  },
+  "agent:linux/net_sockets_from_shells_and_tools": {
+   "bytes": 364,
+   "checked_at": "2026-10-22T11:36:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "80a2d22a-b4fc-4b40-8c93-2139bcb3188a",
+   "sql_sha256": "c890be44e30e87e093661122eaf6506c7e6d282ceee8be187149af4a3ab98062",
+   "status": "empty"
+  },
+  "agent:linux/net_sockets_from_temp_or_deleted_binaries": {
+   "bytes": 368,
+   "checked_at": "2026-10-22T11:36:17+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "acfd5f3a-66b4-4bd8-8399-7986498677a9",
+   "sql_sha256": "aa10d83c35ea13a611bd3fe6b695907ed20f9477928cc206800c712531b1ea47",
+   "status": "empty"
+  },
+  "agent:linux/net_tor_irc_proxy_ports": {
+   "bytes": 300,
+   "checked_at": "2026-10-22T11:36:21+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "8a103136-1202-40d7-b905-511cf4b6a8fa",
+   "sql_sha256": "5778a25df05ab68941d4fd1487bb628eebf380f14ff29e34f06b1b22e0b0e766",
+   "status": "empty"
+  },
+  "agent:linux/persist_at_jobs": {
+   "bytes": 305,
+   "checked_at": "2026-10-22T11:35:06+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "b0bff30a-00aa-4f7b-afe6-9268ed859354",
+   "sql_sha256": "cf3db313eb8c712f53163eb071926fe3b64f7055e6259baf6f8757a560f776fd",
+   "status": "empty"
+  },
+  "agent:linux/persist_authorized_keys_forced_options": {
+   "bytes": 298,
+   "checked_at": "2026-10-22T11:35:36+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "bd571cc6-9573-4e83-9e41-237b2af1fc93",
+   "sql_sha256": "e58bb338140568544d04e7c2f32a30a1a3a910a4951e0299074e2c71c1fbf3d6",
+   "status": "empty"
+  },
+  "agent:linux/persist_authorized_keys_inventory": {
+   "bytes": 361,
+   "checked_at": "2026-10-22T11:35:36+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "9b7c88a3-fa3b-4348-9379-c4ef7e524908",
+   "sql_sha256": "fe5ffd7e574c649321b14be3d45ba73bc0c115cf3af06a365ef4058fd0688f82",
+   "status": "empty"
+  },
+  "agent:linux/persist_authorized_keys_privileged_accounts": {
+   "bytes": 330,
+   "checked_at": "2026-10-22T11:35:36+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "37c5cf02-8f6f-4c88-932b-e57f5df2c857",
+   "sql_sha256": "64e5a31a1ee0220b76cdf2b374868498dbfd715bba0b854e1972689bc47ce122",
+   "status": "empty"
+  },
+  "agent:linux/persist_boot_hooks": {
+   "bytes": 391,
+   "checked_at": "2026-10-22T11:35:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "217e7a0e-2691-4539-8582-9ceddf2469f7",
+   "sql_sha256": "3d284ff19ac8825da9e97f62d6131f45f17b2e80a1c64e67ac07574ac0bfc403",
+   "status": "empty"
+  },
+  "agent:linux/persist_boot_scripts": {
+   "bytes": 674,
+   "checked_at": "2026-10-22T11:35:26+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "633469bc-26a3-478e-974d-e726157decec",
+   "sql_sha256": "a0f695ffa36135a8af7ce2259f46afcb84dc551686b5ea64b110ceb501a6278f",
+   "status": "ok"
+  },
+  "agent:linux/persist_cron_files_insecure_permissions": {
+   "bytes": 270,
+   "checked_at": "2026-10-22T11:35:06+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "56164fc1-e299-4522-8e14-2cfde756f5c5",
+   "sql_sha256": "d10bec6617756dfddcc311f92abaac1d62e275f2bc178a614605d7a7bc7b298d",
+   "status": "empty"
+  },
+  "agent:linux/persist_cron_jobs_inventory": {
+   "bytes": 897,
+   "checked_at": "2026-10-22T11:35:01+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "4 linha(s)",
+   "rows": 4,
+   "run_id": "2cfc786f-7523-4ae6-9a12-9b949fe478e1",
+   "sql_sha256": "76b65be9d106da07230c3cdd5570382c51500f83e045279ae55fc91e4af664f4",
+   "status": "ok"
+  },
+  "agent:linux/persist_cron_suspicious_commands": {
+   "bytes": 371,
+   "checked_at": "2026-10-22T11:35:06+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "fff18aac-fcdc-415b-b65a-ca2b69087258",
+   "sql_sha256": "eb7944ef5d434aeef83faf64643aa83a282e151192d50da6809e3d4a87f85b25",
+   "status": "empty"
+  },
+  "agent:linux/persist_kernel_modules_loaded": {
+   "bytes": 302,
+   "checked_at": "2026-10-22T11:35:40+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "5 linha(s)",
+   "rows": 5,
+   "run_id": "20e3080a-04b7-4f86-a795-334133ee8fe3",
+   "sql_sha256": "dbc44ff3ef0fedb4259630f432f54f7fea2a9b45d070ec5de773cbef8527f02d",
+   "status": "ok"
+  },
+  "agent:linux/persist_ld_so_conf_unusual_dirs": {
+   "bytes": 366,
+   "checked_at": "2026-10-22T11:35:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "6622aa9f-5662-4814-aa1d-96834a0dd329",
+   "sql_sha256": "3363e9ee54d270d2a6ff6cf2228163517ef42cb7cd018518ebf8a725a0779f7b",
+   "status": "empty"
+  },
+  "agent:linux/persist_ld_so_preload_entries": {
+   "bytes": 419,
+   "checked_at": "2026-10-22T11:35:26+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "0ae386a4-eac5-4402-8672-4b5227508f77",
+   "sql_sha256": "787f5f5b0b9acdde9105d470d62824e8419db77760b41545a12d2860de96c6eb",
+   "status": "empty"
+  },
+  "agent:linux/persist_modprobe_config_files": {
+   "bytes": 391,
+   "checked_at": "2026-10-22T11:35:40+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "4b834053-54e7-40c1-890e-b856af27eaa5",
+   "sql_sha256": "42910827528a0a7a3a6ea7949a56ed6d0aa77a33c9f89a7a2da3e8059549c99a",
+   "status": "empty"
+  },
+  "agent:linux/persist_package_hooks_and_repos": {
+   "bytes": 1329,
+   "checked_at": "2026-10-22T11:35:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "7 linha(s)",
+   "rows": 7,
+   "run_id": "669188dd-48e5-442c-977c-edbc9309f204",
+   "sql_sha256": "c2585a5fff98ab2c41d9e9cf49a46051a629bcc8625618d0e091a96e3e79b320",
+   "status": "ok"
+  },
+  "agent:linux/persist_pam_config_files": {
+   "bytes": 3713,
+   "checked_at": "2026-10-22T11:35:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "24 linha(s)",
+   "rows": 24,
+   "run_id": "94d7b517-a8cb-41cc-ab39-2b9b63bbfb2e",
+   "sql_sha256": "9a444488061247428e6289838d91e9db43d97943464d7ac91df431230879cd35",
+   "status": "ok"
+  },
+  "agent:linux/persist_pam_module_binaries": {
+   "bytes": 7243,
+   "checked_at": "2026-10-22T11:35:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "44 linha(s)",
+   "rows": 44,
+   "run_id": "e89ce9a9-840c-484c-8f05-6fc1a8b529fb",
+   "sql_sha256": "4251d946809d1cfa0f6fededefe59c16e96a82692ef008c31198444fc400e76e",
+   "status": "ok"
+  },
+  "agent:linux/persist_python_startup_hooks": {
+   "bytes": 360,
+   "checked_at": "2026-10-22T11:35:51+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "a68816ef-ede6-4604-89ea-ce5c5808c8e3",
+   "sql_sha256": "443854342f01b89aa1f78fdadef321fe3e97c48a7ba6053bfa30220ff623b298",
+   "status": "empty"
+  },
+  "agent:linux/persist_shell_startup_files": {
+   "bytes": 744,
+   "checked_at": "2026-10-22T11:35:26+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "3 linha(s)",
+   "rows": 3,
+   "run_id": "a389cddc-f9fd-424a-9bb2-a36aedb1fa18",
+   "sql_sha256": "1da9dba271431c7930e302324a2f06d4a3671607aaaece8f9d371c8c8c936751",
+   "status": "ok"
+  },
+  "agent:linux/persist_startup_files_suspicious_content": {
+   "bytes": 364,
+   "checked_at": "2026-10-22T11:35:26+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "a884f117-8613-4afd-a5f5-67217d8dc457",
+   "sql_sha256": "22439ee5f2dd9d69db66c7850fc57691dce90fe4dfb41d052ce7f2049d49cd32",
+   "status": "empty"
+  },
+  "agent:linux/persist_sudoers_d_dropins": {
+   "bytes": 459,
+   "checked_at": "2026-10-22T11:35:40+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "4e36dc9e-a3e2-449d-bad7-ae255db43299",
+   "sql_sha256": "5d4abe4e8aa88cbf93be9214c1068ba260edb62eb4bda4c25b6cdd3d80833e72",
+   "status": "empty"
+  },
+  "agent:linux/persist_systemd_dropin_exec_overrides": {
+   "bytes": 367,
+   "checked_at": "2026-10-22T11:35:15+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "1980dab8-11ce-4c02-abed-87547fc1d93d",
+   "sql_sha256": "e0aeea0cec6cddbb70193eb07a82cf14e696061be38e370519eb9286e3f23e12",
+   "status": "empty"
+  },
+  "agent:linux/persist_systemd_services_unusual_exec": {
+   "bytes": 442,
+   "checked_at": "2026-10-22T11:35:15+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "d8ea1f30-f449-4dcd-bbe4-d07bc7030469",
+   "sql_sha256": "8ac061f245528cdab2c55d67810bd3412e267df3feefff186de40b8843ed4209",
+   "status": "empty"
+  },
+  "agent:linux/persist_systemd_timers_inventory": {
+   "bytes": 1162,
+   "checked_at": "2026-10-22T11:35:06+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "5 linha(s)",
+   "rows": 5,
+   "run_id": "20e1ada8-2cf1-4e22-979e-4636411cd2aa",
+   "sql_sha256": "348ba0185e1b15ca1249accf8c14893f78de660e3de8a087f7af1b6bb24af6b2",
+   "status": "ok"
+  },
+  "agent:linux/persist_systemd_timers_unusual_exec": {
+   "bytes": 368,
+   "checked_at": "2026-10-22T11:35:15+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "8a936aa0-83a7-46a9-bae9-0072cdc8af96",
+   "sql_sha256": "b193ecc605d437b8af4bc84cd9009c1c7310b2f494227ace0ef815a63e7c9e65",
+   "status": "empty"
+  },
+  "agent:linux/persist_systemd_user_scope_units": {
+   "bytes": 340,
+   "checked_at": "2026-10-22T11:35:15+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "506a591e-cd88-444a-8f91-0fd545a226ec",
+   "sql_sha256": "8eee2ff46e47dc356724b2908190c0f2949cef72b9eed67b1bebe717c3c1fc88",
+   "status": "empty"
+  },
+  "agent:linux/persist_udev_rules_files": {
+   "bytes": 701,
+   "checked_at": "2026-10-22T11:35:40+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "6547d627-b3fb-40fc-bddb-dde79f943983",
+   "sql_sha256": "fd2aa0dde74323fa00fe901157222da5f27c3a67bbf8934ed3d50249ba324b87",
+   "status": "ok"
+  },
+  "agent:linux/persist_xdg_autostart_entries": {
+   "bytes": 322,
+   "checked_at": "2026-10-22T11:35:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "421b9e99-1db9-4371-aa38-83bc5be87480",
+   "sql_sha256": "f0d8c8ef717bf57764be0d11883aab028e1fe59db4bc339788031bf6be7de80c",
+   "status": "empty"
+  },
+  "agent:linux/priv_empty_or_weak_password_hashes": {
+   "bytes": null,
+   "checked_at": "2026-10-22T11:36:30+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "failed: /etc/shadow ilegível (requer root)",
+   "rows": null,
+   "run_id": "e106e050-ae19-47cd-8d25-42286ecac9a3",
+   "sql_sha256": "d48f6425b189104f2dad6e682e95faf691754fb179895fb1eef14434165e0f45",
+   "status": "unavailable"
+  },
+  "agent:linux/priv_file_capabilities": {
+   "bytes": 280,
+   "checked_at": "2026-10-22T11:36:36+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "6ff45126-61bf-4b26-99ce-ad1db852c6aa",
+   "sql_sha256": "325be9a17e85d90c8de02f5c1dee6597005a8c1b69dea5d503efa3c6a162b9f2",
+   "status": "empty"
+  },
+  "agent:linux/priv_privileged_group_members": {
+   "bytes": 292,
+   "checked_at": "2026-10-22T11:36:32+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "2bf9081c-d3da-4758-9342-3c7cf0cab81b",
+   "sql_sha256": "9b070b37050be5f9ec2e296775b2e20f3723b694af2c111f00a0faeef430587d",
+   "status": "empty"
+  },
+  "agent:linux/priv_remote_login_history": {
+   "bytes": 257,
+   "checked_at": "2026-10-22T11:36:42+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "fd4d1822-e6aa-4c4b-b599-bd8a19df6104",
+   "sql_sha256": "958e5736547ac14b79235985f58b336ba08665f0f0e0d4ca83cb93ed961b3376",
+   "status": "empty"
+  },
+  "agent:linux/priv_ssh_key_exposure": {
+   "bytes": 359,
+   "checked_at": "2026-10-22T11:36:42+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "4d3ca01f-a522-4331-ad77-8086433ebc97",
+   "sql_sha256": "b127ea683acd03efd62a1cb566a035e105df8279ccdf34db8303b2d486411a50",
+   "status": "empty"
+  },
+  "agent:linux/priv_sudo_nopasswd_or_unrestricted": {
+   "bytes": 428,
+   "checked_at": "2026-10-22T11:36:32+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "347717c0-eee9-4474-8c1a-468d5590475d",
+   "sql_sha256": "b282c0d97049d506e5c4cef979c16041dc56936313da0c181c535696883ee303",
+   "status": "empty"
+  },
+  "agent:linux/priv_suid_sgid_binaries": {
+   "bytes": 724,
+   "checked_at": "2026-10-22T11:36:36+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "11 linha(s)",
+   "rows": 11,
+   "run_id": "121ab102-2839-4731-a0ad-179128e191fb",
+   "sql_sha256": "549bd92562fba54a8032b9115f989289c1c9c506d7681ea17ed95bdd00fbdfd7",
+   "status": "ok"
+  },
+  "agent:linux/priv_suid_sgid_risky_binaries": {
+   "bytes": 302,
+   "checked_at": "2026-10-22T11:36:36+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "65aada0e-1879-42d6-88da-ed140d0bde0f",
+   "sql_sha256": "56879977da156fc671f5bdaaadcd2ae2103887735f104d0152a2a1a66d39e2bd",
+   "status": "empty"
+  },
+  "agent:linux/priv_uid0_extra_accounts": {
+   "bytes": 292,
+   "checked_at": "2026-10-22T11:36:27+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "f44dc1ef-4813-4219-8a55-ff9be18ecd5e",
+   "sql_sha256": "ac9ea0c1bdb207bb0e25a01943ad248f312bc0353e08397a4efdfdde3284b875",
+   "status": "empty"
+  },
+  "agent:linux/priv_unexpected_login_accounts": {
+   "bytes": 295,
+   "checked_at": "2026-10-22T11:36:32+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "9875456b-58da-43d7-8519-0584226d8c76",
+   "sql_sha256": "c1d8e0d9367dcfdbeed2bc29118a632ebe71cb312885dfd04a39ff59a746a6e2",
+   "status": "empty"
+  },
+  "agent:linux/priv_unprivileged_processes_with_capabilities": {
+   "bytes": 401,
+   "checked_at": "2026-10-22T11:36:36+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "3f8cddf2-b034-41fd-82a1-4adff0e7a269",
+   "sql_sha256": "d2ebf1c588478cd144793a334b04b1d2b6e262c2c9acd81138296a3491826d95",
+   "status": "empty"
+  },
+  "agent:process_events_query_enabled_linux/running_processes_linux_events": {
+   "bytes": 1066,
+   "checked_at": "2026-10-22T11:34:59+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "3 linha(s)",
+   "rows": 3,
+   "run_id": "e54e5e0d-1cd6-42e5-9934-8b1b9d516669",
+   "sql_sha256": "92d3fe54a9c1a6ef4be8a9502a07d6ed14654ced72754cfc1a793c736f45390b",
+   "status": "ok"
+  },
+  "agent:schedule/arp_cache": {
+   "bytes": 274,
+   "checked_at": "2026-10-22T11:34:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "af9db774-f415-4757-b796-cd22072f34d3",
+   "sql_sha256": "5e03da19ad3759fd8a2b59d60f7f2e299930bee19adbe237d3362062f7ae384c",
+   "status": "ok"
+  },
+  "agent:schedule/chrome_extensions": {
+   "bytes": 360,
+   "checked_at": "2026-10-22T11:34:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "13b17c85-f910-4cd1-ac9c-3f3e092faa4a",
+   "sql_sha256": "b5a722a446f659c74e5742fbe97eb8f235aaa40048d436e313be02a308d9fce7",
+   "status": "empty"
+  },
+  "agent:schedule/deb_packages": {
+   "bytes": 3684,
+   "checked_at": "2026-10-22T11:34:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "88 linha(s)",
+   "rows": 88,
+   "run_id": "54a13b1e-a29b-4128-87fd-95e7c9f60704",
+   "sql_sha256": "616d754f16f19b2906080a06ab7e184d0917f2c75a257fec2b887f27acd3dc20",
+   "status": "ok"
+  },
+  "agent:schedule/disk_encryption_linux": {
+   "bytes": 897,
+   "checked_at": "2026-10-22T11:34:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "18 linha(s)",
+   "rows": 18,
+   "run_id": "6e4b1d80-ecab-46f9-892b-d9307f8083d8",
+   "sql_sha256": "7440ea91c3be48209fc81008a6a0d327314a204ecd996363433cb35ac85a7f6c",
+   "status": "ok"
+  },
+  "agent:schedule/listening_ports": {
+   "bytes": 286,
+   "checked_at": "2026-10-22T11:34:39+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "ebc24370-2395-46c9-ae74-229be6812d78",
+   "sql_sha256": "53ee8bed3b089a33a40f6ffe7219d463ae44b98f956249add8d3b914c85bc491",
+   "status": "empty"
+  },
+  "agent:schedule/network_interfaces": {
+   "bytes": 669,
+   "checked_at": "2026-10-22T11:34:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "3 linha(s)",
+   "rows": 3,
+   "run_id": "709866e4-46ca-451d-ab45-617160bd17bc",
+   "sql_sha256": "dda52f446be95fa9474f3f564fe08c98083305ba503b4102c203e039ca3a6fc4",
+   "status": "ok"
+  },
+  "agent:schedule/open_sockets": {
+   "bytes": 578,
+   "checked_at": "2026-10-22T11:34:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "c54f4978-b563-43e2-b5f9-3c37b9072390",
+   "sql_sha256": "f636a05a6e34b20726dd48d45297dfb99cd60e4e132f8322b9680b5ee8b78f0f",
+   "status": "ok"
+  },
+  "agent:schedule/rpm_packages": {
+   "bytes": 292,
+   "checked_at": "2026-10-22T11:34:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "fbc51d5e-fba0-455f-8185-87350026eecf",
+   "sql_sha256": "5f1214664ecf76f35fcdb79f9127f38b5bddfef513d6377e9d145e873aa54075",
+   "status": "empty"
+  },
+  "agent:schedule/user_accounts": {
+   "bytes": 1640,
+   "checked_at": "2026-10-22T11:34:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "19 linha(s)",
+   "rows": 19,
+   "run_id": "826968fd-8e9b-42f1-9d86-a599b3505934",
+   "sql_sha256": "c3cd12737118334d380f769d2491be7afaf49226da578e61e0aaa26400286e02",
+   "status": "ok"
+  },
+  "agent:user_events_query_enabled_linux/user_events_linux": {
+   "bytes": 382,
+   "checked_at": "2026-10-22T11:34:54+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "209f1fba-4698-42d1-86c2-0b355f99ea8f",
+   "sql_sha256": "123275199ab9c125c34bda797b450bc85ea21aa400351e363142ef26d6a70998",
+   "status": "empty"
+  },
+  "hunt:c2_beaconing_candidates": {
+   "bytes": 500,
+   "checked_at": "2026-10-22T11:38:50+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "0ccaad2e-f117-47de-8f7f-08181918ae23",
+   "sql_sha256": "f73c96d4e4e6242aca64a38777988a45cebdaf0d4069e8f15b1b975fe7c55c73",
+   "status": "empty"
+  },
+  "hunt:c2_dns_tunneling": {
+   "bytes": 359,
+   "checked_at": "2026-10-22T11:38:50+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "0ce81be5-84ae-4fac-beaf-07baaf1c9e48",
+   "sql_sha256": "08c4cbd6b83042ea29e077244a514b7bfaea0e33d558c7730efd2303769f7cd7",
+   "status": "empty"
+  },
+  "hunt:c2_proxy_environment": {
+   "bytes": 283,
+   "checked_at": "2026-10-22T11:38:55+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "146d0189-dfd6-44da-90a6-d2e2d2d6b8ea",
+   "sql_sha256": "0cf8007b5f1d02da19eb2c797f2a6b082f517388fdf483f8c99261a4ec260ff0",
+   "status": "empty"
+  },
+  "hunt:c2_rare_external_destinations": {
+   "bytes": 636,
+   "checked_at": "2026-10-22T11:38:54+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "2 linha(s)",
+   "rows": 2,
+   "run_id": "1434b7ed-05ef-4097-8518-bdb570ad6f69",
+   "sql_sha256": "92fd8d07065f99d9f5135897444864c49c6d3a822cf4a8890b322a743b6bdfa0",
+   "status": "ok"
+  },
+  "hunt:c2_sni_contains": {
+   "bytes": 434,
+   "checked_at": "2026-10-22T11:38:54+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "b0aaf02e-6bdb-417e-a5d9-05d2ef6db01b",
+   "sql_sha256": "f1205c5ebf1351b38766142fd76e0ce1d52cbf559dcdebb4bd2379e64c865130",
+   "status": "empty"
+  },
+  "hunt:cont_namespace_escape_tools": {
+   "bytes": 287,
+   "checked_at": "2026-10-22T11:39:09+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "1e73f15b-5252-435b-a34e-916c368ed7fe",
+   "sql_sha256": "3fb70e2663d7abcff38ba705c0a2196c40601e1cbf8267cc596d6c392180a320",
+   "status": "empty"
+  },
+  "hunt:cont_recent_container_events": {
+   "bytes": null,
+   "checked_at": "2026-10-22T11:39:03+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "failed: tabela 'container_events' exige um EventStore: o sensor eBPF ainda não se conectou a este agentd",
+   "rows": null,
+   "run_id": "69254035-c783-4f1c-a5ab-12e8548935df",
+   "sql_sha256": "f7108c6683ced6f23e8a28e5c579973f8ce8d2659d25a0827a44c24e04c55212",
+   "status": "unavailable"
+  },
+  "hunt:cont_shells_in_containers": {
+   "bytes": 368,
+   "checked_at": "2026-10-22T11:39:05+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "60d3b1e0-1797-41f2-bac7-b320989c1a49",
+   "sql_sha256": "04cace8dc7542118dccbf3f68c1b3a2437a02c26e168ddc83861ecf300be1711",
+   "status": "empty"
+  },
+  "hunt:cred_brute_force_ssh": {
+   "bytes": null,
+   "checked_at": "2026-10-22T11:38:37+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "failed: tabela 'syslog_events' exige um EventStore: nenhuma fonte local disponível (file:auth.log: arquivo ausente: /var/log/auth.log; file:secure: arquivo ausente: /var/log/secure; file:syslog: arquivo ausente: /var/log/syslog; file:messages: arquivo ausente: /var/log/messages); o sensor eBPF atual não tem fonte de syslog; fontes locais: seção log_sources do agentd.json",
+   "rows": null,
+   "run_id": "1d20fac4-f936-4aee-b80b-7c22ecae3681",
+   "sql_sha256": "f83fe3238048ba5aba6d6e68a4cf2c0ddc50ac2af8e1b8dcbcc135f22c4012a5",
+   "status": "unavailable"
+  },
+  "hunt:cred_memory_dump_tools": {
+   "bytes": 317,
+   "checked_at": "2026-10-22T11:38:39+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "98043198-5eb7-4573-9cbc-b77779f5a4c7",
+   "sql_sha256": "b21d48f2d789ac9bf67834632301892fd7aebe7102d737c7e7a43c9b9975d0ab",
+   "status": "empty"
+  },
+  "hunt:cred_password_in_cmdline": {
+   "bytes": 285,
+   "checked_at": "2026-10-22T11:38:39+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "c603a48b-aab6-4e68-a27b-f2aba60b4633",
+   "sql_sha256": "3b4b407186f0e94178916f12c6aad3aece42b7e4bafd944fbf508e285493f915",
+   "status": "empty"
+  },
+  "hunt:cred_password_store_access": {
+   "bytes": 320,
+   "checked_at": "2026-10-22T11:38:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "11d33e7f-cc39-4a8e-a252-15dcd9eabc3e",
+   "sql_sha256": "76251022ce6b3d659ecb20e7b439931e8deaf398edad802a64fe58a4a7dd1d33",
+   "status": "empty"
+  },
+  "hunt:disc_recon_commands": {
+   "bytes": 385,
+   "checked_at": "2026-10-22T11:38:20+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "4be8b841-b8a6-4359-a526-0e45fc8c318c",
+   "sql_sha256": "d474e3eecd0eedc21e7b32c28b841760a9f2b9044a852aa278c0446e3f8d8874",
+   "status": "empty"
+  },
+  "hunt:evasion_defense_tampering": {
+   "bytes": 320,
+   "checked_at": "2026-10-22T11:39:01+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "f6d796ec-c72c-4ac3-b972-a7228cafeac6",
+   "sql_sha256": "3ecf18687da3d0a7cd9650ad33e7453092d3fa598a64739f4413ac5aa2301e2f",
+   "status": "empty"
+  },
+  "hunt:evasion_log_deletions": {
+   "bytes": 396,
+   "checked_at": "2026-10-22T11:39:01+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "a7f7126f-8b4f-44e6-904e-bf58d95f0811",
+   "sql_sha256": "560e3c6a876069c2458fceb5e2c6e8c1a385a0dace3e5e14178920793e8a3085",
+   "status": "empty"
+  },
+  "hunt:evasion_security_policy_changes": {
+   "bytes": null,
+   "checked_at": "2026-10-22T11:38:57+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "failed: tabela 'security_policy_events' exige um EventStore: o sensor eBPF ainda não se conectou a este agentd",
+   "rows": null,
+   "run_id": "05dcaff7-44af-4ac9-8ca2-b36e7152d91a",
+   "sql_sha256": "7cc3a3da563325600d3d7f88c3766c787a018099b03feae3b47b26e3baec1469",
+   "status": "unavailable"
+  },
+  "hunt:evasion_world_writable_etc": {
+   "bytes": 319,
+   "checked_at": "2026-10-22T11:39:05+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "abfe0fe1-82ff-416f-b456-f029797265d7",
+   "sql_sha256": "8ff1c85f64032828b1f498e4b7596592c13d2f5106a17c83d253220159eb20a5",
+   "status": "empty"
+  },
+  "hunt:exec_setuid_in_use": {
+   "bytes": 381,
+   "checked_at": "2026-10-22T11:38:20+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "06051ec2-7928-42cd-9831-7d86d06b7e7c",
+   "sql_sha256": "f778904ff3956bd590062c98b8aada714fe311566bd3994f2dc0b5f111ae98b8",
+   "status": "empty"
+  },
+  "hunt:inv_failed_services": {
+   "bytes": 347,
+   "checked_at": "2026-10-22T11:39:16+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "7ec87627-b67b-4256-a8c9-fead5fa97cc2",
+   "sql_sha256": "52b7a73a6d2e7c1da75fb6dced2b77d962ae9b3bd1504ce34c910ba0c026c23b",
+   "status": "empty"
+  },
+  "hunt:inv_running_services": {
+   "bytes": 314,
+   "checked_at": "2026-10-22T11:39:26+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "02773bef-cdd8-4a2f-a93e-3dac24a9e228",
+   "sql_sha256": "9f270a42e8bc623cc5878b437d615bf4ac856dbeecc1eb11f2d351d8be753f08",
+   "status": "empty"
+  },
+  "hunt:ioc_cmdline_contains": {
+   "bytes": 520,
+   "checked_at": "2026-10-22T11:37:34+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "91e628af-c897-4df8-b0ef-250d11cb9c73",
+   "sql_sha256": "ed2575d7580d929ab40ce0949212f65dd6d30f17ce700220cd3ba01b04bbb8ae",
+   "status": "ok"
+  },
+  "hunt:ioc_connections_to_ip": {
+   "bytes": 473,
+   "checked_at": "2026-10-22T11:37:38+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "f0eab250-0f12-40c2-b8e6-5ae32cc23afc",
+   "sql_sha256": "4846fb7bfad199ae3ccf071d6dcb2ffb25ebf533c3129d0f021f753f8b4de85c",
+   "status": "empty"
+  },
+  "hunt:ioc_connections_to_port": {
+   "bytes": 439,
+   "checked_at": "2026-10-22T11:37:44+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "968fc4b9-f309-48de-b683-5c0d677791de",
+   "sql_sha256": "250c5ac37626c5fa9972126c21be44a10b6bb5005a58927c2c5e27c338d6cbdc",
+   "status": "empty"
+  },
+  "hunt:ioc_directory_listing": {
+   "bytes": 840,
+   "checked_at": "2026-10-22T11:37:38+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "6 linha(s)",
+   "rows": 6,
+   "run_id": "d56d44e1-f041-44f5-8668-72fac77aed74",
+   "sql_sha256": "1739ea988659f4decde6c92b7620bc9b338a85abcdc4387ef7c4e0e48b9b86b3",
+   "status": "ok"
+  },
+  "hunt:ioc_dns_query_history": {
+   "bytes": 532,
+   "checked_at": "2026-10-22T11:37:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "a53ed936-5c38-44ce-9873-c458a3097f6e",
+   "sql_sha256": "e0fa3d4bdf00d50f71fcef06b7b78d3e086f3c79059792ee31a3b1fe48ab12ef",
+   "status": "ok"
+  },
+  "hunt:ioc_file_activity_under_path": {
+   "bytes": 524,
+   "checked_at": "2026-10-22T11:37:53+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "32f99a41-084e-41d7-84e4-bf930105a6e4",
+   "sql_sha256": "76ae20af8a507c5fa3f7a2ef14b47dff5ccd20efd222b6fc86f8595b3d382b26",
+   "status": "ok"
+  },
+  "hunt:ioc_file_by_path": {
+   "bytes": 779,
+   "checked_at": "2026-10-22T11:37:38+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "55727acb-de90-4887-b9fc-6675bd867ea6",
+   "sql_sha256": "34233439385117806141a31f446935d3a3521add3002cdf3a6b0fbd4fe5c42a7",
+   "status": "ok"
+  },
+  "hunt:ioc_listening_port": {
+   "bytes": 382,
+   "checked_at": "2026-10-22T11:37:44+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "3b5e9d7b-ded7-471c-b0ad-ea46eefc87cc",
+   "sql_sha256": "10480b546fee4deccb2ba1f382343527c86e4437c09018f8dcc0f39b4bf82315",
+   "status": "empty"
+  },
+  "hunt:ioc_network_history_ip": {
+   "bytes": 750,
+   "checked_at": "2026-10-22T11:37:45+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "44d9d3ef-18fd-4ceb-a9a2-06e258f1aa37",
+   "sql_sha256": "d19ea2eac9cea4a608845a20a86e314c4628531c625ea65fd039368f5fe7a74d",
+   "status": "ok"
+  },
+  "hunt:ioc_sha256_in_directory": {
+   "bytes": 225,
+   "checked_at": "2026-10-22T11:37:38+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "58632ddb-6bd6-453e-b679-fada44b40573",
+   "sql_sha256": "a61cd14310a50fcb21470b28ef3439a01f726ad2609fba73bd0fd2a2d9099b47",
+   "status": "empty"
+  },
+  "hunt:lateral_inbound_ssh": {
+   "bytes": 335,
+   "checked_at": "2026-10-22T11:38:44+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "3b69b95c-23db-4bd9-9980-14b4af8d58ee",
+   "sql_sha256": "21c0c90a04b6129437546eab11a8ea6106cdf78a95b399702cdeaa7a5b658b2a",
+   "status": "empty"
+  },
+  "hunt:lateral_logins_from_ip": {
+   "bytes": 296,
+   "checked_at": "2026-10-22T11:38:44+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "4f878fda-44fb-4b34-b738-01ddbed90acd",
+   "sql_sha256": "e48e5c3e6f4253650bf494006adc371dd46cb3d8634c277e3989336d8cdbfa97",
+   "status": "empty"
+  },
+  "hunt:lateral_outbound_ssh": {
+   "bytes": 368,
+   "checked_at": "2026-10-22T11:38:40+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "632ed812-fe8d-4fec-8241-db034e46ac76",
+   "sql_sha256": "1007ea5d5b77af23f886204a7296a340311f5b1ee4a99fdcec758c763f7266aa",
+   "status": "empty"
+  },
+  "hunt:lateral_remote_tools": {
+   "bytes": 317,
+   "checked_at": "2026-10-22T11:38:44+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "98317259-d644-4cd2-9cde-92f707d56e4f",
+   "sql_sha256": "7af21d51773a0a6b7779cd7f5cd4150008a7405a0bd4d396cbf08071e0423207",
+   "status": "empty"
+  },
+  "hunt:lateral_ssh_agent_sockets": {
+   "bytes": 257,
+   "checked_at": "2026-10-22T11:38:50+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "8bd92716-253b-4981-8fcc-0612936d8c5c",
+   "sql_sha256": "c54e7e901c4846ac63ca849a060165f37ac7caf1948f4054b5928619d192c5c3",
+   "status": "empty"
+  },
+  "hunt:lateral_ssh_tunnels": {
+   "bytes": 293,
+   "checked_at": "2026-10-22T11:38:40+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "a690b233-02ca-4ca2-8d75-13775225f9a1",
+   "sql_sha256": "d314a9f47b49644f6c067639f082f8db226127f7c5c658c373452e56388a603d",
+   "status": "empty"
+  },
+  "hunt:persist_account_changes": {
+   "bytes": null,
+   "checked_at": "2026-10-22T11:38:33+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "failed: tabela 'account_events' exige um EventStore: o sensor eBPF ainda não se conectou a este agentd",
+   "rows": null,
+   "run_id": "f11d1565-3af7-4623-a741-6343c9907a79",
+   "sql_sha256": "ffe78f28fd3524fd8232cb55f09a642f745836d8d2fa99075bc70a8202542365",
+   "status": "unavailable"
+  },
+  "hunt:persist_authorized_keys_writes": {
+   "bytes": 365,
+   "checked_at": "2026-10-22T11:38:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "0993a240-16fe-4651-b415-8fa9758b5df8",
+   "sql_sha256": "3885976ceaf1b4213538d584d0618e46463cc6a2d9d5a01173e05f2f5f99faa5",
+   "status": "empty"
+  },
+  "hunt:persist_kernel_module_by_name": {
+   "bytes": 434,
+   "checked_at": "2026-10-22T11:38:35+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "56d813ae-55d9-4140-94f0-d7fba7970cab",
+   "sql_sha256": "a58cececc4f2c4ff74ae753350aa408f395b0d0a74a864c1c098c2c1eed7b3e1",
+   "status": "ok"
+  },
+  "hunt:persist_recent_systemd_exec": {
+   "bytes": 514,
+   "checked_at": "2026-10-22T11:38:29+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "3c93afe4-259b-4e6a-8a9a-385a3e54a52a",
+   "sql_sha256": "b880bd24ff712f2c18b9689224c096f2fcc8ebfcb5c21f5b80fbcc71357b26e0",
+   "status": "empty"
+  },
+  "hunt:triage_host_identity": {
+   "bytes": 572,
+   "checked_at": "2026-10-22T11:38:14+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "ce2c5d50-8640-42df-979a-0ad5f2be9a1a",
+   "sql_sha256": "e8994d68d58e6a88532a03524b080525cd2470058ef01c721eff67a72a7800cb",
+   "status": "ok"
+  },
+  "hunt:triage_process_ancestry": {
+   "bytes": 479,
+   "checked_at": "2026-10-22T11:37:53+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "8e3cd88e-11fa-422c-ae7d-e945ed94fdcc",
+   "sql_sha256": "df582bc57f8d0cf897798f0eec01ceb9c387e146f049b3269e667ce9a31a0416",
+   "status": "ok"
+  },
+  "hunt:triage_process_children": {
+   "bytes": 481,
+   "checked_at": "2026-10-22T11:37:59+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "1 linha(s)",
+   "rows": 1,
+   "run_id": "6e9e8492-11e7-4922-b12f-85ee98cf309e",
+   "sql_sha256": "b8ec6b8f887f8274930f4fc139fc831651facc9c871f65869a29d1e5579b46e2",
+   "status": "ok"
+  },
+  "hunt:triage_process_libraries": {
+   "bytes": 479,
+   "checked_at": "2026-10-22T11:37:59+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "5 linha(s)",
+   "rows": 5,
+   "run_id": "5f7539a3-8efe-4fbf-b504-d424e9208c34",
+   "sql_sha256": "96ba85ea32b514f83c25d9c2394ca00ef107aacc98642f0db39477c29e8d06de",
+   "status": "ok"
+  },
+  "hunt:triage_process_sockets": {
+   "bytes": 470,
+   "checked_at": "2026-10-22T11:37:59+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "625d835a-6526-4fca-8ba4-9c989c852dd2",
+   "sql_sha256": "05921d59a0bc3efa7d1bbd61cf71f1cbcdb640f2d6e7bb0d0be9387ff36bdba1",
+   "status": "empty"
+  },
+  "hunt:triage_recent_logins": {
+   "bytes": 261,
+   "checked_at": "2026-10-22T11:38:10+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "005daf16-a560-45e3-9400-d5aa2322bcd4",
+   "sql_sha256": "e963b0a97d8238f73f8aabad27b0f29dfcc54bb43429709fed46cf63c865bebc",
+   "status": "empty"
+  },
+  "hunt:triage_recently_modified_files": {
+   "bytes": 6401,
+   "checked_at": "2026-10-22T11:38:10+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "67 linha(s)",
+   "rows": 67,
+   "run_id": "bfb0505d-e1f8-498a-b33b-96afaee8a3d0",
+   "sql_sha256": "a2babc18d767021ad3e7f7cf55ef5fffd65714b9e55870e6fadeb9cdc36ad4ee",
+   "status": "ok"
+  },
+  "hunt:vuln_pwnkit_exec": {
+   "bytes": 320,
+   "checked_at": "2026-10-22T11:39:16+00:00",
+   "environment": "e2e: sensor-agentd 6d152ee (aarch64, Debian GNU/Linux 12 (bookworm)) in a container, user sensor-spl, --cap-drop ALL, no systemd, no eBPF sensor connected; planted: /tmp/.cache-x/kworker (sleep), a deleted /tmp/upd, LD_PRELOAD + HISTFILE=/dev/null",
+   "message": "0 linha(s)",
+   "rows": 0,
+   "run_id": "bf14f6ed-e6c0-47ea-9acf-cc00e172d5a7",
+   "sql_sha256": "3e6efdd704e07fc0a6b5ab2fb8d049ab1165b3cf46cf53ac2bb495d1f87a7633",
+   "status": "empty"
+  }
+ }
+}

@@ -1,0 +1,284 @@
+/* Administração › Licença: summary, usage meter, features, pricing. Loaded with the page's chunk. Tokens only
+   (light and dark themes come from styles.css). */
+
+.license-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.license-overview > .card {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  min-width: 0;
+}
+
+.license-overview > .license-summary { border-inline-start: 1px solid var(--border); }
+.license-admission-guide > .card { margin: var(--space-3) 0 0; }
+
+@media (max-width: 700px) {
+  .license-overview { grid-template-columns: minmax(0, 1fr); }
+  .license-overview > .license-summary { border-inline-start: 0; border-block-start: 1px solid var(--border); }
+}
+
+.license-alert {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.license-alert .icon {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+/* ------------------------------------------------------------------ summary */
+
+.license-badges {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.license-plan {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.02em;
+  color: var(--primary-text);
+  background: var(--primary);
+}
+
+.license-plan-free {
+  color: var(--neutral-fg);
+  background: var(--neutral-bg);
+  border: 1px solid var(--neutral-border);
+}
+
+.license-days {
+  color: var(--text-muted);
+}
+
+.license-days-soon {
+  color: var(--warning-fg);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ usage meter */
+
+.license-usage {
+  --meter: var(--health-good);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.license-usage-warning {
+  --meter: var(--health-warning);
+}
+
+.license-usage-critical {
+  --meter: var(--health-bad);
+}
+
+.license-usage-figure {
+  margin: 0;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.license-usage-figure strong {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.15rem;
+}
+
+.license-meter {
+  position: relative;
+  height: 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  border: 1px solid var(--border-soft);
+  overflow: hidden;
+}
+
+.license-meter-fill {
+  display: flex;
+  justify-content: flex-end;
+  height: 100%;
+  background: var(--meter);
+  transition: width 0.3s ease;
+}
+
+.license-meter-reserved,
+.license-reserved-key {
+  background: repeating-linear-gradient(125deg, var(--surface-2) 0 2px, var(--text-muted) 2px 3px, var(--surface-2) 3px 5px);
+}
+
+.license-reserved-key {
+  display: inline-block;
+  width: .75rem;
+  height: .75rem;
+  border: 1px solid var(--border-strong);
+  vertical-align: -.1rem;
+}
+
+.license-meter-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border-strong);
+  opacity: 0.7;
+}
+
+.license-usage-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.license-usage-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.license-dot {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: var(--meter);
+}
+
+.license-usage p {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ features and pricing */
+
+.license-features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.license-features li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.license-features .icon {
+  color: var(--health-good);
+  flex: none;
+}
+
+.license-pricing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.license-pricing p {
+  margin: 0;
+}
+
+.license-price {
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  border: 1px solid var(--info-border);
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------ dialog */
+
+.license-token {
+  width: 100%;
+  min-height: 8rem;
+  font-size: var(--fs-sm);
+  word-break: break-all;
+  resize: vertical;
+}
+
+.license-preview {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+/* ------------------------------------------------------------------ admission states and enforcement */
+
+.license-states {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.license-states th,
+.license-states td {
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.license-states tbody th {
+  font-weight: 600;
+}
+
+.license-states tbody th .badge {
+  margin-left: 0.5rem;
+}
+
+.license-state-current {
+  background: var(--primary-soft);
+}
+
+.license-enforcement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* Offline paths (request, bundle, maintenance, usage report, air-gap import). */
+.license-offline-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.license-gap-form {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.license-offline .json {
+  max-height: 22rem;
+  overflow: auto;
+}

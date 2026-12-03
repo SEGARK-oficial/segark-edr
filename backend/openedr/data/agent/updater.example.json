@@ -1,0 +1,35 @@
+{
+  "sus_url": "https://updates.example.com/sus/catalog.json",
+  "cdn_url": "https://updates.example.com/pkg",
+  "sus_keys_file": "/etc/sensor-spl/trust/sus-keys.json",
+  "tls_ca_pem": ["/etc/sensor-spl/ca.pem"],
+  "state_dir": "/var/lib/sensor-spl/updater/state",
+  "cache_dir": "/var/lib/sensor-spl/updater/cache",
+  "staging_dir": "/var/lib/sensor-spl/updater/staging",
+  "install_dir": "/var/lib/sensor-spl/updater/install",
+  "post_install_command": ["/opt/sensor-spl/bin/sensor-av-content", "updater-hook"],
+  "content_layer": "zlib",
+  "candidates": [
+    {
+      "id": "lan-cache",
+      "kind": "update_cache",
+      "base_url": "https://sensor-cache.example.lan:8443",
+      "spki_pin_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "tls_ca_pem": ["/etc/sensor-spl/satellite/lan-ca.pem"]
+    },
+    {
+      "id": "lan-relay",
+      "kind": "message_relay",
+      "base_url": "https://sensor-relay.example.lan:8444",
+      "tls_ca_pem": ["/etc/sensor-spl/satellite/lan-ca.pem"]
+    },
+    { "id": "proxy-env", "kind": "proxy", "proxy_from_env": true },
+    { "id": "direct", "kind": "direct" }
+  ],
+  "limits": {
+    "max_total_bytes": 536870912
+  },
+  "bandwidth_limit_bytes_per_sec": 2097152,
+  "sus_cache_ttl_secs": 3300,
+  "candidate_memory_ttl_secs": 3600
+}

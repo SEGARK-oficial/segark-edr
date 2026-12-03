@@ -1,0 +1,34 @@
+# Compatibility: platform × agent
+
+The platform follows the agent's contracts; the agent never changes for the platform. New contract
+features (policy chunk kinds, action kinds, status elements) are sent only to agents that announce
+them in their device status, so older agents keep working unchanged.
+
+| Platform (this repository) | Agent | Verified by |
+|---|---|---|
+| `1.0.0` | agent `3.2.0-dev.574` (`d6fb7e9`), signer `1.0.0` | `e2e/run.sh` with the real agent on every push to `main` |
+| `remediation/r3` | agentd 3.0.0 (`6d152ee`) | `e2e/run.sh` (real agentd, console, disaster recovery) |
+| `remediation/r2` | `6d152ee` | `e2e/run.sh` (real agentd, disaster recovery) |
+
+## Contracts and where they live in the platform
+
+| Contract | Platform side |
+|---|---|
+| Enrollment, session, deregister, status (`cs:computerStatus`), commands, acks | `backend/openedr/gateway` |
+| Telemetry feeds (batch envelope, zlib, `X-*` headers, dedupe by `batchId`); see `docs/AGENT_FEEDS.md` | `gateway/feeds.py`, `datalake/migrations` |
+| Signed action envelopes (Ed25519) | signer image (`SIGNER_IMAGE`), `backend/openedr/actions.py` |
+| Signed policy manifests and chunks | `backend/openedr/policy`, signer image |
+| Cloud reputation lookup, hash blocklist, `av_reputation`/`av_blocklist`, detection origin | `gateway/reputation.py`, `openedr/reputation.py`, `api/routes_reputation.py`, `policy/{types,schemas,compiler}.py`, `alerts.py`; `docs/features/reputation.md` |
+| Maintenance token, `self_protection`, `tls_pins`, `relaySpkiPins`, `<tlsPins>` | `api/routes_maintenance.py`, `policy/{types,schemas,compiler}.py`, `terminal.py`, `gateway/status_xml.py`, `device_health.py`; `docs/features/self-protection.md` |
+| Crash reporting `<crashes …/>`; prevention acceptance `prevention.opt_in` | `gateway/status_xml.py`, `device_health.py`, `api/routes_devices.py`, `prevention.py`, `policy/types.py`; `docs/features/console.md` |
+| RansomGuard chunk, `ransomware_*` events, rollback/release actions | `policy/{ransomguard,types,compiler}.py`, `gateway/app.py`, `alerts.py`, `api/routes_policies.py`; `docs/features/ransomguard.md` |
+| Motor comportamental em sombra: chunk `behavior`, `av_events` `behavior_observation`, `behavior_chain`, `<behavior/>` (agent `docs/contratos/comportamental.md`) | `policy/{behavior,types,schemas,compiler}.py`, `behavior.py`, `gateway/{app,status_xml}.py`, `alerts.py`, `api/routes_behavior.py`, `datalake/migrations/0012`, signer (`sensor_wire::behavior`); `docs/features/motor-comportamental.md` |
+| Update catalog (`X-Content-Signature`) and packages | `backend/openedr/updates.py`, signer image |
+| Configuration templates for the site bundle | `backend/tests/fixtures/agent/` (copied), `openedr/sitebundle.py` |
+
+## Signer and agent versions
+
+The signer image (`SIGNER_IMAGE`, `docs/OPERATIONS.md`) is built against a given agent contract
+version. Deploy the signer before (or together with) an API that compiles a new chunk kind: an older
+signer refuses a manifest with a chunk kind it does not know. The production Compose file pins both to
+the same release.

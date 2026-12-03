@@ -1,0 +1,71 @@
+/* Shared policy marks (components/policy). Only `pui-` classes; colours come from the design tokens so both
+   themes work (docs/features/design-system.md). */
+
+.pui-svg {
+  flex: none;
+  vertical-align: -0.15em;
+}
+
+.pui-platforms {
+  display: inline-flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.pui-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pui-platform-linux {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning-fg);
+}
+
+.pui-platform-windows {
+  border-color: var(--info-border);
+  background: var(--info-soft);
+  color: var(--info-fg);
+}
+
+.pui-devtype {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pui-devtype-md {
+  font-size: var(--fs-xs);
+  padding: 0.2rem 0.65rem;
+}
+
+.pui-devtype-server .pui-svg {
+  color: var(--primary);
+}
+
+.pui-devtype-workstation .pui-svg {
+  color: var(--health-good);
+}
+
+.pui-hosts-os {
+  color: var(--text-muted);
+  white-space: nowrap;
+}

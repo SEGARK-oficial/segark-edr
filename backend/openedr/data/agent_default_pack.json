@@ -1,0 +1,3842 @@
+{
+  "format": "openedr-pack/1",
+  "name": "default",
+  "source": "linux-baseline (consultas SEGARK; ver PACK_COVERAGE.md)",
+  "decorators_note": null,
+  "queries": [
+    {
+      "id": "linux/net_arp_neighbors",
+      "pack": "linux",
+      "name": "net_arp_neighbors",
+      "sql": "SELECT interface, address, mac, permanent\nFROM arp_cache\nWHERE mac <> '' AND mac <> '00:00:00:00:00:00'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Vizinhos de camada 2 conhecidos pelo host (cache ARP resolvido: interface, IP, MAC). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "arp_cache"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1018",
+        "T1557.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "arp_cache"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_browser_extensions",
+      "pack": "linux",
+      "name": "persist_browser_extensions",
+      "sql": "SELECT ext.browser_type, ext.uid, acct.username, ext.profile, ext.identifier, ext.name,\n       ext.version, ext.author, ext.permissions, ext.update_url, ext.path\nFROM chrome_extensions AS ext\nLEFT JOIN users AS acct ON acct.uid = ext.uid\n",
+      "interval": 14400,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Extensões de navegador instaladas nos perfis de cada usuário local (identificador, versão, autor, permissões, origem de atualização). Somente novas.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "chrome_extensions",
+        "users"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1176"
+      ],
+      "cost": "medium",
+      "requires": [
+        "chrome_extensions",
+        "users"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_deb_packages",
+      "pack": "linux",
+      "name": "inv_deb_packages",
+      "sql": "SELECT name, version, revision, arch, source, status\nFROM deb_packages\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Inventário de pacotes .deb do dpkg (nome, versão, revisão, arquitetura, origem, estado). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "deb_packages"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1518"
+      ],
+      "cost": "medium",
+      "requires": [
+        "deb_packages"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_disk_encryption_status",
+      "pack": "linux",
+      "name": "comp_disk_encryption_status",
+      "sql": "SELECT name AS device, uuid, encrypted,\n       IIF(type IS NULL OR type = '', 'none', type) AS encryption_type,\n       encryption_status\nFROM disk_encryption\nORDER BY encrypted, name\n",
+      "interval": 82800,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Situação de criptografia de cada disco/volume (dm-crypt/LUKS): cifrado ou não, tipo e estado. Somente mudanças.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "disk_encryption"
+      ],
+      "functions": [
+        "iif"
+      ],
+      "category": "compliance",
+      "mitre": [
+        "T1082"
+      ],
+      "cost": "low",
+      "requires": [
+        "disk_encryption"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_tcp_listeners_non_loopback",
+      "pack": "linux",
+      "name": "net_tcp_listeners_non_loopback",
+      "sql": "SELECT DISTINCT lst.address, lst.port, lst.family, proc.pid, proc.name, proc.path, proc.uid\nFROM listening_ports AS lst\nJOIN processes AS proc ON proc.pid = lst.pid\nWHERE lst.protocol = 6\n  AND lst.address NOT LIKE '127.%'\n  AND lst.address <> '::1'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Serviços TCP escutando fora do loopback, com o processo dono (pid, nome, binário, uid). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "listening_ports",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1049",
+        "T1571"
+      ],
+      "cost": "medium",
+      "requires": [
+        "listening_ports",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_interface_addresses",
+      "pack": "linux",
+      "name": "net_interface_addresses",
+      "sql": "SELECT ad.interface, dt.mac, dt.type, dt.mtu, ad.address, ad.mask, ad.broadcast\nFROM interface_addresses AS ad\nLEFT JOIN interface_details AS dt ON dt.interface = ad.interface\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Endereços IP configurados em cada interface, com MAC, tipo e MTU. Somente novos (sem contadores de tráfego, que mudariam a cada execução).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "interface_addresses",
+        "interface_details"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1016"
+      ],
+      "cost": "low",
+      "requires": [
+        "interface_addresses",
+        "interface_details"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_process_remote_connections",
+      "pack": "linux",
+      "name": "net_process_remote_connections",
+      "sql": "SELECT DISTINCT proc.pid, proc.name, proc.path, SUBSTR(proc.cmdline, 1, 512) AS cmdline, proc.parent,\n       sk.protocol, sk.local_address, sk.remote_address, sk.remote_port\nFROM process_open_sockets AS sk\nJOIN processes AS proc ON proc.pid = sk.pid\nWHERE sk.remote_port > 0\n  AND proc.path <> ''\n  AND sk.remote_address NOT IN ('', '0.0.0.0', '::', '::1')\n  AND sk.remote_address NOT LIKE '127.%'\n  AND sk.remote_address NOT LIKE '169.254.%'\n  AND sk.remote_address NOT LIKE 'fe80:%'\n  AND sk.remote_address <> sk.local_address\n",
+      "interval": 30,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Conexões de rede de processos com destino remoto (fora de loopback e link-local): processo, linha de comando truncada, pai e par remoto. Somente novas.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "network",
+      "mitre": [
+        "T1049",
+        "T1071"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_rpm_packages",
+      "pack": "linux",
+      "name": "inv_rpm_packages",
+      "sql": "SELECT name, version, release, epoch, arch, vendor, install_time\nFROM rpm_packages\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Inventário de pacotes RPM (nome, versão, release, epoch, arquitetura, fornecedor do pacote, instalação). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "rpm_packages"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1518"
+      ],
+      "cost": "low",
+      "requires": [
+        "rpm_packages"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_local_accounts",
+      "pack": "linux",
+      "name": "priv_local_accounts",
+      "sql": "SELECT username, uid, gid, type, shell, directory, description\nFROM users\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Contas locais (passwd): uid, gid, nome, diretório, shell e tipo. Somente novas.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "users"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1087.001",
+        "T1136.001"
+      ],
+      "cost": "low",
+      "requires": [
+        "users"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_authentication_events",
+      "pack": "linux",
+      "name": "priv_authentication_events",
+      "sql": "WITH auth AS (\n    SELECT time, tag, message,\n        CASE\n            WHEN REGEX_MATCH(message, '(?i)disconnected', 0) IS NOT NULL THEN 'other'\n            WHEN REGEX_MATCH(message, '(?i)(fail|invalid|denied|error|unable to negotiate|not allowed)', 0) IS NOT NULL THEN 'failed'\n            WHEN REGEX_MATCH(message, '(?i)(accepted|session opened|authentication success|succeeded)', 0) IS NOT NULL THEN 'succeeded'\n            ELSE 'other'\n        END AS outcome,\n        COALESCE(\n            REGEX_MATCH(message, 'for (?:invalid user )?([^ (]+) from ', 1),\n            REGEX_MATCH(message, '(?i)^invalid user ([^ ]+)', 1),\n            REGEX_MATCH(message, 'for user ([^ (]+)', 1),\n            REGEX_MATCH(message, ' user=([^ ]+)', 1),\n            REGEX_MATCH(message, '^ *([^ :]+) : ', 1)\n        ) AS username,\n        CAST(REGEX_MATCH(message, 'euid=([0-9]+)', 1) AS INTEGER) AS euid,\n        REGEX_MATCH(message, 'from ([0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:]+)', 1) AS source_address,\n        CAST(REGEX_MATCH(message, ' port ([0-9]+)', 1) AS INTEGER) AS source_port\n    FROM syslog_events\n    WHERE facility IN ('auth', 'authpriv')\n      AND tag <> 'systemd'\n      AND tag NOT LIKE 'CRON%'\n)\nSELECT auth.time, auth.outcome, auth.username, auth.euid, acct.username AS euid_username,\n       auth.source_address, auth.source_port, auth.tag, auth.message\nFROM auth\nLEFT JOIN users AS acct ON acct.uid = auth.euid\nORDER BY auth.time DESC\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Eventos de autenticação (facilidades auth/authpriv do syslog/journal): resultado, conta, uid efetivo, origem remota e mensagem. Depende do EventStore (log_sources). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "syslog_events",
+        "users"
+      ],
+      "functions": [
+        "coalesce",
+        "regex_match"
+      ],
+      "category": "privilege",
+      "mitre": [
+        "T1078",
+        "T1110"
+      ],
+      "cost": "medium",
+      "requires": [
+        "syslog_events",
+        "users"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_packages_with_install_time",
+      "pack": "linux",
+      "name": "inv_packages_with_install_time",
+      "sql": "SELECT pkg.name, pkg.version, pkg.arch, 'deb' AS manager, inst.time AS install_time\nFROM deb_packages AS pkg\nLEFT JOIN deb_package_install_times AS inst\n    ON inst.package = pkg.name AND (inst.arch IS NULL OR inst.arch = pkg.arch)\nUNION ALL\nSELECT name, version || '-' || release, arch, 'rpm', install_time\nFROM rpm_packages\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Pacotes instalados (deb e rpm) com a data de instalação; usada quando o catálogo tem deb_package_install_times (ver discovery). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [
+        "SELECT name FROM pragma_table_info('deb_package_install_times') LIMIT 1\n"
+      ],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "deb_package_install_times",
+        "deb_packages",
+        "rpm_packages"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1518"
+      ],
+      "cost": "medium",
+      "requires": [
+        "deb_package_install_times",
+        "deb_packages",
+        "rpm_packages"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_packages_without_install_time",
+      "pack": "linux",
+      "name": "inv_packages_without_install_time",
+      "sql": "SELECT name, version, arch, 'deb' AS manager, NULL AS install_time\nFROM deb_packages\nUNION ALL\nSELECT name, version || '-' || release, arch, 'rpm', install_time\nFROM rpm_packages\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Pacotes instalados (deb e rpm) sem data de instalação do deb; alternativa para catálogos sem deb_package_install_times (ver discovery). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [
+        "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pragma_table_info('deb_package_install_times'))\n"
+      ],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "deb_packages",
+        "rpm_packages"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1518"
+      ],
+      "cost": "medium",
+      "requires": [
+        "deb_packages",
+        "rpm_packages"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_process_start_events",
+      "pack": "linux",
+      "name": "exec_process_start_events",
+      "sql": "SELECT ev.time, ev.pid, ev.parent, ev.process_guid, ev.parent_guid, ev.path, par.path AS parent_path,\n       SUBSTR(ev.cmdline, 1, 512) AS cmdline, ev.cwd,\n       ev.uid, acct.username, ev.gid, grp.groupname, ev.euid, ev.egid,\n       bin.sha256\nFROM process_events AS ev\nLEFT JOIN process_events AS par ON ev.parent_guid <> '' AND par.process_guid = ev.parent_guid\nLEFT JOIN users AS acct ON acct.uid = ev.uid\nLEFT JOIN groups AS grp ON grp.gid = ev.gid\nLEFT JOIN hash AS bin ON bin.path = ev.path\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Processos iniciados (eventos de exec do sensor eBPF), com identidade estável do processo e do pai, conta/grupo, linha de comando truncada e SHA-256 do binário. Depende do EventStore (sensor). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "groups",
+        "hash",
+        "process_events",
+        "users"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1057",
+        "T1059"
+      ],
+      "cost": "high",
+      "requires": [
+        "groups",
+        "hash",
+        "process_events",
+        "users"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_login_session_events",
+      "pack": "linux",
+      "name": "priv_login_session_events",
+      "sql": "SELECT time, type, uid, pid, terminal, address, path, message\nFROM user_events\nWHERE IFNULL(terminal, '') NOT LIKE 'cron%'\n  AND pid <> 1\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Eventos de sessão de usuário (utmp/wtmp e autenticação: login, logout, boot), sem as sessões do agendador. Depende do EventStore (log_sources). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "user_events"
+      ],
+      "functions": [
+        "ifnull"
+      ],
+      "category": "privilege",
+      "mitre": [
+        "T1078"
+      ],
+      "cost": "low",
+      "requires": [
+        "user_events"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_cron_jobs_inventory",
+      "pack": "linux",
+      "name": "persist_cron_jobs_inventory",
+      "sql": "SELECT source_type, path, schedule, command, username, file_uid, file_mtime\nFROM cron_jobs\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Todos os agendamentos cron/anacron/at (crontab, cron.d, crontabs de usuário, cron.hourly/daily/weekly/monthly). Diferencial: mudanças em tarefas agendadas.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "cron_jobs"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1053.003",
+        "T1053.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "cron_jobs"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_cron_suspicious_commands",
+      "pack": "linux",
+      "name": "persist_cron_suspicious_commands",
+      "sql": "SELECT source_type, path, line_no, schedule, substr(command, 1, 512) AS command, username, suspicious\nFROM cron_jobs\nWHERE suspicious <> ''\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Entradas de cron/anacron/at cujo comando (ou script) contém padrões de download-e-execução, base64, /dev/tcp, LD_PRELOAD ou caminhos temporários.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "cron_jobs"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "persistence",
+      "mitre": [
+        "T1053.003",
+        "T1059.004",
+        "T1105"
+      ],
+      "cost": "low",
+      "requires": [
+        "cron_jobs"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_cron_files_insecure_permissions",
+      "pack": "linux",
+      "name": "persist_cron_files_insecure_permissions",
+      "sql": "SELECT DISTINCT source_type, path, file_mode, file_uid\nFROM cron_jobs\nWHERE source_type NOT IN ('user_crontab', 'at')\n  AND (world_writable = 1 OR file_uid <> 0)\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Arquivos de cron do sistema graváveis por todos ou com dono diferente de root.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "cron_jobs"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1053.003",
+        "T1222.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "cron_jobs"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_at_jobs",
+      "pack": "linux",
+      "name": "persist_at_jobs",
+      "sql": "SELECT path, file_uid, file_mode, file_mtime, suspicious\nFROM cron_jobs\nWHERE source_type = 'at'\n",
+      "interval": 1800,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Jobs 'at' pendentes (somente metadados e rótulos suspeitos; o conteúdo, que embute o ambiente do usuário, não é lido para fora).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "cron_jobs"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1053.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "cron_jobs"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_systemd_timers_inventory",
+      "pack": "linux",
+      "name": "persist_systemd_timers_inventory",
+      "sql": "SELECT id, unit, scope, username, on_calendar, on_boot_sec, on_startup_sec, on_unit_active_sec, unit_file_state, fragment_path\nFROM systemd_timers\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Timers do systemd (sistema e usuário) lidos dos arquivos de unidade.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "systemd_timers"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1053.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "systemd_timers"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_systemd_timers_unusual_exec",
+      "pack": "linux",
+      "name": "persist_systemd_timers_unusual_exec",
+      "sql": "SELECT t.id, t.scope, t.username, t.on_calendar, e.directive, substr(e.command, 1, 512) AS command, e.suspicious\nFROM systemd_timers AS t\nJOIN systemd_service_exec AS e\n  ON e.unit = t.unit AND e.scope = t.scope AND COALESCE(e.username, '') = COALESCE(t.username, '')\nWHERE e.exec_unusual_path = 1 OR e.suspicious <> ''\n",
+      "interval": 1800,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Timers cujo serviço executa de caminho incomum (/tmp, /dev/shm, home, relativo...) ou com padrões suspeitos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "systemd_service_exec",
+        "systemd_timers"
+      ],
+      "functions": [
+        "coalesce",
+        "substr"
+      ],
+      "category": "persistence",
+      "mitre": [
+        "T1053.006",
+        "T1543.002"
+      ],
+      "cost": "medium",
+      "requires": [
+        "systemd_service_exec",
+        "systemd_timers"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_systemd_services_unusual_exec",
+      "pack": "linux",
+      "name": "persist_systemd_services_unusual_exec",
+      "sql": "SELECT unit, scope, username, directive, substr(command, 1, 512) AS command, service_user, dropin, fragment_path, suspicious\nFROM systemd_service_exec\nWHERE exec_unusual_path = 1 OR suspicious <> ''\n",
+      "interval": 1800,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Serviços systemd (inclusive drop-ins e escopo de usuário) cujo Exec* aponta para caminho incomum ou contém padrões suspeitos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "systemd_service_exec"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "persistence",
+      "mitre": [
+        "T1543.002"
+      ],
+      "cost": "medium",
+      "requires": [
+        "systemd_service_exec"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_systemd_dropin_exec_overrides",
+      "pack": "linux",
+      "name": "persist_systemd_dropin_exec_overrides",
+      "sql": "SELECT unit, scope, username, directive, substr(command, 1, 512) AS command, fragment_path, mtime\nFROM systemd_service_exec\nWHERE dropin = 1 AND directive IN ('ExecStart', 'ExecStartPre', 'ExecStartPost')\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Drop-ins (*.service.d/*.conf) que redefinem ExecStart/ExecStartPre/ExecStartPost: forma discreta de sequestrar um serviço existente.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "systemd_service_exec"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "persistence",
+      "mitre": [
+        "T1543.002"
+      ],
+      "cost": "medium",
+      "requires": [
+        "systemd_service_exec"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_systemd_user_scope_units",
+      "pack": "linux",
+      "name": "persist_systemd_user_scope_units",
+      "sql": "SELECT unit, username, directive, substr(command, 1, 512) AS command, wanted_by, fragment_path\nFROM systemd_service_exec\nWHERE scope = 'user' AND username IS NOT NULL\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Serviços systemd de escopo de usuário (~/.config/systemd/user): persistência sem privilégio de root.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "systemd_service_exec"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "persistence",
+      "mitre": [
+        "T1543.002"
+      ],
+      "cost": "medium",
+      "requires": [
+        "systemd_service_exec"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_boot_scripts",
+      "pack": "linux",
+      "name": "persist_boot_scripts",
+      "sql": "SELECT subtype, path, size, mode, owner_uid, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'boot_scripts'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "rc.local, scripts de /etc/init.d e /etc/update-motd.d: metadados, SHA-256 e rótulos suspeitos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1037.004",
+        "T1037"
+      ],
+      "cost": "medium",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_shell_startup_files",
+      "pack": "linux",
+      "name": "persist_shell_startup_files",
+      "sql": "SELECT subtype, path, username, size, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'shell_startup'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Arquivos de inicialização de shell globais e por usuário (profile, profile.d, bashrc, zshrc, ssh rc...): SHA-256, mtime e rótulos. Conteúdo não é exportado.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1546.004"
+      ],
+      "cost": "medium",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_startup_files_suspicious_content",
+      "pack": "linux",
+      "name": "persist_startup_files_suspicious_content",
+      "sql": "SELECT category, subtype, path, username, suspicious, mtime, sha256\nFROM persistence_files\nWHERE suspicious <> '' AND suspicious <> 'tmp_path'\n",
+      "interval": 1800,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Qualquer arquivo de persistência (shell, boot, udev, PAM, modprobe, hooks de pacote, Python, bootloader) com rótulos suspeitos: curl|sh, /dev/tcp, LD_PRELOAD, pam_exec, RUN+= com shell, hooks apt...",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1546.004",
+        "T1037.004",
+        "T1546.017",
+        "T1556.003",
+        "T1546.016",
+        "T1546.018"
+      ],
+      "cost": "high",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_ld_so_preload_entries",
+      "pack": "linux",
+      "name": "persist_ld_so_preload_entries",
+      "sql": "SELECT line_no, path, present, kind, mode, uid, mtime, unusual_dir, sha256\nFROM ld_so_preload\nWHERE source = 'ld.so.preload'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Entradas de /etc/ld.so.preload (SHA-256 da biblioteca): qualquer linha é um indicador forte de rootkit em userland.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "ld_so_preload"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1574.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "ld_so_preload"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_ld_so_conf_unusual_dirs",
+      "pack": "linux",
+      "name": "persist_ld_so_conf_unusual_dirs",
+      "sql": "SELECT line_no, path, present, mode, uid, world_writable, unusual_dir\nFROM ld_so_preload\nWHERE source = 'ld.so.conf' AND (unusual_dir = 1 OR world_writable = 1)\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Diretórios de busca do linker (ld.so.conf*) em /tmp, /dev/shm, home ou graváveis por todos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "ld_so_preload"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1574.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "ld_so_preload"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_authorized_keys_inventory",
+      "pack": "linux",
+      "name": "persist_authorized_keys_inventory",
+      "sql": "SELECT ak.uid, u.username, ak.algorithm, ak.key, ak.comment, ak.key_file, ak.options\nFROM authorized_keys AS ak\nLEFT JOIN users AS u ON u.uid = ak.uid\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Chaves públicas autorizadas por conta (algoritmo, comentário, opções). Diferencial: nova chave = possível persistência.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "authorized_keys",
+        "users"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1098.004"
+      ],
+      "cost": "low",
+      "requires": [
+        "authorized_keys",
+        "users"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_authorized_keys_forced_options",
+      "pack": "linux",
+      "name": "persist_authorized_keys_forced_options",
+      "sql": "SELECT uid, algorithm, comment, key_file, substr(options, 1, 256) AS options\nFROM authorized_keys\nWHERE options LIKE '%command=%' OR options LIKE '%environment=%' OR options LIKE '%permitopen=%' OR options LIKE '%tunnel=%'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Chaves autorizadas com command=, environment=, permitopen= ou tunnel= (comando forçado, injeção de ambiente, túnel).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "authorized_keys"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "persistence",
+      "mitre": [
+        "T1098.004",
+        "T1574.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "authorized_keys"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_authorized_keys_privileged_accounts",
+      "pack": "linux",
+      "name": "persist_authorized_keys_privileged_accounts",
+      "sql": "SELECT ak.uid, u.username, u.shell, ak.algorithm, ak.comment, ak.key_file\nFROM authorized_keys AS ak\nJOIN users AS u ON u.uid = ak.uid\nWHERE ak.uid < 1000\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Chaves autorizadas para root e contas de sistema (UID < 1000).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "authorized_keys",
+        "users"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1098.004",
+        "T1078.003"
+      ],
+      "cost": "low",
+      "requires": [
+        "authorized_keys",
+        "users"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_sudoers_d_dropins",
+      "pack": "linux",
+      "name": "persist_sudoers_d_dropins",
+      "sql": "SELECT source, line_no, users, hosts, runas, tags, substr(commands, 1, 256) AS commands, nopasswd, file_mode, file_uid\nFROM sudoers\nWHERE source LIKE '%/sudoers.d/%' AND kind = 'user_spec'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Regras em /etc/sudoers.d (quem pode executar o quê). Diferencial: nova regra concede privilégio persistente.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sudoers"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "persistence",
+      "mitre": [
+        "T1548.003"
+      ],
+      "cost": "low",
+      "requires": [
+        "sudoers"
+      ],
+      "privilege": "root_required",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_kernel_modules_loaded",
+      "pack": "linux",
+      "name": "persist_kernel_modules_loaded",
+      "sql": "SELECT name, size\nFROM kernel_modules\n",
+      "interval": 1800,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Módulos de kernel carregados (nome/tamanho). Diferencial: novo módulo = possível rootkit/driver persistente.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "kernel_modules"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1547.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "kernel_modules"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_modprobe_config_files",
+      "pack": "linux",
+      "name": "persist_modprobe_config_files",
+      "sql": "SELECT subtype, path, size, mode, owner_uid, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'modprobe'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Configuração de carga de módulos (modprobe.d, modules-load.d, /etc/modules): hash e rótulos (ex.: 'install X /bin/sh').",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1547.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_udev_rules_files",
+      "pack": "linux",
+      "name": "persist_udev_rules_files",
+      "sql": "SELECT subtype, path, size, mode, owner_uid, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'udev_rules'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Regras udev (/etc/udev/rules.d e /usr/lib/udev/rules.d): hash e rótulo udev_run_shell para RUN+= com shell/download.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1546.017"
+      ],
+      "cost": "medium",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_pam_config_files",
+      "pack": "linux",
+      "name": "persist_pam_config_files",
+      "sql": "SELECT subtype, path, size, mode, owner_uid, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'pam'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Configuração PAM (/etc/pam.d, /etc/security/*.conf): hash e rótulo pam_exec.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1556.003"
+      ],
+      "cost": "medium",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_pam_module_binaries",
+      "pack": "linux",
+      "name": "persist_pam_module_binaries",
+      "sql": "SELECT path, directory, sha256 FROM hash WHERE directory = '/lib/security'\nUNION\nSELECT path, directory, sha256 FROM hash WHERE directory = '/usr/lib/security'\nUNION\nSELECT path, directory, sha256 FROM hash WHERE directory = '/lib64/security'\nUNION\nSELECT path, directory, sha256 FROM hash WHERE directory = '/usr/lib64/security'\nUNION\nSELECT path, directory, sha256 FROM hash WHERE directory = '/lib/x86_64-linux-gnu/security'\nUNION\nSELECT path, directory, sha256 FROM hash WHERE directory = '/usr/lib/x86_64-linux-gnu/security'\nUNION\nSELECT path, directory, sha256 FROM hash WHERE directory = '/lib/aarch64-linux-gnu/security'\nUNION\nSELECT path, directory, sha256 FROM hash WHERE directory = '/usr/lib/aarch64-linux-gnu/security'\n",
+      "interval": 21600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "SHA-256 dos módulos PAM (pam_*.so) nos diretórios de segurança conhecidos; módulo trocado = backdoor de autenticação.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "hash"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1556.003"
+      ],
+      "cost": "high",
+      "requires": [
+        "hash"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_xdg_autostart_entries",
+      "pack": "linux",
+      "name": "persist_xdg_autostart_entries",
+      "sql": "SELECT name, path, args, source, status, username\nFROM startup_items\nWHERE source LIKE '%autostart%'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Entradas de autostart XDG (sistema e por usuário).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "startup_items"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1547.013"
+      ],
+      "cost": "low",
+      "requires": [
+        "startup_items"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_package_hooks_and_repos",
+      "pack": "linux",
+      "name": "persist_package_hooks_and_repos",
+      "sql": "SELECT subtype, path, size, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'pkg_hooks'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Hooks do apt (apt.conf.d) e repositórios de pacotes (sources.list*, yum.repos.d): hash e rótulos. Novo repositório/hook = cadeia de suprimentos ou execução no update.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1546.016",
+        "T1195.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_python_startup_hooks",
+      "pack": "linux",
+      "name": "persist_python_startup_hooks",
+      "sql": "SELECT subtype, path, username, size, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'python_hooks'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Arquivos *.pth, sitecustomize.py e usercustomize.py (executam código a cada start do Python).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1546.018"
+      ],
+      "cost": "low",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/persist_boot_hooks",
+      "pack": "linux",
+      "name": "persist_boot_hooks",
+      "sql": "SELECT subtype, path, size, mode, owner_uid, mtime, sha256, suspicious\nFROM persistence_files\nWHERE category = 'boot_hooks'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Bootloader (grub.cfg), geradores do systemd e hooks de rede (if-up.d, NetworkManager dispatcher): hash e rótulos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files"
+      ],
+      "functions": [],
+      "category": "persistence",
+      "mitre": [
+        "T1542",
+        "T1543.002",
+        "T1037"
+      ],
+      "cost": "low",
+      "requires": [
+        "persistence_files"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_deleted_binary_processes",
+      "pack": "linux",
+      "name": "exec_deleted_binary_processes",
+      "sql": "SELECT pid, name, path, substr(cmdline, 1, 512) AS cmdline, uid, parent, start_time\nFROM processes\nWHERE path_deleted = 1\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Processos cujo executável foi apagado do disco (malware que se remove). Falso positivo comum: daemon atualizado por pacote e ainda não reiniciado.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1070.004",
+        "T1036"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_memfd_executable_processes",
+      "pack": "linux",
+      "name": "exec_memfd_executable_processes",
+      "sql": "SELECT pid, name, path, substr(cmdline, 1, 512) AS cmdline, uid, parent\nFROM processes\nWHERE path LIKE '/memfd:%' OR cmdline LIKE '/memfd:%' OR cmdline LIKE '/proc/self/fd/%' OR cmdline LIKE '/dev/fd/%'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Processos executando de memfd/descritores anônimos (execução sem arquivo).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1620",
+        "T1055"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_run_from_temp_dirs",
+      "pack": "linux",
+      "name": "exec_run_from_temp_dirs",
+      "sql": "SELECT pid, name, path, substr(cmdline, 1, 512) AS cmdline, uid, parent, start_time\nFROM processes\nWHERE path LIKE '/tmp/%' OR path LIKE '/dev/shm/%' OR path LIKE '/var/tmp/%' OR path LIKE '/run/user/%'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Processos cujo binário está em /tmp, /dev/shm, /var/tmp ou /run/user.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1059.004",
+        "T1036.005"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_kernel_thread_masquerade",
+      "pack": "linux",
+      "name": "exec_kernel_thread_masquerade",
+      "sql": "SELECT pid, name, path, substr(cmdline, 1, 256) AS cmdline, parent, uid\nFROM processes\nWHERE (cmdline LIKE '[%]' OR name LIKE 'kworker%' OR name LIKE 'ksoftirqd%' OR name = 'kthreadd' OR name LIKE 'migration/%'\n       OR name LIKE 'rcu%' OR name LIKE 'kswapd%' OR name LIKE 'watchdog/%')\n  AND pid <> 2 AND parent NOT IN (0, 2)\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Processos que imitam threads de kernel (nome kworker/ksoftirqd/[...]) mas não descendem do kthreadd (pid 2).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1036",
+        "T1014"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_shell_spawned_by_network_service",
+      "pack": "linux",
+      "name": "exec_shell_spawned_by_network_service",
+      "sql": "SELECT p.pid, p.name, substr(p.cmdline, 1, 512) AS cmdline, p.uid, pp.pid AS parent_pid, pp.name AS parent_name, pp.path AS parent_path\nFROM processes AS p\nJOIN processes AS pp ON pp.pid = p.parent\nWHERE p.name IN ('sh','bash','dash','zsh','ash','ksh','csh','tcsh','fish')\n  AND (pp.name IN ('nginx','apache2','httpd','lighttpd','caddy','haproxy','gunicorn','uwsgi','mysqld','mariadbd','postgres','redis-server','mongod','memcached','php-cgi')\n       OR pp.name LIKE 'php-fpm%' OR pp.name LIKE 'tomcat%')\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Shell filho de servidor web/banco (nginx, apache, php-fpm, mysqld...): padrão de web shell/RCE.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1505.003",
+        "T1059.004"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_interactive_shell_without_tty",
+      "pack": "linux",
+      "name": "exec_interactive_shell_without_tty",
+      "sql": "SELECT p.pid, p.name, substr(p.cmdline, 1, 256) AS cmdline, p.uid, p.parent, s.session\nFROM processes AS p\nJOIN process_security AS s ON s.pid = p.pid\nWHERE p.name IN ('sh','bash','dash','zsh','ash','ksh','csh','tcsh','fish')\n  AND s.has_tty = 0\n  AND (p.cmdline LIKE '% -i' OR p.cmdline LIKE '% -i %' OR p.cmdline LIKE '%--rcfile%')\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Shell interativo (-i) sem terminal de controle: assinatura de reverse shell.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_security",
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1059.004"
+      ],
+      "cost": "low",
+      "requires": [
+        "process_security",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_interpreter_inline_code",
+      "pack": "linux",
+      "name": "exec_interpreter_inline_code",
+      "sql": "SELECT pid, name, path, substr(cmdline, 1, 512) AS cmdline, uid, parent\nFROM processes\nWHERE (name IN ('python','python2','python3','perl','ruby','php','lua','node','nodejs','awk','gawk','tclsh') OR name LIKE 'python3.%' OR name LIKE 'php%')\n  AND (cmdline LIKE '% -c %' OR cmdline LIKE '% -e %' OR cmdline LIKE '% -r %' OR cmdline LIKE '% -E %' OR cmdline LIKE '% --eval%')\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Interpretadores (python, perl, ruby, php, node...) com código inline (-c/-e/-r). Falso positivo: scripts de administração legítimos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1059",
+        "T1059.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_reverse_shell_command_lines",
+      "pack": "linux",
+      "name": "exec_reverse_shell_command_lines",
+      "sql": "SELECT pid, name, substr(cmdline, 1, 512) AS cmdline, uid, parent\nFROM processes\nWHERE cmdline LIKE '%/dev/tcp/%' OR cmdline LIKE '%/dev/udp/%' OR cmdline LIKE '%nc -e%' OR cmdline LIKE '%ncat -e%'\n   OR cmdline LIKE '%nc.traditional -e%' OR cmdline LIKE '%bash -i >&%' OR cmdline LIKE '%socat%exec:%'\n   OR cmdline LIKE '%mkfifo /tmp/%' OR cmdline LIKE '%0<&196%' OR cmdline LIKE '%sh -i 2>&1%'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Linhas de comando típicas de reverse shell (/dev/tcp, nc -e, socat exec, mkfifo, bash -i >&).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1059.004",
+        "T1095"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_download_decode_execute",
+      "pack": "linux",
+      "name": "exec_download_decode_execute",
+      "sql": "SELECT pid, name, substr(cmdline, 1, 512) AS cmdline, uid, parent\nFROM processes\nWHERE ((cmdline LIKE '%curl %' OR cmdline LIKE '%wget %')\n       AND (cmdline LIKE '%| sh%' OR cmdline LIKE '%|sh%' OR cmdline LIKE '%| bash%' OR cmdline LIKE '%|bash%' OR cmdline LIKE '%-O- %' OR cmdline LIKE '%-qO-%'))\n   OR cmdline LIKE '%base64 -d%' OR cmdline LIKE '%base64 --decode%'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Pipelines curl/wget | sh e decodificação base64 na linha de comando.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1105",
+        "T1059.004",
+        "T1140",
+        "T1027"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_cryptominer_indicators",
+      "pack": "linux",
+      "name": "exec_cryptominer_indicators",
+      "sql": "SELECT pid, name, path, substr(cmdline, 1, 512) AS cmdline, uid, parent\nFROM processes\nWHERE name IN ('xmrig','minerd','cpuminer','kdevtmpfsi','kinsing','xmr-stak','ethminer','nbminer','t-rex','phoenixminer','cgminer','bfgminer')\n   OR cmdline LIKE '%stratum+tcp%' OR cmdline LIKE '%stratum+ssl%' OR cmdline LIKE '%--donate-level%'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Mineradores de criptomoeda por nome de processo ou argumentos (stratum, donate-level).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1496"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/exec_root_process_unusual_path",
+      "pack": "linux",
+      "name": "exec_root_process_unusual_path",
+      "sql": "SELECT pid, name, path, substr(cmdline, 1, 256) AS cmdline, parent\nFROM processes\nWHERE euid = 0 AND path <> ''\n  AND path NOT LIKE '/usr/%' AND path NOT LIKE '/bin/%' AND path NOT LIKE '/sbin/%' AND path NOT LIKE '/lib/%'\n  AND path NOT LIKE '/lib64/%' AND path NOT LIKE '/opt/%' AND path NOT LIKE '/snap/%' AND path NOT LIKE '/nix/%'\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Processos com euid 0 cujo binário está fora de /usr, /bin, /sbin, /lib, /opt, /snap.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "execution",
+      "mitre": [
+        "T1036.005"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_listening_ports_inventory",
+      "pack": "linux",
+      "name": "net_listening_ports_inventory",
+      "sql": "SELECT DISTINCT lp.port, lp.protocol, lp.family, lp.address, p.name, p.path, p.uid\nFROM listening_ports AS lp\nLEFT JOIN processes AS p ON p.pid = lp.pid\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Inventário de portas em escuta com processo dono. Diferencial: novo serviço escutando.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "listening_ports",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1049",
+        "T1571"
+      ],
+      "cost": "medium",
+      "requires": [
+        "listening_ports",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_listening_nonstandard_ports",
+      "pack": "linux",
+      "name": "net_listening_nonstandard_ports",
+      "sql": "SELECT DISTINCT lp.port, lp.address, p.name, p.path, p.uid\nFROM listening_ports AS lp\nLEFT JOIN processes AS p ON p.pid = lp.pid\nWHERE lp.protocol = 6 AND lp.address NOT LIKE '127.%' AND lp.address <> '::1'\n  AND lp.port NOT IN (22,25,53,80,111,123,135,139,143,389,443,445,465,514,587,631,636,873,993,995,1433,1521,2049,2181,3128,3306,5432,5672,6379,8080,8443,9090,9100,9200,9300,11211,15672,27017)\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Portas TCP em escuta fora de loopback e fora da lista de serviços comuns.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "listening_ports",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1571"
+      ],
+      "cost": "medium",
+      "requires": [
+        "listening_ports",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_exposed_sensitive_services",
+      "pack": "linux",
+      "name": "net_exposed_sensitive_services",
+      "sql": "SELECT DISTINCT lp.port, lp.protocol, lp.address, p.name, p.path,\n  CASE WHEN lp.port IN (3306,5432,6379,11211,27017,9200,9300,5984,9042,1433,1521,2181) THEN 'database_or_cache' ELSE 'remote_admin' END AS exposure\nFROM listening_ports AS lp\nLEFT JOIN processes AS p ON p.pid = lp.pid\nWHERE lp.address IN ('0.0.0.0', '::')\n  AND (lp.port IN (3306,5432,6379,11211,27017,9200,9300,5984,9042,1433,1521,2181,21,23,69,161,512,513,514,3389,5985,5986)\n       OR lp.port BETWEEN 5900 AND 5909 OR lp.port BETWEEN 6000 AND 6009)\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Bancos/caches e serviços de administração remota (telnet, rsh, tftp, VNC, RDP, WinRM, SNMP, X11) escutando em todas as interfaces.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "listening_ports",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1190",
+        "T1021"
+      ],
+      "cost": "medium",
+      "requires": [
+        "listening_ports",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_established_external_connections",
+      "pack": "linux",
+      "name": "net_established_external_connections",
+      "sql": "SELECT DISTINCT p.name, p.path, p.uid, po.remote_address, po.remote_port\nFROM process_open_sockets AS po\nJOIN processes AS p ON p.pid = po.pid\nWHERE po.state = 'ESTABLISHED' AND po.remote_port <> 0 AND NOT (po.remote_address LIKE '127.%' OR po.remote_address LIKE '10.%' OR po.remote_address LIKE '192.168.%' OR po.remote_address GLOB '172.1[6-9].*' OR po.remote_address GLOB '172.2[0-9].*' OR po.remote_address GLOB '172.3[01].*' OR po.remote_address LIKE '169.254.%' OR po.remote_address = '::1' OR po.remote_address LIKE 'fe80:%' OR po.remote_address LIKE 'fc%' OR po.remote_address LIKE 'fd%' OR po.remote_address LIKE '::ffff:127.%' OR po.remote_address LIKE '::ffff:10.%' OR po.remote_address LIKE '::ffff:192.168.%' OR po.remote_address IN ('', '0.0.0.0', '::'))\n",
+      "interval": 120,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Conexões ESTABLISHED para endereços fora de RFC1918/loopback/link-local, por processo. Diferencial (só novas).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1071",
+        "T1049"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_established_unusual_remote_ports",
+      "pack": "linux",
+      "name": "net_established_unusual_remote_ports",
+      "sql": "SELECT DISTINCT p.name, p.path, p.uid, po.remote_address, po.remote_port\nFROM process_open_sockets AS po\nJOIN processes AS p ON p.pid = po.pid\nWHERE po.state = 'ESTABLISHED' AND po.remote_port NOT IN (0,22,25,53,80,123,443,465,587,853,993,995,3306,5432,5671,5672,6379,8080,8443,9200)\n  AND po.remote_address NOT LIKE '127.%' AND po.remote_address <> '::1'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Conexões ESTABLISHED para portas remotas incomuns (fora de web, DNS, SSH, e-mail, bancos comuns).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1571",
+        "T1071"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_sockets_from_shells_and_tools",
+      "pack": "linux",
+      "name": "net_sockets_from_shells_and_tools",
+      "sql": "SELECT DISTINCT p.name, p.path, p.uid, substr(p.cmdline, 1, 256) AS cmdline, po.state, po.remote_address, po.remote_port\nFROM process_open_sockets AS po\nJOIN processes AS p ON p.pid = po.pid\nWHERE po.family IN (2, 10) AND po.remote_port <> 0\n  AND p.name IN ('sh','bash','dash','zsh','nc','ncat','netcat','socat','telnet','python','python2','python3','perl','ruby','php','lua','awk')\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Sockets de rede abertos por shells, nc/ncat/socat/telnet ou interpretadores.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "network",
+      "mitre": [
+        "T1059.004",
+        "T1071"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_sockets_from_temp_or_deleted_binaries",
+      "pack": "linux",
+      "name": "net_sockets_from_temp_or_deleted_binaries",
+      "sql": "SELECT DISTINCT p.name, p.path, p.uid, po.state, po.remote_address, po.remote_port,\n  CASE WHEN po.state = 'LISTEN' THEN po.local_port END AS listen_port\nFROM process_open_sockets AS po\nJOIN processes AS p ON p.pid = po.pid\nWHERE po.family IN (2, 10) AND (p.path LIKE '/tmp/%' OR p.path LIKE '/dev/shm/%' OR p.path LIKE '/var/tmp/%' OR p.path LIKE '/run/user/%' OR p.path LIKE '/memfd:%' OR p.path_deleted = 1)\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Sockets (inclusive em escuta) de processos cujo binário está em /tmp, /dev/shm, /var/tmp, memfd ou foi apagado.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1036",
+        "T1071",
+        "T1571"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_tor_irc_proxy_ports",
+      "pack": "linux",
+      "name": "net_tor_irc_proxy_ports",
+      "sql": "SELECT DISTINCT p.name, p.path, p.uid, po.remote_address, po.remote_port\nFROM process_open_sockets AS po\nJOIN processes AS p ON p.pid = po.pid\nWHERE po.remote_port IN (9001,9030,9050,9150,6660,6661,6662,6663,6664,6665,6666,6667,6697,7000,4444,1080)\n  AND po.remote_address NOT LIKE '127.%' AND po.remote_address <> '::1'\n",
+      "interval": 300,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Conexões para portas típicas de Tor, IRC e proxies SOCKS (canais de C2 comuns).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1090.003",
+        "T1071"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_open_sockets",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_dns_resolver_changes",
+      "pack": "linux",
+      "name": "net_dns_resolver_changes",
+      "sql": "SELECT type, address, options,\n  CASE WHEN type = 'nameserver' AND address NOT LIKE '127.%' AND address <> '::1' AND address NOT LIKE '10.%' AND address NOT LIKE '192.168.%'\n        AND address NOT GLOB '172.1[6-9].*' AND address NOT GLOB '172.2[0-9].*' AND address NOT GLOB '172.3[01].*'\n        AND address NOT LIKE 'fe80:%' AND address NOT LIKE 'fd%' AND address NOT LIKE 'fc%'\n        AND address NOT IN ('8.8.8.8','8.8.4.4','1.1.1.1','1.0.0.1','9.9.9.9','149.112.112.112','208.67.222.222','208.67.220.220','2001:4860:4860::8888','2606:4700:4700::1111')\n       THEN 1 ELSE 0 END AS unlisted_public\nFROM dns_resolvers\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Resolvers DNS de /etc/resolv.conf; unlisted_public=1 para nameserver público fora da lista de resolvers conhecidos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "dns_resolvers"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1557",
+        "T1565"
+      ],
+      "cost": "low",
+      "requires": [
+        "dns_resolvers"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_hosts_file_entries",
+      "pack": "linux",
+      "name": "net_hosts_file_entries",
+      "sql": "SELECT address, hostnames,\n  CASE WHEN (hostnames LIKE '%localhost%' AND address NOT LIKE '127.%' AND address <> '::1')\n         OR hostnames LIKE '%update%' OR hostnames LIKE '%security.%' OR hostnames LIKE '%mirror%' OR hostnames LIKE '%repo%'\n         OR hostnames LIKE '%debian.org%' OR hostnames LIKE '%ubuntu.com%' OR hostnames LIKE '%github%' OR hostnames LIKE '%microsoft%'\n         OR hostnames LIKE '%amazonaws%' OR hostnames LIKE '%docker.%' OR hostnames LIKE '%npmjs%' OR hostnames LIKE '%pypi%'\n         OR (hostnames NOT LIKE '%localhost%' AND address IN ('0.0.0.0', '::', '0:0:0:0:0:0:0:0'))\n       THEN 1 ELSE 0 END AS is_override\nFROM etc_hosts\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Entradas de /etc/hosts; is_override=1 quando 'localhost' aponta fora de loopback, um domínio de atualização/segurança/repositório é redirecionado ou um nome é bloqueado (desviado para 0.0.0.0 ou ::), como no bloqueio da atualização de um antivírus/EDR.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "etc_hosts"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1565.001",
+        "T1562.001"
+      ],
+      "cost": "low",
+      "requires": [
+        "etc_hosts"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_arp_duplicate_mac",
+      "pack": "linux",
+      "name": "net_arp_duplicate_mac",
+      "sql": "SELECT mac, interface, COUNT(DISTINCT address) AS address_count, group_concat(DISTINCT address) AS addresses\nFROM arp_cache\nWHERE mac <> '' AND mac NOT IN ('00:00:00:00:00:00', 'ff:ff:ff:ff:ff:ff')\nGROUP BY mac, interface\nHAVING COUNT(DISTINCT address) > 1\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Um mesmo MAC respondendo por vários IPs na mesma interface (sinal de ARP spoofing; falso positivo: proxy-ARP/roteadores).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "arp_cache"
+      ],
+      "functions": [
+        "count",
+        "group_concat"
+      ],
+      "category": "network",
+      "mitre": [
+        "T1557.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "arp_cache"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_gateway_arp_binding",
+      "pack": "linux",
+      "name": "net_gateway_arp_binding",
+      "sql": "SELECT r.gateway, r.interface, a.mac\nFROM routes AS r\nJOIN arp_cache AS a ON a.address = r.gateway AND a.interface = r.interface\nWHERE r.netmask = 0 AND r.gateway NOT IN ('', '0.0.0.0', '::')\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Vínculo MAC do gateway padrão (diferencial: troca de MAC do gateway).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "arp_cache",
+        "routes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1557.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "arp_cache",
+        "routes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_promiscuous_and_tunnel_interfaces",
+      "pack": "linux",
+      "name": "net_promiscuous_and_tunnel_interfaces",
+      "sql": "SELECT interface, mac, mtu,\n  CASE WHEN (flags & 256) <> 0 THEN 'promiscuous' ELSE 'tunnel' END AS reason\nFROM interface_details\nWHERE (flags & 256) <> 0 OR (interface NOT IN ('tunl0', 'sit0', 'ip6tnl0', 'gre0', 'gretap0', 'erspan0', 'ip6gre0', 'ip_vti0', 'ip6_vti0')\n   AND (interface GLOB 'tun[0-9]*' OR interface GLOB 'tap[0-9]*' OR interface GLOB 'wg[0-9]*' OR interface GLOB 'ppp[0-9]*'\n   OR interface GLOB 'gre[0-9]*' OR interface GLOB 'gretap[0-9]*' OR interface GLOB 'ipip[0-9]*' OR interface GLOB 'sit[0-9]*'\n   OR interface GLOB 'vxlan*' OR interface GLOB 'geneve*' OR interface GLOB 'ip6tnl*' OR interface GLOB 'vti*' OR interface GLOB 'tailscale*' OR interface GLOB 'zt*'))\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Interfaces em modo promíscuo (flag IFF_PROMISC) e interfaces de túnel/VPN (tun, tap, wg, gre, ipip, vxlan, ppp...).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "interface_details"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1040",
+        "T1572",
+        "T1133"
+      ],
+      "cost": "low",
+      "requires": [
+        "interface_details"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/net_default_and_host_routes",
+      "pack": "linux",
+      "name": "net_default_and_host_routes",
+      "sql": "SELECT DISTINCT destination, netmask, gateway, interface\nFROM routes\nWHERE interface <> 'lo' AND (netmask = 0 OR (netmask IN (32, 128) AND gateway NOT IN ('', '0.0.0.0', '::')))\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Rotas padrão e rotas de host (/32, /128) via gateway: redirecionamento de tráfego.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "routes"
+      ],
+      "functions": [],
+      "category": "network",
+      "mitre": [
+        "T1557",
+        "T1090"
+      ],
+      "cost": "low",
+      "requires": [
+        "routes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_uid0_extra_accounts",
+      "pack": "linux",
+      "name": "priv_uid0_extra_accounts",
+      "sql": "SELECT uid, gid, username, directory, shell\nFROM users\nWHERE uid = 0 AND username <> 'root'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Contas com UID 0 além de root.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "users"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1136.001",
+        "T1078.003"
+      ],
+      "cost": "low",
+      "requires": [
+        "users"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_unexpected_login_accounts",
+      "pack": "linux",
+      "name": "priv_unexpected_login_accounts",
+      "sql": "SELECT uid, username, directory, shell, 'system_account_login_shell' AS reason\nFROM users\nWHERE uid < 1000 AND uid <> 0\n  AND shell NOT IN ('', '/usr/sbin/nologin', '/sbin/nologin', '/bin/false', '/usr/bin/false', '/bin/sync', '/sbin/halt', '/sbin/shutdown')\nUNION ALL\nSELECT uid, username, directory, shell, 'unusual_home'\nFROM users\nWHERE (directory LIKE '/tmp%' OR directory LIKE '/dev/shm%' OR directory LIKE '/var/tmp%')\n  AND shell NOT LIKE '%nologin' AND shell NOT LIKE '%false'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Contas de sistema (UID < 1000) com shell de login e contas com home em /tmp, /dev/shm ou /var/tmp.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "users"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1078.003",
+        "T1136.001"
+      ],
+      "cost": "low",
+      "requires": [
+        "users"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_empty_or_weak_password_hashes",
+      "pack": "linux",
+      "name": "priv_empty_or_weak_password_hashes",
+      "sql": "SELECT username, status, hash_algorithm, last_change, max_days\nFROM shadow_status\nWHERE status = 'empty' OR (status = 'hashed' AND hash_algorithm IN ('md5', 'des', 'sha1', 'unknown'))\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Contas sem senha (campo vazio em /etc/shadow) ou com hash fraco (MD5, DES, SHA-1). O hash nunca é exportado.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "shadow_status"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1078.003",
+        "T1110.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "shadow_status"
+      ],
+      "privilege": "root_required",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_sudo_nopasswd_or_unrestricted",
+      "pack": "linux",
+      "name": "priv_sudo_nopasswd_or_unrestricted",
+      "sql": "SELECT source, line_no, users, hosts, runas, tags, substr(commands, 1, 256) AS commands, nopasswd, all_commands\nFROM sudoers\nWHERE kind = 'user_spec' AND (nopasswd = 1 OR all_commands = 1)\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Regras sudoers com NOPASSWD ou ALL (execução irrestrita).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sudoers"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "privilege",
+      "mitre": [
+        "T1548.003"
+      ],
+      "cost": "low",
+      "requires": [
+        "sudoers"
+      ],
+      "privilege": "root_required",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_privileged_group_members",
+      "pack": "linux",
+      "name": "priv_privileged_group_members",
+      "sql": "SELECT groupname, gid, member, source,\n  CASE WHEN groupname IN ('docker','lxd','libvirt','podman','disk','shadow') THEN 'host_takeover_group' ELSE 'admin_group' END AS risk\nFROM group_members\nWHERE groupname IN ('sudo','wheel','admin','root','shadow','disk','docker','lxd','libvirt','podman')\n  AND NOT (groupname = 'root' AND member = 'root')\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Membros de grupos com poder de administração ou de tomada do host (sudo, wheel, admin, shadow, disk, docker, lxd, libvirt, podman).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "group_members"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1078.003",
+        "T1548.003",
+        "T1611"
+      ],
+      "cost": "low",
+      "requires": [
+        "group_members"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_suid_sgid_binaries",
+      "pack": "linux",
+      "name": "priv_suid_sgid_binaries",
+      "sql": "SELECT path, username, groupname, permissions\nFROM suid_bin\n",
+      "interval": 21600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Inventário de binários SUID/SGID. Diferencial: novo SUID/SGID = possível backdoor de escalada.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "suid_bin"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1548.001"
+      ],
+      "cost": "high",
+      "requires": [
+        "suid_bin"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_suid_sgid_risky_binaries",
+      "pack": "linux",
+      "name": "priv_suid_sgid_risky_binaries",
+      "sql": "WITH s AS (\n  SELECT path, username, groupname, permissions,\n         replace(path, rtrim(path, replace(path, '/', '')), '') AS base,\n         CASE WHEN path LIKE '/usr/bin/%' OR path LIKE '/usr/sbin/%' OR path LIKE '/bin/%' OR path LIKE '/sbin/%'\n                OR path LIKE '/usr/lib/%' OR path LIKE '/usr/libexec/%' OR path LIKE '/usr/lib64/%' THEN 0 ELSE 1 END AS nonstandard\n  FROM suid_bin\n)\nSELECT path, username, groupname, permissions,\n  CASE WHEN nonstandard = 1 THEN 'nonstandard_location' ELSE 'shell_escape_capable' END AS reason\nFROM s\nWHERE nonstandard = 1\n   OR base IN ('bash','sh','dash','zsh','find','vim','vi','nano','less','more','awk','gawk','nmap','perl','python','python2','python3','ruby','php','lua','node','env','cp','mv','tar','zip','dd','tee','curl','wget','nc','ncat','socat','docker','tail','head','cat')\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "SUID/SGID em local não padrão ou de binário capaz de escapar para shell (editores, interpretadores, find, cp, tar...).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "suid_bin"
+      ],
+      "functions": [
+        "replace",
+        "rtrim"
+      ],
+      "category": "privilege",
+      "mitre": [
+        "T1548.001"
+      ],
+      "cost": "high",
+      "requires": [
+        "suid_bin"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_file_capabilities",
+      "pack": "linux",
+      "name": "priv_file_capabilities",
+      "sql": "SELECT path, permitted_names, effective_flag, dangerous\nFROM file_capabilities\n",
+      "interval": 21600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Binários com capabilities de arquivo (security.capability); dangerous=1 para setuid/setgid/sys_admin/dac_override/ptrace/module etc.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "file_capabilities"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1548"
+      ],
+      "cost": "high",
+      "requires": [
+        "file_capabilities"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_unprivileged_processes_with_capabilities",
+      "pack": "linux",
+      "name": "priv_unprivileged_processes_with_capabilities",
+      "sql": "SELECT s.pid, s.name, s.uid, s.euid, s.cap_effective_names, s.no_new_privs, s.seccomp, substr(p.cmdline, 1, 256) AS cmdline\nFROM process_security AS s\nJOIN processes AS p ON p.pid = s.pid\nWHERE s.uid <> 0 AND s.euid <> 0 AND s.kernel_thread = 0\n  AND s.cap_effective IS NOT NULL AND s.cap_effective <> '0000000000000000'\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Processos não-root com capabilities efetivas (ambient/file caps). Falso positivo: ping, navegadores com sandbox.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_security",
+        "processes"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "privilege",
+      "mitre": [
+        "T1548"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_security",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_ssh_key_exposure",
+      "pack": "linux",
+      "name": "priv_ssh_key_exposure",
+      "sql": "SELECT username, path, kind, key_type, encrypted, mode,\n  CASE WHEN kind = 'private_key' AND encrypted = 0 THEN 'unencrypted_private_key' ELSE 'insecure_permissions' END AS reason\nFROM ssh_key_files\nWHERE (kind = 'private_key' AND (encrypted = 0 OR too_permissive = 1))\n   OR (kind = 'host_key' AND mode NOT IN ('0600', '0640', '0400', '0440'))\n   OR (kind = 'authorized_keys' AND too_permissive = 1)\n",
+      "interval": 21600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Chaves SSH privadas sem senha, chaves privadas/de host com permissões abertas e authorized_keys gravável por todos. Apenas o cabeçalho (≤512 bytes) é lido para classificar; nada é exportado.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "ssh_key_files"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1552.004",
+        "T1222.002"
+      ],
+      "cost": "medium",
+      "requires": [
+        "ssh_key_files"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_remote_login_history",
+      "pack": "linux",
+      "name": "priv_remote_login_history",
+      "sql": "SELECT username, tty, host, time\nFROM last\nWHERE type_name = 'user-process' AND host <> ''\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Logins remotos registrados no wtmp (usuário, tty, origem, hora). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "last"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1078",
+        "T1021.004"
+      ],
+      "cost": "medium",
+      "requires": [
+        "last"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_history_files_nullified",
+      "pack": "linux",
+      "name": "evasion_history_files_nullified",
+      "sql": "SELECT username, history_file, path, size, mtime, link_target, is_dev_null, is_empty\nFROM shell_history\nWHERE is_dev_null = 1 OR (is_empty = 1 AND history_file IN ('.bash_history', '.zsh_history'))\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Históricos de shell redirecionados a /dev/null ou zerados (somente metadados; o conteúdo nunca é lido).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "shell_history"
+      ],
+      "functions": [],
+      "category": "evasion",
+      "mitre": [
+        "T1070.003",
+        "T1562.003"
+      ],
+      "cost": "low",
+      "requires": [
+        "shell_history"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_history_logging_disabled",
+      "pack": "linux",
+      "name": "evasion_history_logging_disabled",
+      "sql": "SELECT 'process_environment' AS source, pe.pid AS ref, p.name AS owner, pe.key AS setting, pe.value AS value\nFROM process_envs AS pe\nJOIN processes AS p ON p.pid = pe.pid\nWHERE (pe.key = 'HISTFILE' AND pe.value IN ('/dev/null', ''))\n   OR (pe.key IN ('HISTSIZE', 'HISTFILESIZE') AND pe.value = '0')\nUNION ALL\nSELECT 'startup_file', 0, username, path, suspicious\nFROM persistence_files\nWHERE category = 'shell_startup' AND suspicious LIKE '%history_off%'\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "HISTFILE=/dev/null, HISTSIZE=0 ou HISTFILESIZE=0 em ambientes de processos e arquivos de inicialização de shell.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "persistence_files",
+        "process_envs",
+        "processes"
+      ],
+      "functions": [],
+      "category": "evasion",
+      "mitre": [
+        "T1562.003",
+        "T1070.003"
+      ],
+      "cost": "high",
+      "requires": [
+        "persistence_files",
+        "process_envs",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_ld_preload_in_process_environment",
+      "pack": "linux",
+      "name": "evasion_ld_preload_in_process_environment",
+      "sql": "SELECT pe.pid, p.name, p.path, pe.key, pe.value\nFROM process_envs AS pe\nJOIN processes AS p ON p.pid = pe.pid\nWHERE pe.key IN ('LD_PRELOAD', 'LD_AUDIT')\n   OR (pe.key = 'LD_LIBRARY_PATH' AND (pe.value LIKE '%/tmp%' OR pe.value LIKE '%/dev/shm%' OR pe.value LIKE '%/var/tmp%'))\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "LD_PRELOAD/LD_AUDIT no ambiente de processos, ou LD_LIBRARY_PATH apontando para diretórios temporários.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_envs",
+        "processes"
+      ],
+      "functions": [],
+      "category": "evasion",
+      "mitre": [
+        "T1574.006"
+      ],
+      "cost": "high",
+      "requires": [
+        "process_envs",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_hidden_kernel_modules",
+      "pack": "linux",
+      "name": "evasion_hidden_kernel_modules",
+      "sql": "SELECT name, initstate, refcnt, taint\nFROM sysfs_modules\nWHERE initstate = 'live' AND in_proc_modules = 0\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Módulos 'live' em /sys/module ausentes de /proc/modules (assinatura de rootkit LKM que se oculta da lista).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sysfs_modules"
+      ],
+      "functions": [],
+      "category": "evasion",
+      "mitre": [
+        "T1014"
+      ],
+      "cost": "low",
+      "requires": [
+        "sysfs_modules"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_kernel_taint_forced_or_unsigned",
+      "pack": "linux",
+      "name": "evasion_kernel_taint_forced_or_unsigned",
+      "sql": "SELECT name, current_value AS tainted,\n  (CAST(current_value AS INTEGER) & 2) <> 0 AS forced_module_load,\n  (CAST(current_value AS INTEGER) & 4096) <> 0 AS out_of_tree_module,\n  (CAST(current_value AS INTEGER) & 8192) <> 0 AS unsigned_module\nFROM sysctl\nWHERE name = 'kernel.tainted' AND (CAST(current_value AS INTEGER) & 12290) <> 0\n",
+      "interval": 1800,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Kernel marcado como 'tainted' por módulo forçado, fora da árvore ou sem assinatura.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sysctl"
+      ],
+      "functions": [],
+      "category": "evasion",
+      "mitre": [
+        "T1014",
+        "T1547.006"
+      ],
+      "cost": "low",
+      "requires": [
+        "sysctl"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_log_tampering_signals",
+      "pack": "linux",
+      "name": "evasion_log_tampering_signals",
+      "sql": "SELECT path, name, size, mtime, mode, link_target,\n  CASE WHEN is_dev_null = 1 THEN 'redirected_to_dev_null' WHEN world_writable = 1 THEN 'world_writable' ELSE 'critical_log_empty' END AS reason\nFROM log_files\nWHERE is_dev_null = 1 OR world_writable = 1\n   OR (is_empty = 1 AND name IN ('auth.log', 'secure', 'syslog', 'messages', 'kern.log', 'audit.log'))\n",
+      "interval": 1800,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Logs em /var/log redirecionados a /dev/null, logs críticos vazios ou arquivos de log graváveis por todos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "log_files"
+      ],
+      "functions": [],
+      "category": "evasion",
+      "mitre": [
+        "T1070.002",
+        "T1222.002"
+      ],
+      "cost": "low",
+      "requires": [
+        "log_files"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_hidden_or_executable_files_in_temp_dirs",
+      "pack": "linux",
+      "name": "evasion_hidden_or_executable_files_in_temp_dirs",
+      "sql": "WITH f AS (\n  SELECT path, filename, type, mode, uid, size, mtime FROM file WHERE directory = '/tmp'\n  UNION ALL\n  SELECT path, filename, type, mode, uid, size, mtime FROM file WHERE directory = '/dev/shm'\n  UNION ALL\n  SELECT path, filename, type, mode, uid, size, mtime FROM file WHERE directory = '/var/tmp'\n)\nSELECT path, filename, type, mode, uid, size, mtime,\n  CASE WHEN filename LIKE '.%' THEN 'hidden' ELSE 'executable' END AS reason\nFROM f\nWHERE (filename LIKE '.%' AND filename NOT IN ('.X11-unix', '.ICE-unix', '.XIM-unix', '.font-unix', '.Test-unix'))\n   OR (type = 'regular' AND (substr(mode, 2, 1) IN ('1','3','5','7') OR substr(mode, 3, 1) IN ('1','3','5','7') OR substr(mode, 4, 1) IN ('1','3','5','7')))\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Arquivos ocultos e arquivos regulares executáveis em /tmp, /dev/shm e /var/tmp.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "file"
+      ],
+      "functions": [
+        "substr"
+      ],
+      "category": "evasion",
+      "mitre": [
+        "T1564.001",
+        "T1059.004",
+        "T1036.005"
+      ],
+      "cost": "low",
+      "requires": [
+        "file"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/evasion_proc_pid_bind_mounts",
+      "pack": "linux",
+      "name": "evasion_proc_pid_bind_mounts",
+      "sql": "SELECT device, path, type, flags\nFROM mounts\nWHERE path GLOB '/proc/[0-9]*'\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Montagens sobre /proc/<pid> (técnica de ocultar processos).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "mounts"
+      ],
+      "functions": [],
+      "category": "evasion",
+      "mitre": [
+        "T1564",
+        "T1014"
+      ],
+      "cost": "low",
+      "requires": [
+        "mounts"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_os_kernel_identity",
+      "pack": "linux",
+      "name": "inv_os_kernel_identity",
+      "sql": "SELECT o.name, o.version, o.major, o.minor, o.platform, o.codename, o.arch,\n       k.version AS kernel_version, k.arguments AS kernel_cmdline\nFROM os_version AS o\nCROSS JOIN kernel_info AS k\n",
+      "interval": 86400,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": true,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Identidade do SO e do kernel (inclui a linha de comando de boot).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "kernel_info",
+        "os_version"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1082"
+      ],
+      "cost": "low",
+      "requires": [
+        "kernel_info",
+        "os_version"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_hardware_summary",
+      "pack": "linux",
+      "name": "inv_hardware_summary",
+      "sql": "SELECT s.hostname, s.uuid, s.cpu_brand, s.cpu_logical_cores, s.physical_memory, s.hardware_vendor, s.hardware_model,\n       s.board_vendor, s.board_model,\n       (SELECT group_concat(DISTINCT architecture) FROM cpu_info) AS cpu_architecture,\n       (SELECT COUNT(*) FROM cpu_info) AS cpu_entries,\n       (SELECT memory_total FROM memory_info) AS memory_total,\n       (SELECT swap_total FROM memory_info) AS swap_total\nFROM system_info AS s\n",
+      "interval": 86400,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": true,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Resumo de hardware: identidade do sistema, CPU (arquitetura x86/arm), memória e swap.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "cpu_info",
+        "memory_info",
+        "system_info"
+      ],
+      "functions": [
+        "count",
+        "group_concat"
+      ],
+      "category": "inventory",
+      "mitre": [
+        "T1082"
+      ],
+      "cost": "low",
+      "requires": [
+        "cpu_info",
+        "memory_info",
+        "system_info"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_block_devices",
+      "pack": "linux",
+      "name": "inv_block_devices",
+      "sql": "SELECT name, parent, kind, size_bytes, removable, rotational, vendor, model\nFROM block_devices\nWHERE name NOT LIKE 'loop%' AND name NOT LIKE 'ram%'\n",
+      "interval": 43200,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Discos e partições (tamanho, removível, rotacional, fabricante/modelo), sem loop/ram.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "block_devices"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1120",
+        "T1082"
+      ],
+      "cost": "low",
+      "requires": [
+        "block_devices"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_mount_changes",
+      "pack": "linux",
+      "name": "inv_mount_changes",
+      "sql": "SELECT device, path, type, flags\nFROM mounts\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Pontos de montagem (dispositivo, destino, tipo, opções). Diferencial: nova montagem de rede/removível.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "mounts"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1082",
+        "T1052"
+      ],
+      "cost": "low",
+      "requires": [
+        "mounts"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_usb_and_pci_devices",
+      "pack": "linux",
+      "name": "inv_usb_and_pci_devices",
+      "sql": "SELECT 'usb' AS bus, bus_device AS slot, vendor_id, product_id, manufacturer AS vendor_name, product AS product_name\nFROM usb_devices\nUNION ALL\nSELECT 'pci', pci_slot, vendor_id, device_id, NULL, class\nFROM pci_devices\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Dispositivos USB e PCI (IDs e nomes; sem número de série).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "pci_devices",
+        "usb_devices"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1200",
+        "T1091",
+        "T1120"
+      ],
+      "cost": "low",
+      "requires": [
+        "pci_devices",
+        "usb_devices"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_critical_binary_hashes",
+      "pack": "linux",
+      "name": "inv_critical_binary_hashes",
+      "sql": "SELECT DISTINCT h.path, h.sha256\nFROM json_each('[\"/bin/login\",\"/usr/bin/login\",\"/bin/su\",\"/usr/bin/su\",\"/usr/bin/sudo\",\"/usr/bin/passwd\",\"/usr/bin/ssh\",\"/usr/sbin/sshd\",\"/bin/ls\",\"/usr/bin/ls\",\"/bin/ps\",\"/usr/bin/ps\",\"/usr/bin/top\",\"/bin/netstat\",\"/usr/bin/netstat\",\"/usr/bin/ss\",\"/bin/ss\",\"/bin/bash\",\"/usr/bin/bash\",\"/bin/sh\",\"/usr/bin/find\",\"/usr/bin/lsof\",\"/usr/bin/who\",\"/usr/bin/w\",\"/usr/bin/last\",\"/usr/bin/crontab\",\"/usr/sbin/cron\",\"/usr/sbin/crond\",\"/usr/bin/systemctl\",\"/bin/systemctl\",\"/usr/bin/id\",\"/usr/bin/ssh-keygen\",\"/sbin/init\",\"/usr/lib/systemd/systemd\"]') AS j\nJOIN hash AS h ON h.path = j.value\n",
+      "interval": 21600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "SHA-256 de binários críticos (login, su, sudo, ssh, sshd, ps, ls, netstat, ss, bash, find, cron, systemctl...): detecção de binário trojanizado.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "hash",
+        "json_each"
+      ],
+      "functions": [],
+      "category": "inventory",
+      "mitre": [
+        "T1554",
+        "T1014"
+      ],
+      "cost": "high",
+      "requires": [
+        "hash"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/inv_recently_installed_packages",
+      "pack": "linux",
+      "name": "inv_recently_installed_packages",
+      "sql": "SELECT d.name, d.version, d.arch, t.time AS installed_at\nFROM deb_package_install_times AS t\nJOIN deb_packages AS d ON d.name = t.package\nWHERE t.time >= CAST(strftime('%s', 'now') AS INTEGER) - 604800\nUNION ALL\nSELECT name, version, arch, install_time\nFROM rpm_packages\nWHERE install_time >= CAST(strftime('%s', 'now') AS INTEGER) - 604800\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Pacotes instalados nos últimos 7 dias (deb por mtime de /var/lib/dpkg/info/*.list; rpm por install_time).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "deb_package_install_times",
+        "deb_packages",
+        "rpm_packages"
+      ],
+      "functions": [
+        "strftime"
+      ],
+      "category": "inventory",
+      "mitre": [
+        "T1518"
+      ],
+      "cost": "medium",
+      "requires": [
+        "deb_package_install_times",
+        "deb_packages",
+        "rpm_packages"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_sshd_auth_policy",
+      "pack": "linux",
+      "name": "comp_sshd_auth_policy",
+      "sql": "SELECT source, line_no, keyword, value, match_block\nFROM sshd_config\nWHERE (effective = 1 OR match_block IS NOT NULL)\n  AND ((keyword = 'permitrootlogin' AND lower(value) = 'yes')\n    OR (keyword IN ('passwordauthentication', 'kbdinteractiveauthentication', 'challengeresponseauthentication') AND lower(value) = 'yes')\n    OR (keyword = 'permitemptypasswords' AND lower(value) = 'yes'))\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "sshd permitindo login de root, autenticação por senha/teclado-interativo ou senhas vazias (inclusive dentro de blocos Match).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sshd_config"
+      ],
+      "functions": [
+        "lower"
+      ],
+      "category": "compliance",
+      "mitre": [
+        "T1021.004",
+        "T1078.003",
+        "T1110"
+      ],
+      "cost": "low",
+      "requires": [
+        "sshd_config"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_sshd_dangerous_options",
+      "pack": "linux",
+      "name": "comp_sshd_dangerous_options",
+      "sql": "SELECT source, line_no, keyword, value, match_block\nFROM sshd_config\nWHERE (effective = 1 OR match_block IS NOT NULL)\n  AND ((keyword = 'permituserenvironment' AND lower(value) <> 'no')\n    OR (keyword = 'hostbasedauthentication' AND lower(value) = 'yes')\n    OR (keyword = 'ignorerhosts' AND lower(value) = 'no')\n    OR (keyword = 'gatewayports' AND lower(value) IN ('yes', 'clientspecified'))\n    OR (keyword = 'permittunnel' AND lower(value) <> 'no')\n    OR (keyword = 'x11forwarding' AND lower(value) = 'yes')\n    OR (keyword = 'protocol' AND value LIKE '%1%')\n    OR (keyword = 'strictmodes' AND lower(value) = 'no')\n    OR (keyword = 'maxauthtries' AND CAST(value AS INTEGER) > 6)\n    OR (keyword = 'loglevel' AND lower(value) IN ('quiet', 'fatal')))\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Opções perigosas do sshd: PermitUserEnvironment, HostbasedAuthentication, IgnoreRhosts no, GatewayPorts, PermitTunnel, X11Forwarding, Protocol 1, StrictModes no, MaxAuthTries > 6, LogLevel QUIET/FATAL.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sshd_config"
+      ],
+      "functions": [
+        "lower"
+      ],
+      "category": "compliance",
+      "mitre": [
+        "T1021.004",
+        "T1572",
+        "T1574.006",
+        "T1562"
+      ],
+      "cost": "low",
+      "requires": [
+        "sshd_config"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_sshd_weak_crypto",
+      "pack": "linux",
+      "name": "comp_sshd_weak_crypto",
+      "sql": "SELECT source, line_no, keyword, value\nFROM sshd_config\nWHERE keyword IN ('ciphers', 'macs', 'kexalgorithms', 'hostkeyalgorithms', 'pubkeyacceptedalgorithms', 'pubkeyacceptedkeytypes')\n  AND (value LIKE '%arcfour%' OR value LIKE '%3des%' OR value LIKE '%blowfish%' OR value LIKE '%cast128%' OR value LIKE '%-cbc%'\n       OR value LIKE '%hmac-md5%' OR value LIKE '%ssh-dss%' OR value LIKE '%diffie-hellman-group1-sha1%'\n       OR value LIKE '%diffie-hellman-group-exchange-sha1%')\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Cifras/MACs/KEX do sshd fracos (arcfour, 3des, blowfish, CBC, hmac-md5, ssh-dss, DH group1/SHA-1).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sshd_config"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1040"
+      ],
+      "cost": "low",
+      "requires": [
+        "sshd_config"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_sshd_effective_config",
+      "pack": "linux",
+      "name": "comp_sshd_effective_config",
+      "sql": "SELECT keyword, value, match_block\nFROM sshd_config\nWHERE effective = 1 OR match_block IS NOT NULL\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Configuração efetiva do sshd (primeira ocorrência de cada diretiva + Match). Diferencial: deriva de configuração.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sshd_config"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1021.004"
+      ],
+      "cost": "low",
+      "requires": [
+        "sshd_config"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_sensitive_file_permissions",
+      "pack": "linux",
+      "name": "comp_sensitive_file_permissions",
+      "sql": "SELECT path, kind, mode, max_mode, uid, gid, too_permissive, owner_not_root, world_writable, is_symlink, link_target\nFROM sensitive_files\nWHERE too_permissive = 1 OR world_writable = 1 OR owner_not_root = 1\n   OR (is_symlink = 1 AND path NOT IN ('/etc/resolv.conf', '/etc/hosts', '/etc/pam.d', '/etc/init.d'))\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Arquivos sensíveis conhecidos (passwd, shadow, sudoers, sshd_config, cron, ld.so.preload, grub.cfg, sockets de runtime, logs) com modo acima do permitido, graváveis por todos, dono não-root ou symlink.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sensitive_files"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1222.002",
+        "T1552.001"
+      ],
+      "cost": "low",
+      "requires": [
+        "sensitive_files"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_mandatory_access_control",
+      "pack": "linux",
+      "name": "comp_mandatory_access_control",
+      "sql": "SELECT 'selinux' AS mac, key AS setting, value, source\nFROM selinux_settings\nWHERE key = 'mode' AND value <> 'enforcing'\nUNION ALL\nSELECT 'apparmor', name, mode, source\nFROM apparmor_profiles\nWHERE mode <> 'enforce'\nUNION ALL\nSELECT 'none', 'no_enforcing_mac_detected', '', ''\nWHERE NOT EXISTS (SELECT 1 FROM selinux_settings WHERE key = 'mode' AND value = 'enforcing')\n  AND NOT EXISTS (SELECT 1 FROM apparmor_profiles WHERE mode = 'enforce')\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Estado do SELinux/AppArmor: SELinux fora de 'enforcing', perfis AppArmor fora de 'enforce' e ausência de qualquer MAC em modo enforce.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "apparmor_profiles",
+        "selinux_settings"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1562.001"
+      ],
+      "cost": "low",
+      "requires": [
+        "apparmor_profiles",
+        "selinux_settings"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_password_aging_policy",
+      "pack": "linux",
+      "name": "comp_password_aging_policy",
+      "sql": "SELECT s.username, s.max_days, s.last_change\nFROM shadow_status AS s\nJOIN users AS u ON u.username = s.username\nWHERE s.status = 'hashed' AND u.shell NOT LIKE '%nologin' AND u.shell NOT LIKE '%/false'\n  AND (s.max_days IS NULL OR s.max_days > 365)\n",
+      "interval": 86400,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Contas de login com senha que nunca expira (max_days nulo ou > 365). Sem hash.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "shadow_status",
+        "users"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1078.003",
+        "T1110"
+      ],
+      "cost": "low",
+      "requires": [
+        "shadow_status",
+        "users"
+      ],
+      "privilege": "root_required",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_sysctl_hardening_gaps",
+      "pack": "linux",
+      "name": "comp_sysctl_hardening_gaps",
+      "sql": "SELECT name, current_value AS value\nFROM sysctl\nWHERE (name = 'kernel.randomize_va_space' AND current_value <> '2')\n   OR (name = 'kernel.kptr_restrict' AND current_value = '0')\n   OR (name = 'kernel.dmesg_restrict' AND current_value = '0')\n   OR (name = 'kernel.yama.ptrace_scope' AND current_value = '0')\n   OR (name = 'kernel.unprivileged_bpf_disabled' AND current_value = '0')\n   OR (name IN ('fs.protected_symlinks', 'fs.protected_hardlinks') AND current_value = '0')\n   OR (name = 'fs.suid_dumpable' AND current_value <> '0')\n   OR (name IN ('net.ipv4.conf.all.accept_redirects', 'net.ipv4.conf.all.send_redirects', 'net.ipv4.conf.all.accept_source_route') AND current_value = '1')\n   OR (name = 'net.ipv4.conf.all.rp_filter' AND current_value = '0')\n   OR (name = 'net.ipv4.tcp_syncookies' AND current_value = '0')\n   OR (name = 'net.ipv4.ip_forward' AND current_value = '1')\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Parâmetros de kernel/rede fora do padrão endurecido (ASLR, kptr_restrict, dmesg_restrict, ptrace_scope, BPF sem privilégio, proteções de links, redirects, rp_filter, syncookies).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "sysctl"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1068",
+        "T1557"
+      ],
+      "cost": "medium",
+      "requires": [
+        "sysctl"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_kernel_boot_and_handler_tampering",
+      "pack": "linux",
+      "name": "comp_kernel_boot_and_handler_tampering",
+      "sql": "SELECT 'kernel_cmdline' AS check_name, arguments AS detail\nFROM kernel_info\nWHERE (' ' || arguments || ' ') LIKE '% selinux=0 %' OR (' ' || arguments || ' ') LIKE '% apparmor=0 %' OR (' ' || arguments || ' ') LIKE '% audit=0 %'\n   OR (' ' || arguments || ' ') LIKE '% mitigations=off %' OR (' ' || arguments || ' ') LIKE '% nokaslr %' OR (' ' || arguments || ' ') LIKE '% init=/bin/sh %' OR (' ' || arguments || ' ') LIKE '% init=/bin/bash %'\nUNION ALL\nSELECT name, current_value\nFROM sysctl\nWHERE (name = 'kernel.core_pattern' AND current_value LIKE '|%'\n       AND current_value NOT LIKE '|/usr/share/apport/%' AND current_value NOT LIKE '|/lib/systemd/systemd-coredump%'\n       AND current_value NOT LIKE '|/usr/lib/systemd/systemd-coredump%' AND current_value NOT LIKE '|/usr/libexec/abrt-hook-ccpp%')\n   OR (name = 'kernel.modprobe' AND current_value NOT IN ('/sbin/modprobe', '/usr/sbin/modprobe', '/usr/bin/modprobe', ''))\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Linha de comando do kernel que enfraquece a segurança (selinux=0, apparmor=0, audit=0, mitigations=off, nokaslr, init=/bin/sh) e handlers de kernel alterados (core_pattern com pipe fora dos coletores conhecidos; kernel.modprobe não padrão).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "kernel_info",
+        "sysctl"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1562.001",
+        "T1542",
+        "T1068"
+      ],
+      "cost": "medium",
+      "requires": [
+        "kernel_info",
+        "sysctl"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_tmp_mounts_without_noexec",
+      "pack": "linux",
+      "name": "comp_tmp_mounts_without_noexec",
+      "sql": "SELECT device, path, type, flags\nFROM mounts\nWHERE path IN ('/tmp', '/var/tmp', '/dev/shm') AND flags NOT LIKE '%noexec%'\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "/tmp, /var/tmp e /dev/shm montados sem noexec.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "mounts"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1059.004",
+        "T1036.005"
+      ],
+      "cost": "low",
+      "requires": [
+        "mounts"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_logging_and_audit_daemons",
+      "pack": "linux",
+      "name": "comp_logging_and_audit_daemons",
+      "sql": "SELECT 'no_logging_daemon' AS finding\nWHERE NOT EXISTS (SELECT 1 FROM processes WHERE name IN ('rsyslogd', 'syslog-ng', 'systemd-journal', 'systemd-journald'))\nUNION ALL\nSELECT 'no_auditd'\nWHERE NOT EXISTS (SELECT 1 FROM processes WHERE name = 'auditd')\n",
+      "interval": 3600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Ausência de daemon de log (rsyslog/syslog-ng/journald) ou de auditd.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "processes"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1562.001",
+        "T1562.012"
+      ],
+      "cost": "low",
+      "requires": [
+        "processes"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/comp_shell_history_exposure",
+      "pack": "linux",
+      "name": "comp_shell_history_exposure",
+      "sql": "SELECT username, history_file, path, mode, size\nFROM shell_history\nWHERE world_readable = 1\n",
+      "interval": 86400,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Arquivos de histórico legíveis por todos (podem conter senhas digitadas). Somente metadados.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "shell_history"
+      ],
+      "functions": [],
+      "category": "compliance",
+      "mitre": [
+        "T1552.003"
+      ],
+      "cost": "low",
+      "requires": [
+        "shell_history"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/cont_runtime_sockets_exposure",
+      "pack": "linux",
+      "name": "cont_runtime_sockets_exposure",
+      "sql": "SELECT path, mode, uid, gid, world_writable, group_writable\nFROM unix_listeners\nWHERE runtime_socket = 1\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": false,
+      "version": null,
+      "shard": null,
+      "description": "Sockets UNIX de runtimes de container (docker, containerd, cri-o, podman, kubelet): modo, dono e escrita por grupo/outros.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "unix_listeners"
+      ],
+      "functions": [],
+      "category": "containers",
+      "mitre": [
+        "T1610",
+        "T1611"
+      ],
+      "cost": "low",
+      "requires": [
+        "unix_listeners"
+      ],
+      "privilege": "none",
+      "enabled": true
+    },
+    {
+      "id": "linux/cont_runtime_api_ports_listening",
+      "pack": "linux",
+      "name": "cont_runtime_api_ports_listening",
+      "sql": "SELECT DISTINCT lp.port, lp.address, p.name, p.path\nFROM listening_ports AS lp\nLEFT JOIN processes AS p ON p.pid = lp.pid\nWHERE lp.port IN (2375, 2376, 4243, 10250, 10255, 2379, 2380, 6443, 5000, 10248, 10256)\n  AND lp.address NOT LIKE '127.%' AND lp.address <> '::1'\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "APIs de container/orquestração em portas TCP fora de loopback (Docker 2375/2376, kubelet 10250/10255, etcd 2379/2380, apiserver 6443, registry 5000).",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "listening_ports",
+        "processes"
+      ],
+      "functions": [],
+      "category": "containers",
+      "mitre": [
+        "T1610",
+        "T1613",
+        "T1190"
+      ],
+      "cost": "medium",
+      "requires": [
+        "listening_ports",
+        "processes"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/cont_container_inventory",
+      "pack": "linux",
+      "name": "cont_container_inventory",
+      "sql": "SELECT DISTINCT container_runtime, container_id\nFROM process_namespaces\nWHERE container_runtime <> ''\n",
+      "interval": 600,
+      "platform": "linux",
+      "removed": true,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Containers com processos no host (runtime e id, inferidos do cgroup). Diferencial: container novo.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_namespaces"
+      ],
+      "functions": [],
+      "category": "containers",
+      "mitre": [
+        "T1613"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_namespaces"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/cont_namespace_divergent_processes",
+      "pack": "linux",
+      "name": "cont_namespace_divergent_processes",
+      "sql": "WITH init AS (\n  SELECT mnt_namespace AS mnt, pid_namespace AS pidns FROM process_namespaces WHERE pid = 1\n)\nSELECT ns.name, ns.container_runtime, ns.mnt_namespace, ns.pid_namespace, COUNT(*) AS process_count\nFROM process_namespaces AS ns\nCROSS JOIN init\nWHERE ns.mnt_namespace <> init.mnt OR ns.pid_namespace <> init.pidns\nGROUP BY ns.name, ns.container_runtime, ns.mnt_namespace, ns.pid_namespace\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": true,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Processos fora dos namespaces de mount/PID do init (containers, unshare, chroots em namespace). Falso positivo: serviços sandboxados do systemd.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_namespaces"
+      ],
+      "functions": [
+        "count"
+      ],
+      "category": "containers",
+      "mitre": [
+        "T1610",
+        "T1613"
+      ],
+      "cost": "medium",
+      "requires": [
+        "process_namespaces"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/cont_weak_isolation_and_host_namespaces",
+      "pack": "linux",
+      "name": "cont_weak_isolation_and_host_namespaces",
+      "sql": "WITH init AS (\n  SELECT pid_namespace AS pidns, net_namespace AS netns FROM process_namespaces WHERE pid = 1\n)\nSELECT ns.pid, ns.name, ns.container_runtime, ns.container_id,\n  (ns.pid_namespace = init.pidns) AS host_pid_namespace,\n  (ns.net_namespace = init.netns) AS host_net_namespace,\n  sec.cap_full, sec.seccomp, sec.no_new_privs\nFROM process_namespaces AS ns\nCROSS JOIN init\nJOIN process_security AS sec ON sec.pid = ns.pid\nWHERE ns.container_runtime <> ''\n  AND (ns.pid_namespace = init.pidns OR ns.net_namespace = init.netns OR sec.cap_full = 1\n       OR sec.seccomp = 0 OR sec.cap_effective_names LIKE '%cap_sys_admin%')\n",
+      "interval": 900,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": false,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Processos de containers que compartilham PID/rede do host, têm todas as capabilities, CAP_SYS_ADMIN ou rodam sem seccomp.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "process_namespaces",
+        "process_security"
+      ],
+      "functions": [],
+      "category": "containers",
+      "mitre": [
+        "T1611",
+        "T1610"
+      ],
+      "cost": "high",
+      "requires": [
+        "process_namespaces",
+        "process_security"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    }
+  ]
+}

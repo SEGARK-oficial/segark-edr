@@ -1,0 +1,22 @@
+# gitleaks configuration of the PUBLIC source tree: the default rules, plus narrow exceptions.
+# scripts/make-public-snapshot.sh writes it to the root of the snapshot as .gitleaks.toml and scans with it.
+# Every value excepted below is a deterministic TEST key or a public value derived from a public label
+# (docs/licensing-contract-v2.md §8, "Vetores de teste"); none of them is accepted by a real installation.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Licensing v2 test vectors (keys and tokens derived from public labels) and one false positive."
+paths = [
+  # signed fixtures and their test keys (backend/tests/test_licensing_v2.py)
+  '''(^|/)backend/tests/fixtures/licensing_v2/[^/]+$''',
+]
+regexes = [
+  # docs/licensing-contract-v2.md §8: the installation's public key in the test vectors (base64url)
+  '''^8QWIrRVALV6jMNiNH2EePpM936OnU2ET0dc-MpNIHms$''',
+  # backend/openedr/install_identity.py, the fingerprint helper: a type annotation, not a secret
+  '''^Ed25519PrivateKey$''',
+  # web/src/auth/mfa.test.tsx: the throwaway passwords the console's change-password test types
+  '''^Senha-Antiga-2025$''',
+  '''^Outra-Senha-Forte-2026$''',
+]

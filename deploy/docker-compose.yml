@@ -1,0 +1,463 @@
+# SEGARK EDR platform. Usage: see docs/OPERATIONS.md. External PostgreSQL/ClickHouse: docs/BANCO-EXTERNO.md. Every secret is mandatory (no defaults):
+#   cd deploy && cp .env.example .env && docker compose run --rm migrate python -m openedr.cli gen-secrets >> .env
+name: openedr
+
+x-hardening: &hardening
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+# gateway and api connect as the least-privileged role openedr_app (no DDL, audit insert-only);
+# only the migrate job uses the owner roles. ClickHouse: gateway = openedr_ingest (INSERT on events),
+# api = openedr_reader (SELECT, tenant row policy); the owner `openedr` only migrates and provisions.
+x-backend-env: &backend-env
+  OPENEDR_ENVIRONMENT: ${OPENEDR_ENVIRONMENT:-production}
+  OPENEDR_DATABASE_URL: postgresql+psycopg://openedr_app:${OPENEDR_APP_DB_PASSWORD:?run openedr gen-secrets}@${OPENEDR_PG_HOST:-postgres}:${OPENEDR_PG_PORT:-5432}/openedr
+  OPENEDR_CLICKHOUSE_URL: ${OPENEDR_CH_URL:-http://clickhouse:8123}
+  OPENEDR_CLICKHOUSE_DATABASE: openedr
+  OPENEDR_TRUSTED_PROXIES: '["${OPENEDR_EDGE_SUBNET:-172.31.250.0/24}"]'
+  OPENEDR_LOG_LEVEL: ${OPENEDR_LOG_LEVEL:-INFO}
+  # Cloud reputation (docs/features/reputation.md): the gateway answers the agents' lookups and the
+  # console shows the same verdict, so both read the same settings.
+  OPENEDR_REPUTATION_ENABLED: ${OPENEDR_REPUTATION_ENABLED:-true}
+  OPENEDR_REPUTATION_TTL_S: ${OPENEDR_REPUTATION_TTL_S:-300}
+  OPENEDR_REPUTATION_UNKNOWN_TTL_S: ${OPENEDR_REPUTATION_UNKNOWN_TTL_S:-300}
+  OPENEDR_REPUTATION_FLEET_VERDICTS: ${OPENEDR_REPUTATION_FLEET_VERDICTS:-true}
+  OPENEDR_REPUTATION_FLEET_MIN_DEVICES: ${OPENEDR_REPUTATION_FLEET_MIN_DEVICES:-2}
+  OPENEDR_REPUTATION_MAX_BODY_BYTES: ${OPENEDR_REPUTATION_MAX_BODY_BYTES:-65536}
+  # Agent contract §17 (docs/features/self-protection.md): the site pins are also the `tls_pins` policy chunk,
+  # compiled by the API, the gateway (status reports) AND the migrate job (it recompiles every tenant): all of
+  # them must see the same pins, or a deploy would drop the chunk from every manifest.
+  OPENEDR_SPKI_PINS: '${OPENEDR_SPKI_PINS:-[]}'
+  OPENEDR_TLS_PINS_NOT_BEFORE: ${OPENEDR_TLS_PINS_NOT_BEFORE:-0}
+  # Intel sharing with SEGARK (docs/features/intel-sharing.md, contract K7): off by default. The gateway only
+  # reads the switch (global reputation from the cache); the API and the exporter read the rest.
+  OPENEDR_INTEL_ENABLED: ${OPENEDR_INTEL_ENABLED:-false}
+  # SEGARK global reputation feed (SEGARK Labs phase 2, C10; docs/features/intel-sharing.md §6): the gateway answers
+  # the lookup with it, the API shows it, the intel-feed service downloads and applies it. On by default (it is
+  # inert until a package is applied, which needs a trusted key); independent of OPENEDR_INTEL_ENABLED.
+  OPENEDR_INTEL_FEED_ENABLED: ${OPENEDR_INTEL_FEED_ENABLED:-true}
+  OPENEDR_INTEL_FEED_RING: ${OPENEDR_INTEL_FEED_RING:-stable}
+  OPENEDR_INTEL_FEED_URL: ${OPENEDR_INTEL_FEED_URL:-}
+  OPENEDR_INTEL_FEED_PUBKEYS: ${OPENEDR_INTEL_FEED_PUBKEYS:-}
+
+services:
+  postgres:
+    image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    # WAL archiving for point-in-time recovery (docs/OPERATIONS.md "Point-in-time recovery"): the
+    # wrapper appends archive_mode/archive_timeout/archive_command (gzip, never overwrites) to the
+    # command, whatever an overlay sets it to, then runs the image's own entrypoint unchanged.
+    entrypoint: ["/bin/sh", "/usr/local/bin/openedr-pg-entrypoint.sh"]
+    command: ["postgres"]
+    environment:
+      POSTGRES_USER: openedr
+      POSTGRES_DB: openedr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run openedr gen-secrets}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+      TZ: UTC
+      PGTZ: UTC
+      OPENEDR_PG_ARCHIVE: ${OPENEDR_PG_ARCHIVE:-on}
+      OPENEDR_PG_ARCHIVE_TIMEOUT: ${OPENEDR_PG_ARCHIVE_TIMEOUT:-60}
+    volumes:
+      - "pg-data:/var/lib/postgresql/data"
+      - "pg-wal-archive:/var/lib/postgresql/wal-archive"
+      - "./backup/pg-entrypoint.sh:/usr/local/bin/openedr-pg-entrypoint.sh:ro"
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openedr -d openedr"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    deploy: {resources: {limits: {memory: 2g}}}
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3-alpine@sha256:c3f166f4a80098480463d897a63f6867d24e3a7661fc1fe72e889788115a25f1
+    environment:
+      CLICKHOUSE_USER: openedr
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run openedr gen-secrets}
+      # The owner provisions openedr_ingest/openedr_reader with SQL RBAC (openedr provision-roles).
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      TZ: UTC
+    volumes:
+      - "ch-data:/var/lib/clickhouse"
+      - "./clickhouse/no-default-user.xml:/etc/clickhouse-server/users.d/zz-no-default-user.xml:ro"
+    ulimits: {nofile: {soft: 262144, hard: 262144}}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    deploy: {resources: {limits: {memory: 4g}}}
+
+  migrate:
+    build: {context: ../backend}
+    image: openedr/backend:${OPENEDR_VERSION:-dev}
+    command: ["sh", "-c", "python -m openedr.cli migrate && python -m openedr.cli provision-roles"]
+    environment:
+      <<: *backend-env
+      OPENEDR_DATABASE_URL: postgresql+psycopg://openedr:${POSTGRES_PASSWORD:?run openedr gen-secrets}@${OPENEDR_PG_HOST:-postgres}:${OPENEDR_PG_PORT:-5432}/openedr
+      OPENEDR_CLICKHOUSE_USER: openedr
+      OPENEDR_CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_SIGNER_DB_PASSWORD: ${OPENEDR_SIGNER_DB_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_APP_DB_PASSWORD: ${OPENEDR_APP_DB_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_CH_INGEST_PASSWORD: ${OPENEDR_CH_INGEST_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_CH_READER_PASSWORD: ${OPENEDR_CH_READER_PASSWORD:?run openedr gen-secrets}
+      # For `openedr authorize-vendor-revocations` (owner role), run in this container.
+      OPENEDR_REVOCATION_AUTHZ_KEY: ${OPENEDR_REVOCATION_AUTHZ_KEY:-}
+    networks: [backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
+  # Prebuilt, signed image (docs/OPERATIONS.md "Signer image"); pin by digest in production.
+  signer:
+    <<: *hardening
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.0}
+    command: ["run"]
+    # The only container with private keys. No ports, internal network only.
+    environment: &signer-env
+      # sslmode: prefer (default) uses TLS when the server offers it, plain text otherwise (the bundled
+      # PostgreSQL); require/verify-full for an external one (docs/BANCO-EXTERNO.md). Signer images older
+      # than TLS support (0.1.0) connect in plain text with prefer and fail with anything stronger.
+      OPENEDR_SIGNER_DATABASE_URL: postgres://openedr_signer:${OPENEDR_SIGNER_DB_PASSWORD:?run openedr gen-secrets}@${OPENEDR_PG_HOST:-postgres}:${OPENEDR_PG_PORT:-5432}/openedr?sslmode=${OPENEDR_SIGNER_PG_SSLMODE:-prefer}
+      OPENEDR_SIGNER_ACTION_KEY: ${OPENEDR_SIGNER_ACTION_KEY:?run openedr-signer gen-keys}
+      OPENEDR_SIGNER_ACTION_KEY_ID: ${OPENEDR_SIGNER_ACTION_KEY_ID:?run openedr-signer gen-keys}
+      OPENEDR_SIGNER_ACTION_NEXT_PUBLIC_KEY: ${OPENEDR_SIGNER_ACTION_NEXT_PUBLIC_KEY:-}
+      OPENEDR_SIGNER_ACTION_NEXT_KEY_ID: ${OPENEDR_SIGNER_ACTION_NEXT_KEY_ID:-}
+      OPENEDR_SIGNER_POLICY_KEY: ${OPENEDR_SIGNER_POLICY_KEY:?run openedr-signer gen-keys}
+      OPENEDR_SIGNER_POLICY_KEY_ID: ${OPENEDR_SIGNER_POLICY_KEY_ID:?run openedr-signer gen-keys}
+      OPENEDR_SIGNER_POLICY_NEXT_PUBLIC_KEY: ${OPENEDR_SIGNER_POLICY_NEXT_PUBLIC_KEY:-}
+      OPENEDR_SIGNER_POLICY_NEXT_KEY_ID: ${OPENEDR_SIGNER_POLICY_NEXT_KEY_ID:-}
+      OPENEDR_SIGNER_UPDATE_KEY: ${OPENEDR_SIGNER_UPDATE_KEY:?run openedr-signer gen-keys}
+      OPENEDR_SIGNER_UPDATE_KEY_ID: ${OPENEDR_SIGNER_UPDATE_KEY_ID:?run openedr-signer gen-keys}
+      OPENEDR_SIGNER_UPDATE_NEXT_PUBLIC_KEY: ${OPENEDR_SIGNER_UPDATE_NEXT_PUBLIC_KEY:-}
+      OPENEDR_SIGNER_UPDATE_NEXT_KEY_ID: ${OPENEDR_SIGNER_UPDATE_NEXT_KEY_ID:-}
+      # Optional (Windows agent, contract C2): signs the provision document of POST /install/windows/claim.
+      OPENEDR_SIGNER_INSTALL_PROVISION_KEY: ${OPENEDR_SIGNER_INSTALL_PROVISION_KEY:-}
+      OPENEDR_SIGNER_INSTALL_PROVISION_NEXT_PUBLIC_KEY: ${OPENEDR_SIGNER_INSTALL_PROVISION_NEXT_PUBLIC_KEY:-}
+      # Public keys of the API's revocation authorization (comma-separated). Empty: any policy with a
+      # non-empty vendor_revocations chunk is refused (no unauthorized revocation is ever signed).
+      OPENEDR_SIGNER_REVOCATION_AUTHZ_PUBLIC_KEYS: ${OPENEDR_SIGNER_REVOCATION_AUTHZ_PUBLIC_KEYS:-}
+    tmpfs: ["/tmp"]
+    networks: [backend]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/openedr-signer", "health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s  # migrations and cold caches on a busy host
+    deploy: {resources: {limits: {cpus: "1", memory: 256m}}}
+
+  # Exports the PUBLIC keyrings (action, policy, update) for the site bundle, then exits.
+  # /home/nonroot is owned by the image user, so the named volume is writable by it.
+  signer-keyrings:
+    <<: *hardening
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.0}
+    command: ["export-keyrings", "--out", "/home/nonroot"]
+    environment: *signer-env
+    volumes: ["keyrings:/home/nonroot"]
+    network_mode: none
+    restart: "no"
+    depends_on:
+      signer: {condition: service_started}
+
+  gateway:
+    <<: *hardening
+    image: openedr/backend:${OPENEDR_VERSION:-dev}
+    # --timeout-graceful-shutdown: the agents' push streams (docs/features/push.md) never end on their own;
+    # on stop or restart uvicorn gives the other requests 5 s and then closes them (the agents reconnect
+    # after their backoff and keep polling meanwhile), well inside Docker's 10 s before SIGKILL.
+    command: ["uvicorn", "openedr.gateway.app:app", "--host", "0.0.0.0", "--port", "8000",
+              "--workers", "${OPENEDR_GATEWAY_WORKERS:-4}", "--no-server-header", "--timeout-keep-alive", "30",
+              "--timeout-graceful-shutdown", "5"]
+    environment:
+      <<: *backend-env
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus  # one /metrics for every worker (tmpfs: empty at start)
+      OPENEDR_CLICKHOUSE_USER: openedr_ingest
+      OPENEDR_CLICKHOUSE_PASSWORD: ${OPENEDR_CH_INGEST_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_PACKAGE_DIR: /data/packages
+      # Thin installer (GET /install/...): the same site settings as the API's site bundle.
+      OPENEDR_PUBLIC_GATEWAY_URL: ${OPENEDR_PUBLIC_GATEWAY_URL:-}
+      OPENEDR_SPKI_PINS: '${OPENEDR_SPKI_PINS:-[]}'
+      OPENEDR_SITE_CA_CERT_PATH: /etc/openedr/tls/ca.crt
+      OPENEDR_KEYRINGS_DIR: /keyrings
+      OPENEDR_ISOLATION_MANAGEMENT_CIDRS: '${OPENEDR_ISOLATION_MANAGEMENT_CIDRS:-[]}'
+      OPENEDR_UPDATE_TRUST_ANCHORS_PATH: ${OPENEDR_UPDATE_TRUST_ANCHORS_PATH:-}
+      # Live Response: the public key the thin installer writes to the host (the private key stays in the API).
+      OPENEDR_TERMINAL_JWT_PUBLIC_KEY: ${OPENEDR_TERMINAL_JWT_PUBLIC_KEY:-}
+      # Files the agents upload for response actions (PUT /files/<token>, docs/features/remote-response.md).
+      OPENEDR_COLLECTED_FILES_DIR: /data/collected
+      OPENEDR_COLLECTED_FILE_MAX_BYTES: ${OPENEDR_COLLECTED_FILE_MAX_BYTES:-67108864}
+      # Seat admission at POST /enroll (openedr/seats.py) verifies the stored license with its own keyring: the
+      # extra issuer keys must be the API's, or a license the console shows as valid is refused here
+      # (409 license_required). docs/features/license-seats.md, "Keys and services".
+      OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}
+      OPENEDR_ENROLL_RETRY_WINDOW_S: ${OPENEDR_ENROLL_RETRY_WINDOW_S:-600}
+    volumes:
+      - "packages:/data/packages:ro"
+      - "collected-files:/data/collected"
+      - "keyrings:/keyrings:ro"
+      - "${OPENEDR_TLS_DIR:-./pki/out}/ca.crt:/etc/openedr/tls/ca.crt:ro"
+    tmpfs: ["/tmp"]
+    networks: [backend, edge]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      signer-keyrings: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s  # migrations and cold caches on a busy host
+    deploy: {resources: {limits: {cpus: "2", memory: 1g}}}
+
+  api:
+    <<: *hardening
+    image: openedr/backend:${OPENEDR_VERSION:-dev}
+    command: ["uvicorn", "openedr.api.app:app", "--host", "0.0.0.0", "--port", "8000",
+              "--workers", "${OPENEDR_API_WORKERS:-2}", "--no-server-header"]
+    environment:
+      <<: *backend-env
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus  # one /metrics for every worker (tmpfs: empty at start)
+      OPENEDR_CLICKHOUSE_USER: openedr_reader
+      OPENEDR_CLICKHOUSE_PASSWORD: ${OPENEDR_CH_READER_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_CONSOLE_JWT_SECRET: ${OPENEDR_CONSOLE_JWT_SECRET:?run openedr gen-secrets}
+      OPENEDR_MFA_KEY: ${OPENEDR_MFA_KEY:?run openedr gen-secrets}
+      OPENEDR_MULTI_TENANT: ${OPENEDR_MULTI_TENANT:-false}  # one stack per company (default)
+      OPENEDR_FOUR_EYES_INDEPENDENCE_S: ${OPENEDR_FOUR_EYES_INDEPENDENCE_S:-86400}  # docs/SECURITY.md "Four eyes"
+      OPENEDR_PACKAGE_DIR: /data/packages
+      OPENEDR_PUBLIC_GATEWAY_URL: ${OPENEDR_PUBLIC_GATEWAY_URL:-}
+      OPENEDR_SPKI_PINS: '${OPENEDR_SPKI_PINS:-[]}'
+      OPENEDR_SITE_CA_CERT_PATH: /etc/openedr/tls/ca.crt
+      OPENEDR_KEYRINGS_DIR: /keyrings
+      OPENEDR_AGENT_RELEASE_PUBLIC_KEYS: '${OPENEDR_AGENT_RELEASE_PUBLIC_KEYS:-[]}'
+      OPENEDR_ISOLATION_MANAGEMENT_CIDRS: '${OPENEDR_ISOLATION_MANAGEMENT_CIDRS:-[]}'
+      OPENEDR_UPDATE_TRUST_ANCHORS_PATH: ${OPENEDR_UPDATE_TRUST_ANCHORS_PATH:-}
+      # Live Response: signs the per-session terminal JWT and operator tickets (empty = feature off).
+      OPENEDR_TERMINAL_JWT_KEY: ${OPENEDR_TERMINAL_JWT_KEY:-}
+      # Signs each supplier-key revocation (empty = revocations answer 503); the signer verifies it.
+      OPENEDR_REVOCATION_AUTHZ_KEY: ${OPENEDR_REVOCATION_AUTHZ_KEY:-}
+      # Default of the per-arch "promote imports automatically" (docs/features/agent-releases.md).
+      OPENEDR_AGENT_RELEASE_AUTO_PROMOTE: ${OPENEDR_AGENT_RELEASE_AUTO_PROMOTE:-true}
+      # Serves collected files and stages private attachments for signed file delivery.
+      OPENEDR_COLLECTED_FILES_DIR: /data/collected
+      OPENEDR_COLLECTED_FILE_MAX_BYTES: ${OPENEDR_COLLECTED_FILE_MAX_BYTES:-67108864}
+      # The console's accept screen needs to know the installation is configured; revoking asks the erasure now.
+      OPENEDR_INTEL_URL: ${OPENEDR_INTEL_URL:-}
+      OPENEDR_INTEL_LICENSE_TOKEN: ${OPENEDR_INTEL_LICENSE_TOKEN:-}
+      OPENEDR_INTEL_TENANT_HMAC_KEY: ${OPENEDR_INTEL_TENANT_HMAC_KEY:-}
+      OPENEDR_INTEL_SIGNING_KEY: ${OPENEDR_INTEL_SIGNING_KEY:-}
+      # Console "Licença": extra trusted keys of the SEGARK license issuer (the built-in key needs nothing here)
+      # and of the maintenance credential. The gateway and release-sync verify the same license: keep them equal.
+      OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}
+      OPENEDR_MAINTENANCE_PUBLIC_KEYS: ${OPENEDR_MAINTENANCE_PUBLIC_KEYS:-}
+      OPENEDR_LICENSE_SIGNUP_URL: ${OPENEDR_LICENSE_SIGNUP_URL:-https://www.segark.com/pt-br/signup}
+    volumes:
+      - "packages:/data/packages"
+      - "collected-files:/data/collected"
+      - "keyrings:/keyrings:ro"
+      - "${OPENEDR_TLS_DIR:-./pki/out}/ca.crt:/etc/openedr/tls/ca.crt:ro"
+    tmpfs: ["/tmp"]
+    networks: [backend, edge]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      signer-keyrings: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s  # migrations and cold caches on a busy host
+    deploy: {resources: {limits: {cpus: "1", memory: 768m}}}
+
+  # Live Response relay (docs/features/live-response.md): bridges the hosts' reverse terminals to the
+  # operators' browsers. ONE instance (sessions live in its memory). nginx publishes only
+  # /terminal/agent/ on the agent port and /terminal/ws/ on the console port. It verifies tokens with
+  # the PUBLIC key (it cannot mint them) and holds no ClickHouse credential.
+  relay:
+    <<: *hardening
+    image: openedr/backend:${OPENEDR_VERSION:-dev}
+    command: ["python", "-m", "openedr.relay"]
+    environment:
+      <<: *backend-env
+      OPENEDR_CLICKHOUSE_REQUIRED: "false"
+      OPENEDR_CLICKHOUSE_USER: ""
+      OPENEDR_CLICKHOUSE_PASSWORD: ""
+      OPENEDR_TERMINAL_JWT_PUBLIC_KEY: ${OPENEDR_TERMINAL_JWT_PUBLIC_KEY:-}
+    tmpfs: ["/tmp"]
+    networks: [backend, edge]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy: {resources: {limits: {cpus: "1", memory: 256m}}}
+
+  # Agent release importer (docs/features/agent-releases.md): pulls the signed releases the agent's CI
+  # publishes (GitHub Releases or an HTTPS index), verifies them exactly like an upload and stores them in
+  # the packages volume. ONE instance (a lease row also guards it); no port, no ClickHouse credential.
+  # The source token is passed to THIS container only: api and gateway never see it.
+  release-sync:
+    <<: *hardening
+    image: openedr/backend:${OPENEDR_VERSION:-dev}
+    command: ["python", "-m", "openedr.release_sync"]
+    environment:
+      <<: *backend-env
+      OPENEDR_CLICKHOUSE_REQUIRED: "false"
+      OPENEDR_CLICKHOUSE_USER: ""
+      OPENEDR_CLICKHOUSE_PASSWORD: ""
+      OPENEDR_PACKAGE_DIR: /data/packages
+      OPENEDR_AGENT_RELEASE_PUBLIC_KEYS: '${OPENEDR_AGENT_RELEASE_PUBLIC_KEYS:-[]}'
+      OPENEDR_AGENT_RELEASE_GITHUB_REPO: ${OPENEDR_AGENT_RELEASE_GITHUB_REPO:-}
+      OPENEDR_AGENT_RELEASE_GITHUB_TOKEN: ${OPENEDR_AGENT_RELEASE_GITHUB_TOKEN:-}
+      OPENEDR_AGENT_RELEASE_GITHUB_API_URL: ${OPENEDR_AGENT_RELEASE_GITHUB_API_URL:-https://api.github.com}
+      OPENEDR_AGENT_RELEASE_INDEX_URL: ${OPENEDR_AGENT_RELEASE_INDEX_URL:-}
+      OPENEDR_AGENT_RELEASE_INDEX_TOKEN: ${OPENEDR_AGENT_RELEASE_INDEX_TOKEN:-}
+      OPENEDR_AGENT_RELEASE_CONTENT_INDEX_URL: ${OPENEDR_AGENT_RELEASE_CONTENT_INDEX_URL:-}
+      OPENEDR_AGENT_RELEASE_REQUIRE_TIMESTAMP: ${OPENEDR_AGENT_RELEASE_REQUIRE_TIMESTAMP:-}
+      OPENEDR_AGENT_RELEASE_SYNC_INTERVAL_S: ${OPENEDR_AGENT_RELEASE_SYNC_INTERVAL_S:-3600}
+      OPENEDR_AGENT_RELEASE_AUTO_PROMOTE: ${OPENEDR_AGENT_RELEASE_AUTO_PROMOTE:-true}
+      OPENEDR_AGENT_RELEASE_KEEP: ${OPENEDR_AGENT_RELEASE_KEEP:-5}
+      OPENEDR_AGENT_RELEASE_DOWNLOAD_TIMEOUT_S: ${OPENEDR_AGENT_RELEASE_DOWNLOAD_TIMEOUT_S:-1800}
+      OPENEDR_AV_CONTENT_KEEP: ${OPENEDR_AV_CONTENT_KEEP:-5}
+      # The import authorization (licensing.import_authorization) verifies the stored license and the maintenance
+      # credential with this service's keyrings: the same keys as the API's.
+      OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}
+      OPENEDR_MAINTENANCE_PUBLIC_KEYS: ${OPENEDR_MAINTENANCE_PUBLIC_KEYS:-}
+      OPENEDR_LICENSE_SIGNUP_URL: ${OPENEDR_LICENSE_SIGNUP_URL:-https://www.segark.com/pt-br/signup}
+    volumes:
+      - "packages:/data/packages"
+    tmpfs: ["/tmp"]
+    networks: [backend, edge]  # edge: outbound HTTPS to the release source
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      # The loop touches this file every poll and while it downloads.
+      test: ["CMD", "python", "-c", "import os,sys,tempfile,time; f=os.path.join(tempfile.gettempdir(),'openedr-release-sync.alive'); sys.exit(0 if time.time()-os.path.getmtime(f)<300 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy: {resources: {limits: {cpus: "1", memory: 256m}}}
+
+  # Intel exporter (docs/features/intel-sharing.md): consent declarations, signed metadata/sample batches,
+  # erasures and global verdicts. Idles (and says why) while OPENEDR_INTEL_ENABLED is false or a value is missing.
+  intel-exporter:
+    <<: *hardening
+    image: openedr/backend:${OPENEDR_VERSION:-dev}
+    command: ["python", "-m", "openedr.intel"]
+    environment:
+      <<: *backend-env
+      OPENEDR_CLICKHOUSE_USER: openedr_reader
+      OPENEDR_CLICKHOUSE_PASSWORD: ${OPENEDR_CH_READER_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_COLLECTED_FILES_DIR: /data/collected
+      OPENEDR_INTEL_URL: ${OPENEDR_INTEL_URL:-}
+      OPENEDR_INTEL_LICENSE_TOKEN: ${OPENEDR_INTEL_LICENSE_TOKEN:-}
+      OPENEDR_INTEL_TENANT_HMAC_KEY: ${OPENEDR_INTEL_TENANT_HMAC_KEY:-}
+      OPENEDR_INTEL_SIGNING_KEY: ${OPENEDR_INTEL_SIGNING_KEY:-}
+      OPENEDR_INTEL_EXPORT_INTERVAL_S: ${OPENEDR_INTEL_EXPORT_INTERVAL_S:-900}
+      # SEGARK Labs phase 1, automatic sample collection (C2, off by default): the exporter queues the collection
+      # actions, so it mints the agent-facing upload URL like the API does (the gateway receives the file).
+      OPENEDR_INTEL_AUTO_COLLECT_ENABLED: ${OPENEDR_INTEL_AUTO_COLLECT_ENABLED:-false}
+      OPENEDR_INTEL_AUTO_COLLECT_PER_HOUR: ${OPENEDR_INTEL_AUTO_COLLECT_PER_HOUR:-20}
+      OPENEDR_INTEL_AUTO_COLLECT_PER_DEVICE_HOUR: ${OPENEDR_INTEL_AUTO_COLLECT_PER_DEVICE_HOUR:-5}
+      OPENEDR_PUBLIC_GATEWAY_URL: ${OPENEDR_PUBLIC_GATEWAY_URL:-}
+      OPENEDR_COLLECTED_FILE_MAX_BYTES: ${OPENEDR_COLLECTED_FILE_MAX_BYTES:-67108864}
+    volumes:
+      - "collected-files:/data/collected:ro"  # samples are read, never written
+    tmpfs: ["/tmp"]
+    networks: [backend, edge]  # edge: outbound HTTPS to the intel
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,tempfile,time; f=os.path.join(tempfile.gettempdir(),'openedr-intel.alive'); sys.exit(0 if time.time()-os.path.getmtime(f)<300 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy: {resources: {limits: {cpus: "0.5", memory: 256m}}}
+
+  # SEGARK global reputation feed (modes A and B; docs/features/intel-sharing.md §6): every
+  # OPENEDR_INTEL_FEED_INTERVAL_S downloads the ring's deltas (or the snapshot) from the distribution server with the
+  # stored license, verifies and applies them, and runs the retrospective correlation of new entries (data lake
+  # reader). Mode C (no network): `docker compose run --rm -v /path/feed.json:/tmp/feed.json:ro intel-feed
+  # python -m openedr.cli intel import /tmp/feed.json`. Idles (and says why) with no server, key or license.
+  intel-feed:
+    <<: *hardening
+    image: openedr/backend:${OPENEDR_VERSION:-dev}
+    command: ["python", "-m", "openedr.intel.feed"]
+    environment:
+      <<: *backend-env
+      OPENEDR_CLICKHOUSE_USER: openedr_reader
+      OPENEDR_CLICKHOUSE_PASSWORD: ${OPENEDR_CH_READER_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_INTEL_FEED_INTERVAL_S: ${OPENEDR_INTEL_FEED_INTERVAL_S:-300}
+      # Without OPENEDR_INTEL_FEED_URL, the server of these distribution-server tracks is used.
+      OPENEDR_AGENT_RELEASE_INDEX_URL: ${OPENEDR_AGENT_RELEASE_INDEX_URL:-}
+      OPENEDR_AGENT_RELEASE_CONTENT_INDEX_URL: ${OPENEDR_AGENT_RELEASE_CONTENT_INDEX_URL:-}
+      # The download credential is the stored license, verified with the same keys as the API's.
+      OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}
+      OPENEDR_MAINTENANCE_PUBLIC_KEYS: ${OPENEDR_MAINTENANCE_PUBLIC_KEYS:-}
+    tmpfs: ["/tmp"]
+    networks: [backend, edge]  # edge: outbound HTTPS to the distribution server
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,tempfile,time; f=os.path.join(tempfile.gettempdir(),'openedr-intel-feed.alive'); sys.exit(0 if time.time()-os.path.getmtime(f)<300 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy: {resources: {limits: {cpus: "0.5", memory: 768m}}}
+
+  nginx:
+    <<: *hardening
+    build: {context: .., dockerfile: deploy/nginx/Dockerfile}
+    image: openedr/nginx:${OPENEDR_VERSION:-dev}
+    # Must be able to read the mounted server.key (mode 0600): run as the user that owns the PKI files
+    # (all nginx temp paths are on the /tmp tmpfs, so any uid works), or chown the key to 101.
+    user: "${OPENEDR_NGINX_USER:-101:101}"
+    ports:
+      - "${OPENEDR_AGENT_BIND:-0.0.0.0}:${OPENEDR_AGENT_PORT:-9080}:8443"
+      - "${OPENEDR_CONSOLE_BIND:-127.0.0.1}:${OPENEDR_CONSOLE_PORT:-9443}:9443"
+    volumes: ["${OPENEDR_TLS_DIR:-./pki/out}/server.crt:/etc/nginx/certs/server.crt:ro",
+              "${OPENEDR_TLS_DIR:-./pki/out}/server.key:/etc/nginx/certs/server.key:ro"]
+    tmpfs: ["/tmp"]
+    networks: [edge]
+    # nginx.conf raises its workers to worker_rlimit_nofile 16384 (push streams, docs/features/push.md).
+    ulimits: {nofile: {soft: 16384, hard: 65536}}
+    depends_on:
+      gateway: {condition: service_healthy}
+      api: {condition: service_healthy}
+    deploy: {resources: {limits: {cpus: "1", memory: 256m}}}
+
+networks:
+  backend: {internal: true}
+  edge:
+    # nginx's address range: the only source the backend trusts for X-Forwarded-For.
+    ipam: {config: [{subnet: "${OPENEDR_EDGE_SUBNET:-172.31.250.0/24}"}]}
+
+volumes:
+  pg-data: {}
+  pg-wal-archive: {}  # WAL archive (PITR): ship it off the host too, see docs/OPERATIONS.md
+  ch-data: {}
+  packages: {}
+  keyrings: {}
+  collected-files: {}  # files collected from hosts by response actions: back it up with the same care as pg-data

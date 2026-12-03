@@ -1,0 +1,8 @@
+/* The fleet's containers (pages/containers/ContainersPage.tsx). */
+
+.container-group-row th {
+  background: var(--surface-2);
+  font-weight: 600;
+  text-align: left;
+  padding-top: 0.75rem;
+}

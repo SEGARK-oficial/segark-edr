@@ -1,0 +1,186 @@
+/* Data Lake search, catalog and event inspection. */
+
+.datalake-builder {
+  container-type: inline-size;
+}
+
+.datalake-builder .filter-rows {
+  border: 0;
+  padding: 0;
+}
+
+.datalake-query-grid,
+.datalake-query-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.datalake-query-grid > *,
+.datalake-query-grid .search-input {
+  min-width: 0;
+}
+
+.datalake-query-grid .time-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.datalake-device-selection {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.datalake-device-selection > span {
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 29rem) {
+  .datalake-query-grid,
+  .datalake-query-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 50rem) {
+  .datalake-query-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+
+  .datalake-query-options {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1.5fr);
+  }
+}
+
+.datalake-catalog-section + .datalake-catalog-section {
+  margin-top: 1.25rem;
+}
+
+.datalake-catalog-section h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.5rem;
+}
+
+.datalake-list,
+.datalake-schema {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.datalake-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, auto) auto;
+  align-items: center;
+  gap: .55rem 1rem;
+  padding: .8rem .15rem;
+  border-top: 1px solid var(--border);
+}
+
+.datalake-entry h4 {
+  margin: 0 0 .15rem;
+  font-size: .95rem;
+}
+
+.datalake-entry p {
+  margin: 0;
+  max-width: 76ch;
+  color: var(--text-muted);
+  font-size: .85rem;
+}
+
+.datalake-disclosure {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: .6rem .8rem;
+}
+
+.datalake-disclosure summary,
+.event-fields summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.datalake-disclosure[open] > summary,
+.event-fields[open] > summary {
+  margin-bottom: .7rem;
+}
+
+.datalake-schema {
+  overflow: auto;
+  max-height: min(40vh, 20rem);
+}
+
+.datalake-schema li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .6rem;
+  padding: .3rem;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.event-workspace.has-inspector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+  align-items: start;
+  gap: .85rem;
+}
+
+.event-inspector {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: .85rem;
+  background: var(--surface);
+}
+
+.event-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.event-inspector h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.event-inspector .kv-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 1050px) {
+  .event-workspace.has-inspector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .datalake-entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .datalake-entry-meta {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+
+.search-origin {
+  padding: 0.5rem 0.75rem;
+}
+
+.datalake-params {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.saved-search-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}

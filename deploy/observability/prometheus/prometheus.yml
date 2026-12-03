@@ -1,0 +1,62 @@
+# Prometheus of the observability overlay (compose.observability.yml). Everything is scraped on the
+# internal `backend` network; nginx never publishes /metrics.
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    platform: openedr
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  # gateway and api: every replica. Docker's DNS answers one A record per container of the service
+  # (`docker compose --scale gateway=3`, the HA overlay's replicas), so each one is a target.
+  - job_name: gateway
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: [gateway]
+        type: A
+        port: 8000
+        refresh_interval: 15s
+    relabel_configs:
+      - target_label: service
+        replacement: gateway
+
+  - job_name: api
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: [api]
+        type: A
+        port: 8000
+        refresh_interval: 15s
+    relabel_configs:
+      - target_label: service
+        replacement: api
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels: {service: postgres}
+
+  # Built-in endpoint enabled by observability/clickhouse/prometheus.xml.
+  - job_name: clickhouse
+    static_configs:
+      - targets: ["clickhouse:9363"]
+        labels: {service: clickhouse}
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+        labels: {service: alertmanager}
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels: {service: prometheus}

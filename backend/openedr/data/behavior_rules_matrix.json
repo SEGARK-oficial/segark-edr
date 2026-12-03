@@ -1,0 +1,7159 @@
+{
+ "formato": 1,
+ "gerado_por": "behavior-rules matrix (crates/core/42_behavior_engine/matrix.rs)",
+ "attack_versao": "ATT&CK Enterprise v18.1",
+ "attack_pendencia": "migrar para a v19+/v20: T1562.001/T1562.012/T1070.002/T1070.001 → T1685/T1685.004/T1685.006/T1685.005, T1562.004 → T1686 (sem sub-técnica de firewall de host Linux), e as técnicas de evasão ganham a tática TA0112 Defense Impairment ou TA0005 Stealth; fazer no pacote inteiro, com a frente Windows, numa PR própria",
+ "pacote": {
+  "regras": 178,
+  "casos": 668,
+  "positivos": 307,
+  "negativos": 361,
+  "casos_falhando": 0
+ },
+ "plataformas": {
+  "linux": {
+   "regras": 72,
+   "regras_que_emitem": 68,
+   "regras_so_marcam": 4,
+   "tecnicas": 72,
+   "tecnicas_medidas": 70,
+   "por_tatica": [
+    {
+     "tatica": "TA0001",
+     "nome": "Acesso inicial",
+     "tecnicas": 1,
+     "tecnicas_medidas": 1,
+     "regras": 3
+    },
+    {
+     "tatica": "TA0002",
+     "nome": "Execução",
+     "tecnicas": 3,
+     "tecnicas_medidas": 2,
+     "regras": 6
+    },
+    {
+     "tatica": "TA0003",
+     "nome": "Persistência",
+     "tecnicas": 15,
+     "tecnicas_medidas": 15,
+     "regras": 19
+    },
+    {
+     "tatica": "TA0004",
+     "nome": "Escalada de privilégio",
+     "tecnicas": 5,
+     "tecnicas_medidas": 5,
+     "regras": 10
+    },
+    {
+     "tatica": "TA0005",
+     "nome": "Evasão de defesa",
+     "tecnicas": 16,
+     "tecnicas_medidas": 15,
+     "regras": 21
+    },
+    {
+     "tatica": "TA0006",
+     "nome": "Acesso a credenciais",
+     "tecnicas": 9,
+     "tecnicas_medidas": 9,
+     "regras": 12
+    },
+    {
+     "tatica": "TA0007",
+     "nome": "Descoberta",
+     "tecnicas": 9,
+     "tecnicas_medidas": 9,
+     "regras": 7
+    },
+    {
+     "tatica": "TA0008",
+     "nome": "Movimento lateral",
+     "tecnicas": 2,
+     "tecnicas_medidas": 2,
+     "regras": 3
+    },
+    {
+     "tatica": "TA0009",
+     "nome": "Coleta",
+     "tecnicas": 1,
+     "tecnicas_medidas": 1,
+     "regras": 2
+    },
+    {
+     "tatica": "TA0011",
+     "nome": "Comando e controle",
+     "tecnicas": 5,
+     "tecnicas_medidas": 5,
+     "regras": 9
+    },
+    {
+     "tatica": "TA0010",
+     "nome": "Exfiltração",
+     "tecnicas": 3,
+     "tecnicas_medidas": 3,
+     "regras": 5
+    },
+    {
+     "tatica": "TA0040",
+     "nome": "Impacto",
+     "tecnicas": 6,
+     "tecnicas_medidas": 6,
+     "regras": 6
+    }
+   ],
+   "linhas": [
+    {
+     "tecnica": "T1003.007",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0005",
+       "versao": 1,
+       "titulo": "Leitura da memória de processo de autenticação seguida de gravação de arquivo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0118",
+       "versao": 1,
+       "titulo": "Restrição de ptrace do kernel rebaixada seguida de leitura da memória de outro processo",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1003.008",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0003",
+       "versao": 2,
+       "titulo": "Leitura do arquivo de senhas seguida de conexão de saída do mesmo processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0151",
+       "versao": 1,
+       "titulo": "Base de senhas shadow copiada para arquivo em diretório temporário ou pessoal",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1014",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0016",
+       "versao": 1,
+       "titulo": "Módulo do kernel gravado em diretório temporário e carregado em seguida",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0116",
+       "versao": 1,
+       "titulo": "Biblioteca gravada fora das pastas de bibliotecas e registrada em ld.so.preload",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0117",
+       "versao": 1,
+       "titulo": "Módulo do kernel carregado de fora da árvore de módulos e mensagens do kernel apagadas",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1016",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0105",
+       "versao": 1,
+       "titulo": "Comandos de descoberta lançados por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1018",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0106",
+       "versao": 1,
+       "titulo": "Varredura de hosts internos - muitos endereços distintos da rede local em dois minutos",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1021.004",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0160",
+       "versao": 1,
+       "titulo": "Conexões SSH para muitos hosts internos distintos em cinco minutos",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0161",
+       "versao": 1,
+       "titulo": "Cliente SSH ou de cópia remota iniciado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0162",
+       "versao": 1,
+       "titulo": "Login remoto por senha seguido de execução de binário de diretório temporário na sessão",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1027",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0101",
+       "versao": 1,
+       "titulo": "Texto decodificado de base64 ou hexadecimal entregue direto a um shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0102",
+       "versao": 1,
+       "titulo": "Decodificação, chmod +x e execução de arquivo de diretório temporário pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1033",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0105",
+       "versao": 1,
+       "titulo": "Comandos de descoberta lançados por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1036.005",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0115",
+       "versao": 1,
+       "titulo": "Binário de diretório do sistema gravado e com a data falsificada em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1037.004",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0135",
+       "versao": 1,
+       "titulo": "Script de inicialização rc gravado e tornado executável em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0138",
+       "versao": 1,
+       "titulo": "Agendamento, serviço ou autoinício gravado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1041",
+     "taticas": [
+      "TA0010"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0003",
+       "versao": 2,
+       "titulo": "Leitura do arquivo de senhas seguida de conexão de saída do mesmo processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1046",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0104",
+       "versao": 1,
+       "titulo": "Varredura de portas - muitas portas distintas do mesmo destino em um minuto",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0106",
+       "versao": 1,
+       "titulo": "Varredura de hosts internos - muitos endereços distintos da rede local em dois minutos",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1048",
+     "taticas": [
+      "TA0010"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0018",
+       "versao": 2,
+       "titulo": "Compactação de dados seguida de envio volumoso por processo irmão",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0150",
+       "versao": 1,
+       "titulo": "Busca por chaves privadas ou credenciais seguida de envio para outro host",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0180",
+       "versao": 1,
+       "titulo": "Compactação de diretórios sensíveis seguida de envio pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1048.003",
+     "taticas": [
+      "TA0010"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0171",
+       "versao": 1,
+       "titulo": "Rajada de consultas DNS a nomes distintos por um único processo",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1053.002",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0130",
+       "versao": 1,
+       "titulo": "Download de ferramenta seguido de tarefa agendada nova pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1053.003",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0012",
+       "versao": 2,
+       "titulo": "Conexão de saída seguida de gravação em ponto de persistência pelo mesmo processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0130",
+       "versao": 1,
+       "titulo": "Download de ferramenta seguido de tarefa agendada nova pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0131",
+       "versao": 1,
+       "titulo": "Agendamento do cron alterado e o cron executa algo de diretório temporário",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0138",
+       "versao": 1,
+       "titulo": "Agendamento, serviço ou autoinício gravado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0176",
+       "versao": 1,
+       "titulo": "Disco montado e ponto de persistência gravado através da montagem",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 5,
+     "status": {
+      "experimental": 5
+     }
+    },
+    {
+     "tecnica": "T1053.006",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0133",
+       "versao": 1,
+       "titulo": "Temporizador transitório do systemd seguido de execução de shell suspeito pelo systemd",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1055.008",
+     "taticas": [
+      "TA0004",
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0014",
+       "versao": 2,
+       "titulo": "Anexação por ptrace seguida de escrita na memória do mesmo alvo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0118",
+       "versao": 1,
+       "titulo": "Restrição de ptrace do kernel rebaixada seguida de leitura da memória de outro processo",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1057",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0105",
+       "versao": 1,
+       "titulo": "Comandos de descoberta lançados por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1059.004",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0001",
+       "versao": 1,
+       "titulo": "Shell reverso aberto a partir de processo de servidor web",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0100",
+       "versao": 1,
+       "titulo": "Conteúdo baixado da rede entregue direto a um shell pela entrada padrão",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0101",
+       "versao": 1,
+       "titulo": "Texto decodificado de base64 ou hexadecimal entregue direto a um shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0103",
+       "versao": 2,
+       "titulo": "Conexão de saída, entrada e saída padrão ligadas ao socket e shell em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0140",
+       "versao": 1,
+       "titulo": "Indício - processo com entrada ou saída padrão ligada a socket de rede (marca herdada)",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 5
+     }
+    },
+    {
+     "tecnica": "T1059.006",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0103",
+       "versao": 2,
+       "titulo": "Conexão de saída, entrada e saída padrão ligadas ao socket e shell em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 4,
+       "negativos_passando": 4
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1068",
+     "taticas": [
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0120",
+       "versao": 1,
+       "titulo": "Binário de diretório temporário de usuário comum dá origem a um shell com root",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0123",
+       "versao": 1,
+       "titulo": "Namespace criado por usuário sem privilégio seguido de shell com root real na mesma árvore",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1070.002",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0112",
+       "versao": 1,
+       "titulo": "Serviço de registro parado seguido da destruição de arquivo de log do sistema",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0113",
+       "versao": 1,
+       "titulo": "Vários registros de autenticação e de sessão destruídos pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0117",
+       "versao": 1,
+       "titulo": "Módulo do kernel carregado de fora da árvore de módulos e mensagens do kernel apagadas",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1070.003",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0114",
+       "versao": 1,
+       "titulo": "Download de ferramenta seguido do apagamento do histórico do shell pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1070.004",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0119",
+       "versao": 1,
+       "titulo": "Processo apaga o próprio executável logo depois de iniciar",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1070.006",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0115",
+       "versao": 1,
+       "titulo": "Binário de diretório do sistema gravado e com a data falsificada em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1071",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0025",
+       "versao": 1,
+       "titulo": "Processo com dois ou mais indícios de origem suspeita abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1071.004",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0171",
+       "versao": 1,
+       "titulo": "Rajada de consultas DNS a nomes distintos por um único processo",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1078",
+     "taticas": [
+      "TA0001"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0015",
+       "versao": 1,
+       "titulo": "Muitas falhas de autenticação da mesma origem seguidas de sucesso",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0153",
+       "versao": 1,
+       "titulo": "Senhas tentadas em muitas contas da mesma origem seguidas de sucesso dela",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0162",
+       "versao": 1,
+       "titulo": "Login remoto por senha seguido de execução de binário de diretório temporário na sessão",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1082",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0105",
+       "versao": 1,
+       "titulo": "Comandos de descoberta lançados por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1083",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0107",
+       "versao": 1,
+       "titulo": "Busca por binários SUID seguida de shell que roda com root emprestado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1095",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0103",
+       "versao": 2,
+       "titulo": "Conexão de saída, entrada e saída padrão ligadas ao socket e shell em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 4,
+       "negativos_passando": 4
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1098",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0141",
+       "versao": 1,
+       "titulo": "Conta local criada ou alterada por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1098.004",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0012",
+       "versao": 2,
+       "titulo": "Conexão de saída seguida de gravação em ponto de persistência pelo mesmo processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0134",
+       "versao": 1,
+       "titulo": "Chaves SSH autorizadas gravadas por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1105",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0002",
+       "versao": 2,
+       "titulo": "Arquivo baixado, tornado executável e executado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0023",
+       "versao": 1,
+       "titulo": "Indício - binário executado de diretório temporário gravável por todos",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0025",
+       "versao": 1,
+       "titulo": "Processo com dois ou mais indícios de origem suspeita abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0100",
+       "versao": 1,
+       "titulo": "Conteúdo baixado da rede entregue direto a um shell pela entrada padrão",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0114",
+       "versao": 1,
+       "titulo": "Download de ferramenta seguido do apagamento do histórico do shell pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0130",
+       "versao": 1,
+       "titulo": "Download de ferramenta seguido de tarefa agendada nova pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 5,
+     "status": {
+      "experimental": 6
+     }
+    },
+    {
+     "tecnica": "T1110.001",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0015",
+       "versao": 1,
+       "titulo": "Muitas falhas de autenticação da mesma origem seguidas de sucesso",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0122",
+       "versao": 1,
+       "titulo": "Muitas senhas erradas no sudo ou su para a mesma conta seguidas de sucesso",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1110.003",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0153",
+       "versao": 1,
+       "titulo": "Senhas tentadas em muitas contas da mesma origem seguidas de sucesso dela",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1136.001",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0141",
+       "versao": 1,
+       "titulo": "Conta local criada ou alterada por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1140",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0101",
+       "versao": 1,
+       "titulo": "Texto decodificado de base64 ou hexadecimal entregue direto a um shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0102",
+       "versao": 1,
+       "titulo": "Decodificação, chmod +x e execução de arquivo de diretório temporário pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1204.002",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0023",
+       "versao": 1,
+       "titulo": "Indício - binário executado de diretório temporário gravável por todos",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": false,
+       "emite": false,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1222.002",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0002",
+       "versao": 2,
+       "titulo": "Arquivo baixado, tornado executável e executado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0102",
+       "versao": 1,
+       "titulo": "Decodificação, chmod +x e execução de arquivo de diretório temporário pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1485",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0190",
+       "versao": 1,
+       "titulo": "Serviço de dados parado seguido de apagamento em massa nos diretórios de dados",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0194",
+       "versao": 1,
+       "titulo": "Apagamento em massa seguido de reinício forçado do host",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1486",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0007",
+       "versao": 2,
+       "titulo": "Um processo troca a extensão de muitos arquivos de usuário para uma mesma extensão nova",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 8,
+       "negativos_passando": 8
+      },
+      {
+       "id": "OEDR-BHV-0191",
+       "versao": 1,
+       "titulo": "Nota de resgate criada em vários diretórios pelo mesmo processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0192",
+       "versao": 1,
+       "titulo": "Instantâneos ou volumes removidos seguidos de renomeação em massa no host",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1489",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0190",
+       "versao": 1,
+       "titulo": "Serviço de dados parado seguido de apagamento em massa nos diretórios de dados",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1490",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0192",
+       "versao": 1,
+       "titulo": "Instantâneos ou volumes removidos seguidos de renomeação em massa no host",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1496",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0193",
+       "versao": 1,
+       "titulo": "Binário de diretório temporário ou com nome oculto conecta em porta de pool de mineração",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1505.003",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0001",
+       "versao": 1,
+       "titulo": "Shell reverso aberto a partir de processo de servidor web",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0022",
+       "versao": 1,
+       "titulo": "Indício - processo iniciado por servidor web (marca herdada pela árvore)",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0025",
+       "versao": 1,
+       "titulo": "Processo com dois ou mais indícios de origem suspeita abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1518.001",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0108",
+       "versao": 1,
+       "titulo": "Procura pelo serviço de auditoria ou proteção do host seguida da parada dele",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1529",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0194",
+       "versao": 1,
+       "titulo": "Apagamento em massa seguido de reinício forçado do host",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1543.002",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0012",
+       "versao": 2,
+       "titulo": "Conexão de saída seguida de gravação em ponto de persistência pelo mesmo processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0132",
+       "versao": 1,
+       "titulo": "Unidade do systemd gravada, habilitada e iniciando algo de diretório temporário",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0138",
+       "versao": 1,
+       "titulo": "Agendamento, serviço ou autoinício gravado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1546.004",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0136",
+       "versao": 1,
+       "titulo": "Arquivo de inicialização do shell gravado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1546.017",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0137",
+       "versao": 1,
+       "titulo": "Regra do udev gravada e o udev executa shell ou binário de diretório temporário",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0138",
+       "versao": 1,
+       "titulo": "Agendamento, serviço ou autoinício gravado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1547.006",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0016",
+       "versao": 1,
+       "titulo": "Módulo do kernel gravado em diretório temporário e carregado em seguida",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0117",
+       "versao": 1,
+       "titulo": "Módulo do kernel carregado de fora da árvore de módulos e mensagens do kernel apagadas",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1547.013",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0138",
+       "versao": 1,
+       "titulo": "Agendamento, serviço ou autoinício gravado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1548.001",
+     "taticas": [
+      "TA0003",
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0020",
+       "versao": 2,
+       "titulo": "Bit SUID ligado em arquivo de diretório temporário que é executado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0107",
+       "versao": 1,
+       "titulo": "Busca por binários SUID seguida de shell que roda com root emprestado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0121",
+       "versao": 1,
+       "titulo": "Capability perigosa concedida a arquivo de diretório temporário que é executado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1548.003",
+     "taticas": [
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0122",
+       "versao": 1,
+       "titulo": "Muitas senhas erradas no sudo ou su para a mesma conta seguidas de sucesso",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1552.001",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0150",
+       "versao": 1,
+       "titulo": "Busca por chaves privadas ou credenciais seguida de envio para outro host",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0152",
+       "versao": 1,
+       "titulo": "Um processo lê vários arquivos de credenciais diferentes em dois minutos",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1552.004",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0150",
+       "versao": 1,
+       "titulo": "Busca por chaves privadas ou credenciais seguida de envio para outro host",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0152",
+       "versao": 1,
+       "titulo": "Um processo lê vários arquivos de credenciais diferentes em dois minutos",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1552.005",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0154",
+       "versao": 1,
+       "titulo": "Serviço de metadados da nuvem consultado e conexão para fora em seguida pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1552.007",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0155",
+       "versao": 1,
+       "titulo": "Token da conta de serviço do Kubernetes lido à mão e API do cluster chamada em seguida",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1556.003",
+     "taticas": [
+      "TA0003",
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0139",
+       "versao": 1,
+       "titulo": "Módulo PAM novo gravado na pasta de módulos e configuração do PAM alterada em seguida",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1560.001",
+     "taticas": [
+      "TA0009"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0018",
+       "versao": 2,
+       "titulo": "Compactação de dados seguida de envio volumoso por processo irmão",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0180",
+       "versao": 1,
+       "titulo": "Compactação de diretórios sensíveis seguida de envio pelo mesmo shell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1562.001",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0108",
+       "versao": 1,
+       "titulo": "Procura pelo serviço de auditoria ou proteção do host seguida da parada dele",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0111",
+       "versao": 1,
+       "titulo": "SELinux ou AppArmor desligado e não religado em 10 minutos",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0112",
+       "versao": 1,
+       "titulo": "Serviço de registro parado seguido da destruição de arquivo de log do sistema",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0118",
+       "versao": 1,
+       "titulo": "Restrição de ptrace do kernel rebaixada seguida de leitura da memória de outro processo",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1562.004",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0110",
+       "versao": 1,
+       "titulo": "Firewall do host desligado e não religado em 10 minutos",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1562.012",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0026",
+       "versao": 1,
+       "titulo": "Auditoria do kernel desligada e não religada em 5 minutos",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 4,
+       "negativos_passando": 4
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1570",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0160",
+       "versao": 1,
+       "titulo": "Conexões SSH para muitos hosts internos distintos em cinco minutos",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0161",
+       "versao": 1,
+       "titulo": "Cliente SSH ou de cópia remota iniciado por processo com indício de origem suspeita",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1572",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0170",
+       "versao": 1,
+       "titulo": "Túnel SSH reverso aberto sem terminal para destino externo",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1574.006",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0012",
+       "versao": 2,
+       "titulo": "Conexão de saída seguida de gravação em ponto de persistência pelo mesmo processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0116",
+       "versao": 1,
+       "titulo": "Biblioteca gravada fora das pastas de bibliotecas e registrada em ld.so.preload",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1610",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0175",
+       "versao": 1,
+       "titulo": "Socket do daemon de contêineres usado de dentro do contêiner e namespace do host acessado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0177",
+       "versao": 1,
+       "titulo": "Contêiner privilegiado ou com o PID e a raiz do host seguido de entrada no namespace do host",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1611",
+     "taticas": [
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0175",
+       "versao": 1,
+       "titulo": "Socket do daemon de contêineres usado de dentro do contêiner e namespace do host acessado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0176",
+       "versao": 1,
+       "titulo": "Disco montado e ponto de persistência gravado através da montagem",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0177",
+       "versao": 1,
+       "titulo": "Contêiner privilegiado ou com o PID e a raiz do host seguido de entrada no namespace do host",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1613",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0155",
+       "versao": 1,
+       "titulo": "Token da conta de serviço do Kubernetes lido à mão e API do cluster chamada em seguida",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1620",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0024",
+       "versao": 1,
+       "titulo": "Indício - processo executado sem arquivo no disco (descritor ou memfd)",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 1
+     }
+    }
+   ]
+  },
+  "windows": {
+   "regras": 110,
+   "regras_que_emitem": 106,
+   "regras_so_marcam": 4,
+   "tecnicas": 112,
+   "tecnicas_medidas": 104,
+   "por_tatica": [
+    {
+     "tatica": "TA0001",
+     "nome": "Acesso inicial",
+     "tecnicas": 2,
+     "tecnicas_medidas": 1,
+     "regras": 4
+    },
+    {
+     "tatica": "TA0002",
+     "nome": "Execução",
+     "tecnicas": 10,
+     "tecnicas_medidas": 10,
+     "regras": 24
+    },
+    {
+     "tatica": "TA0003",
+     "nome": "Persistência",
+     "tecnicas": 20,
+     "tecnicas_medidas": 20,
+     "regras": 22
+    },
+    {
+     "tatica": "TA0004",
+     "nome": "Escalada de privilégio",
+     "tecnicas": 11,
+     "tecnicas_medidas": 11,
+     "regras": 14
+    },
+    {
+     "tatica": "TA0005",
+     "nome": "Evasão de defesa",
+     "tecnicas": 33,
+     "tecnicas_medidas": 32,
+     "regras": 47
+    },
+    {
+     "tatica": "TA0006",
+     "nome": "Acesso a credenciais",
+     "tecnicas": 15,
+     "tecnicas_medidas": 14,
+     "regras": 14
+    },
+    {
+     "tatica": "TA0007",
+     "nome": "Descoberta",
+     "tecnicas": 10,
+     "tecnicas_medidas": 6,
+     "regras": 5
+    },
+    {
+     "tatica": "TA0008",
+     "nome": "Movimento lateral",
+     "tecnicas": 8,
+     "tecnicas_medidas": 8,
+     "regras": 8
+    },
+    {
+     "tatica": "TA0009",
+     "nome": "Coleta",
+     "tecnicas": 1,
+     "tecnicas_medidas": 1,
+     "regras": 2
+    },
+    {
+     "tatica": "TA0011",
+     "nome": "Comando e controle",
+     "tecnicas": 5,
+     "tecnicas_medidas": 5,
+     "regras": 13
+    },
+    {
+     "tatica": "TA0010",
+     "nome": "Exfiltração",
+     "tecnicas": 4,
+     "tecnicas_medidas": 3,
+     "regras": 3
+    },
+    {
+     "tatica": "TA0040",
+     "nome": "Impacto",
+     "tecnicas": 4,
+     "tecnicas_medidas": 4,
+     "regras": 10
+    }
+   ],
+   "linhas": [
+    {
+     "tecnica": "T1003",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0201",
+       "versao": 1,
+       "titulo": "Despejo de memória de processo pelo comsvcs.dll via rundll32",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1003.001",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0004",
+       "versao": 3,
+       "titulo": "Leitura da memória do LSASS seguida de gravação de arquivo",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 4,
+       "positivos_passando": 4,
+       "negativos": 5,
+       "negativos_passando": 5
+      },
+      {
+       "id": "OEDR-BHV-0201",
+       "versao": 1,
+       "titulo": "Despejo de memória de processo pelo comsvcs.dll via rundll32",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0263",
+       "versao": 1,
+       "titulo": "Memória do LSASS despejada por ferramenta de diagnóstico ou por script",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0264",
+       "versao": 1,
+       "titulo": "Biblioteca de despejo carregada por processo fora do sistema e arquivo .dmp gravado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0266",
+       "versao": 1,
+       "titulo": "Sintaxe de módulo de extração de credenciais em comando ou script",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0269",
+       "versao": 2,
+       "titulo": "Memória do LSASS aberta para leitura por processo fora do sistema",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0271",
+       "versao": 2,
+       "titulo": "LSASS aberto para leitura e conexão de saída do mesmo processo",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 7,
+     "status": {
+      "experimental": 7
+     }
+    },
+    {
+     "tecnica": "T1003.002",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0261",
+       "versao": 1,
+       "titulo": "Colmeia SAM, SYSTEM ou SECURITY salva pelo reg.exe",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0262",
+       "versao": 1,
+       "titulo": "Base de credenciais copiada de cópia de sombra ou por IFM",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1003.003",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0262",
+       "versao": 1,
+       "titulo": "Base de credenciais copiada de cópia de sombra ou por IFM",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1003.004",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0261",
+       "versao": 1,
+       "titulo": "Colmeia SAM, SYSTEM ou SECURITY salva pelo reg.exe",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1003.006",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0266",
+       "versao": 1,
+       "titulo": "Sintaxe de módulo de extração de credenciais em comando ou script",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1006",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0262",
+       "versao": 1,
+       "titulo": "Base de credenciais copiada de cópia de sombra ou por IFM",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1016",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      },
+      {
+       "id": "OEDR-BHV-0274",
+       "versao": 1,
+       "titulo": "Só marca: ferramenta de descoberta usada na sessão",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": false,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1018",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0272",
+       "versao": 1,
+       "titulo": "Rajada de descoberta do domínio pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0273",
+       "versao": 1,
+       "titulo": "Rajada de descoberta de compartilhamentos e sessões de rede",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1021",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0280",
+       "versao": 1,
+       "titulo": "Processo criado em outro host por WMI",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1021.001",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0282",
+       "versao": 1,
+       "titulo": "Área de trabalho remota habilitada ou porta do RDP alterada",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1021.002",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0278",
+       "versao": 1,
+       "titulo": "Serviço criado ou alterado em outro host pelo sc.exe",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0279",
+       "versao": 1,
+       "titulo": "Binário gravado na pasta do Windows e iniciado como serviço",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1021.003",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0284",
+       "versao": 1,
+       "titulo": "Console MMC inicia shell (movimento lateral por DCOM)",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1021.006",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0281",
+       "versao": 1,
+       "titulo": "Shell ou ferramenta de descoberta no alvo da PowerShell remota",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1027.010",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0210",
+       "versao": 1,
+       "titulo": "PowerShell recebe o comando codificado em base64",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1033",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      },
+      {
+       "id": "OEDR-BHV-0274",
+       "versao": 1,
+       "titulo": "Só marca: ferramenta de descoberta usada na sessão",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1036.003",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0257",
+       "versao": 1,
+       "titulo": "Utilitário do sistema copiado para outra pasta e executado de lá",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1036.005",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0255",
+       "versao": 1,
+       "titulo": "Processo com nome de binário do sistema iniciado fora das pastas do sistema",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0256",
+       "versao": 1,
+       "titulo": "Processo do sistema com pai inesperado (svchost, lsass, services)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1036.007",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0254",
+       "versao": 1,
+       "titulo": "Programa com extensão dupla executado (documento.pdf.exe)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1041",
+     "taticas": [
+      "TA0010"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0271",
+       "versao": 2,
+       "titulo": "LSASS aberto para leitura e conexão de saída do mesmo processo",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1047",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0213",
+       "versao": 1,
+       "titulo": "WMIC cria processo local por Win32_Process",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0214",
+       "versao": 1,
+       "titulo": "PowerShell cria processo pela classe Win32_Process",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0215",
+       "versao": 1,
+       "titulo": "Provedor WMI inicia interpretador ou binário de proxy",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0280",
+       "versao": 1,
+       "titulo": "Processo criado em outro host por WMI",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1048",
+     "taticas": [
+      "TA0010"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0018",
+       "versao": 2,
+       "titulo": "Compactação de dados seguida de envio volumoso por processo irmão",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1048.003",
+     "taticas": [
+      "TA0010"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0289",
+       "versao": 1,
+       "titulo": "Arquivo enviado para fora pela linha de comando",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1049",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0273",
+       "versao": 1,
+       "titulo": "Rajada de descoberta de compartilhamentos e sessões de rede",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1053.005",
+     "taticas": [
+      "TA0002",
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0229",
+       "versao": 1,
+       "titulo": "Tarefa agendada criada com ação de interpretador ou de pasta de usuário",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0230",
+       "versao": 1,
+       "titulo": "Tarefa agendada registrada pelo PowerShell com ação de interpretador",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1055",
+     "taticas": [
+      "TA0004",
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0013",
+       "versao": 3,
+       "titulo": "Abertura de outro processo para escrita de memória seguida de thread remota",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 5,
+       "negativos_passando": 5
+      },
+      {
+       "id": "OEDR-BHV-0217",
+       "versao": 1,
+       "titulo": "rundll32 sem argumentos abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0256",
+       "versao": 1,
+       "titulo": "Processo do sistema com pai inesperado (svchost, lsass, services)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0270",
+       "versao": 2,
+       "titulo": "Thread remota criada em processo do sistema por processo fora do sistema",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1055.002",
+     "taticas": [
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0013",
+       "versao": 3,
+       "titulo": "Abertura de outro processo para escrita de memória seguida de thread remota",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 5,
+       "negativos_passando": 5
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1057",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1059",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0209",
+       "versao": 1,
+       "titulo": "Aplicativo do Office inicia interpretador ou binário de proxy",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0215",
+       "versao": 1,
+       "titulo": "Provedor WMI inicia interpretador ou binário de proxy",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1059.001",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0009",
+       "versao": 1,
+       "titulo": "Documento do Office inicia interpretador que abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0207",
+       "versao": 1,
+       "titulo": "PowerShell avalia na memória o texto baixado com DownloadString",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0210",
+       "versao": 1,
+       "titulo": "PowerShell recebe o comando codificado em base64",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0211",
+       "versao": 1,
+       "titulo": "PowerShell baixa conteúdo por cmdlet web e o avalia na memória",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0212",
+       "versao": 1,
+       "titulo": "Só marca: PowerShell com janela oculta e perfil ou política ignorados",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": false,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0214",
+       "versao": 1,
+       "titulo": "PowerShell cria processo pela classe Win32_Process",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0277",
+       "versao": 1,
+       "titulo": "Processo com dois ou mais indícios abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 6,
+     "status": {
+      "experimental": 7
+     }
+    },
+    {
+     "tecnica": "T1059.003",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0222",
+       "versao": 1,
+       "titulo": "Servidor web ou de banco de dados inicia shell ou ferramenta de descoberta",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1059.005",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0220",
+       "versao": 1,
+       "titulo": "Host de script executa arquivo de Downloads, Temp ou de ZIP aberto",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0221",
+       "versao": 1,
+       "titulo": "Host de script abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0295",
+       "versao": 1,
+       "titulo": "MSHTA executa script em linha que inicia outro processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1059.007",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0206",
+       "versao": 1,
+       "titulo": "rundll32 executa script em linha pelo mshtml",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0220",
+       "versao": 1,
+       "titulo": "Host de script executa arquivo de Downloads, Temp ou de ZIP aberto",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0221",
+       "versao": 1,
+       "titulo": "Host de script abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0295",
+       "versao": 1,
+       "titulo": "MSHTA executa script em linha que inicia outro processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1068",
+     "taticas": [
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0017",
+       "versao": 1,
+       "titulo": "Driver gravado fora das pastas do sistema e carregado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1069.002",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0272",
+       "versao": 1,
+       "titulo": "Rajada de descoberta do domínio pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1070",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0260",
+       "versao": 1,
+       "titulo": "Arquivo apagado depois de espera (autoexclusão) ou diário USN apagado",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1070.001",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0019",
+       "versao": 1,
+       "titulo": "Limpeza do log de segurança do Windows",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0250",
+       "versao": 1,
+       "titulo": "Log de eventos limpo (fora o de segurança pela linha de comando)",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1070.004",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0260",
+       "versao": 1,
+       "titulo": "Arquivo apagado depois de espera (autoexclusão) ou diário USN apagado",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0294",
+       "versao": 1,
+       "titulo": "Espaço livre do disco sobrescrito pelo cipher /w",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1070.006",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0253",
+       "versao": 1,
+       "titulo": "Datas de arquivo reescritas pelo PowerShell (timestomp)",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1071.001",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0217",
+       "versao": 1,
+       "titulo": "rundll32 sem argumentos abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0277",
+       "versao": 1,
+       "titulo": "Processo com dois ou mais indícios abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0285",
+       "versao": 1,
+       "titulo": "Binário de proxy do sistema abre conexão com endereço público",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1078",
+     "taticas": [
+      "TA0001"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0015",
+       "versao": 1,
+       "titulo": "Muitas falhas de autenticação da mesma origem seguidas de sucesso",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1082",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0008",
+       "versao": 2,
+       "titulo": "Rajada de comandos de descoberta lançados pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      },
+      {
+       "id": "OEDR-BHV-0274",
+       "versao": 1,
+       "titulo": "Só marca: ferramenta de descoberta usada na sessão",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": false,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1087.002",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0267",
+       "versao": 1,
+       "titulo": "Pedido de bilhetes de serviço Kerberos para quebra offline",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0272",
+       "versao": 1,
+       "titulo": "Rajada de descoberta do domínio pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1090.001",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0287",
+       "versao": 1,
+       "titulo": "Túnel ou redirecionamento de porta pela linha de comando",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1098",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0241",
+       "versao": 1,
+       "titulo": "Conta local criada ou adicionada a grupo privilegiado",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1105",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0010",
+       "versao": 1,
+       "titulo": "Binário do sistema grava um executável que é executado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0205",
+       "versao": 1,
+       "titulo": "MSHTA executa aplicativo HTA de origem remota",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0207",
+       "versao": 1,
+       "titulo": "PowerShell avalia na memória o texto baixado com DownloadString",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0211",
+       "versao": 1,
+       "titulo": "PowerShell baixa conteúdo por cmdlet web e o avalia na memória",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0218",
+       "versao": 1,
+       "titulo": "certutil baixa arquivo da rede ou decodifica base64",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0219",
+       "versao": 1,
+       "titulo": "bitsadmin transfere arquivo ou registra comando de notificação",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0221",
+       "versao": 1,
+       "titulo": "Host de script abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0224",
+       "versao": 1,
+       "titulo": "msiexec instala pacote direto de uma URL",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 8,
+     "status": {
+      "experimental": 8
+     }
+    },
+    {
+     "tecnica": "T1110.001",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0015",
+       "versao": 1,
+       "titulo": "Muitas falhas de autenticação da mesma origem seguidas de sucesso",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1112",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0204",
+       "versao": 1,
+       "titulo": "MSHTA lê o registro e avalia o conteúdo como script",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0208",
+       "versao": 1,
+       "titulo": "reg.exe grava valor numa chave de execução automática",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0228",
+       "versao": 1,
+       "titulo": "Binário de serviço gravado direto no registro, fora do gerenciador de serviços",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0242",
+       "versao": 1,
+       "titulo": "Comando de abertura de tipo de arquivo sequestrado na colmeia do usuário (UAC)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0245",
+       "versao": 1,
+       "titulo": "Política de UAC alterada no registro",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0246",
+       "versao": 1,
+       "titulo": "Antivírus nativo desligado ou com exclusão pelo registro",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0282",
+       "versao": 1,
+       "titulo": "Área de trabalho remota habilitada ou porta do RDP alterada",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 7,
+     "status": {
+      "experimental": 7
+     }
+    },
+    {
+     "tecnica": "T1127.001",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0223",
+       "versao": 1,
+       "titulo": "Binário .NET de proxy iniciado por host de script, Office ou mshta",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1134.004",
+     "taticas": [
+      "TA0004",
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0296",
+       "versao": 1,
+       "titulo": "Processo criado com pai declarado diferente do criador real (falsificação do pai)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 4,
+       "positivos_passando": 4,
+       "negativos": 6,
+       "negativos_passando": 6
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1135",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0273",
+       "versao": 1,
+       "titulo": "Rajada de descoberta de compartilhamentos e sessões de rede",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1136.001",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0241",
+       "versao": 1,
+       "titulo": "Conta local criada ou adicionada a grupo privilegiado",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1137.002",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0240",
+       "versao": 1,
+       "titulo": "Chave Office test registra DLL carregada pelo Office",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1140",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0218",
+       "versao": 1,
+       "titulo": "certutil baixa arquivo da rede ou decodifica base64",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1197",
+     "taticas": [
+      "TA0003",
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0219",
+       "versao": 1,
+       "titulo": "bitsadmin transfere arquivo ou registra comando de notificação",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1202",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0225",
+       "versao": 1,
+       "titulo": "Execução indireta por binário de ajuda, perfil de conexão ou compatibilidade",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1204.002",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0009",
+       "versao": 1,
+       "titulo": "Documento do Office inicia interpretador que abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0209",
+       "versao": 1,
+       "titulo": "Aplicativo do Office inicia interpretador ou binário de proxy",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0220",
+       "versao": 1,
+       "titulo": "Host de script executa arquivo de Downloads, Temp ou de ZIP aberto",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0254",
+       "versao": 1,
+       "titulo": "Programa com extensão dupla executado (documento.pdf.exe)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0275",
+       "versao": 1,
+       "titulo": "Só marca: programa executado de Downloads, Temp ou Public",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0276",
+       "versao": 1,
+       "titulo": "Só marca: processo iniciado por aplicativo do Office",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0277",
+       "versao": 1,
+       "titulo": "Processo com dois ou mais indícios abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      }
+     ],
+     "regras_que_detectam_medidas": 5,
+     "status": {
+      "experimental": 7
+     }
+    },
+    {
+     "tecnica": "T1218",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0010",
+       "versao": 1,
+       "titulo": "Binário do sistema grava um executável que é executado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0285",
+       "versao": 1,
+       "titulo": "Binário de proxy do sistema abre conexão com endereço público",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1218.001",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0225",
+       "versao": 1,
+       "titulo": "Execução indireta por binário de ajuda, perfil de conexão ou compatibilidade",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1218.003",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0225",
+       "versao": 1,
+       "titulo": "Execução indireta por binário de ajuda, perfil de conexão ou compatibilidade",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1218.004",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0223",
+       "versao": 1,
+       "titulo": "Binário .NET de proxy iniciado por host de script, Office ou mshta",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1218.005",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0204",
+       "versao": 1,
+       "titulo": "MSHTA lê o registro e avalia o conteúdo como script",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0205",
+       "versao": 1,
+       "titulo": "MSHTA executa aplicativo HTA de origem remota",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0295",
+       "versao": 1,
+       "titulo": "MSHTA executa script em linha que inicia outro processo",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1218.007",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0224",
+       "versao": 1,
+       "titulo": "msiexec instala pacote direto de uma URL",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1218.009",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0223",
+       "versao": 1,
+       "titulo": "Binário .NET de proxy iniciado por host de script, Office ou mshta",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1218.010",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0216",
+       "versao": 1,
+       "titulo": "regsvr32 registra scriptlet remoto ou pelo scrobj.dll",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1218.011",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0201",
+       "versao": 1,
+       "titulo": "Despejo de memória de processo pelo comsvcs.dll via rundll32",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0206",
+       "versao": 1,
+       "titulo": "rundll32 executa script em linha pelo mshtml",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0217",
+       "versao": 1,
+       "titulo": "rundll32 sem argumentos abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1220",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0226",
+       "versao": 1,
+       "titulo": "Folha de estilo XSL usada para executar script (wmic /format ou msxsl)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1482",
+     "taticas": [
+      "TA0007"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0272",
+       "versao": 1,
+       "titulo": "Rajada de descoberta do domínio pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1485",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0292",
+       "versao": 1,
+       "titulo": "Exclusão em massa de arquivos nas pastas de documentos do usuário",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0294",
+       "versao": 1,
+       "titulo": "Espaço livre do disco sobrescrito pelo cipher /w",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1486",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0006",
+       "versao": 1,
+       "titulo": "Renomeação em massa seguida de remoção das cópias de sombra",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0007",
+       "versao": 2,
+       "titulo": "Um processo troca a extensão de muitos arquivos de usuário para uma mesma extensão nova",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      },
+      {
+       "id": "OEDR-BHV-0021",
+       "versao": 1,
+       "titulo": "Remoção das cópias de sombra seguida de renomeação em massa",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 5,
+       "negativos_passando": 5
+      },
+      {
+       "id": "OEDR-BHV-0293",
+       "versao": 1,
+       "titulo": "Mesmo arquivo de texto ou HTML gravado em muitas pastas do usuário (nota de resgate)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1489",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0249",
+       "versao": 1,
+       "titulo": "Serviço de segurança ou de log de eventos parado ou desativado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0291",
+       "versao": 1,
+       "titulo": "Parada em massa de serviços pelo mesmo pai",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1490",
+     "taticas": [
+      "TA0040"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0006",
+       "versao": 1,
+       "titulo": "Renomeação em massa seguida de remoção das cópias de sombra",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0021",
+       "versao": 1,
+       "titulo": "Remoção das cópias de sombra seguida de renomeação em massa",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 5,
+       "negativos_passando": 5
+      },
+      {
+       "id": "OEDR-BHV-0202",
+       "versao": 1,
+       "titulo": "Comando que remove ou encolhe as cópias de sombra do volume",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 6,
+       "positivos_passando": 6,
+       "negativos": 4,
+       "negativos_passando": 4
+      },
+      {
+       "id": "OEDR-BHV-0290",
+       "versao": 1,
+       "titulo": "Recuperação do sistema inibida (catálogo de backup, boot, restauração)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1505.001",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0222",
+       "versao": 1,
+       "titulo": "Servidor web ou de banco de dados inicia shell ou ferramenta de descoberta",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1505.003",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0222",
+       "versao": 1,
+       "titulo": "Servidor web ou de banco de dados inicia shell ou ferramenta de descoberta",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1543.003",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0017",
+       "versao": 1,
+       "titulo": "Driver gravado fora das pastas do sistema e carregado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0227",
+       "versao": 1,
+       "titulo": "Serviço criado ou alterado com binário em pasta de usuário ou interpretador",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0228",
+       "versao": 1,
+       "titulo": "Binário de serviço gravado direto no registro, fora do gerenciador de serviços",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0278",
+       "versao": 1,
+       "titulo": "Serviço criado ou alterado em outro host pelo sc.exe",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1546.003",
+     "taticas": [
+      "TA0003",
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0232",
+       "versao": 1,
+       "titulo": "Assinatura de evento WMI criada (filtro, consumidor ou vínculo)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0233",
+       "versao": 1,
+       "titulo": "Consumidor de evento WMI por script em execução (scrcons.exe)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1546.007",
+     "taticas": [
+      "TA0003",
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0239",
+       "versao": 1,
+       "titulo": "DLL auxiliar do netsh registrada",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1546.008",
+     "taticas": [
+      "TA0003",
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0235",
+       "versao": 1,
+       "titulo": "Ferramenta de acessibilidade da tela de logon substituída ou desviada",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1546.010",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0237",
+       "versao": 1,
+       "titulo": "DLL registrada no AppInit_DLLs ou como pacote da LSA",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1546.012",
+     "taticas": [
+      "TA0003",
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0234",
+       "versao": 1,
+       "titulo": "Depurador registrado em Image File Execution Options ou monitor de saída silenciosa",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1547.001",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0011",
+       "versao": 2,
+       "titulo": "Executável gravado em pasta do usuário e registrado para iniciar com o logon",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0208",
+       "versao": 1,
+       "titulo": "reg.exe grava valor numa chave de execução automática",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0231",
+       "versao": 1,
+       "titulo": "Executável ou script gravado na pasta Inicializar",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1547.002",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0237",
+       "versao": 1,
+       "titulo": "DLL registrada no AppInit_DLLs ou como pacote da LSA",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1547.004",
+     "taticas": [
+      "TA0003",
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0236",
+       "versao": 1,
+       "titulo": "Valor de inicialização do Winlogon alterado (Userinit, Shell)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1547.005",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0237",
+       "versao": 1,
+       "titulo": "DLL registrada no AppInit_DLLs ou como pacote da LSA",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1547.010",
+     "taticas": [
+      "TA0003",
+      "TA0004"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0238",
+       "versao": 1,
+       "titulo": "Monitor de porta ou processador de impressão registrado",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1547.012",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0238",
+       "versao": 1,
+       "titulo": "Monitor de porta ou processador de impressão registrado",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1548.002",
+     "taticas": [
+      "TA0004",
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0242",
+       "versao": 1,
+       "titulo": "Comando de abertura de tipo de arquivo sequestrado na colmeia do usuário (UAC)",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0243",
+       "versao": 1,
+       "titulo": "Chave de UAC sequestrada e binário com autoelevação iniciado em seguida",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0244",
+       "versao": 1,
+       "titulo": "Variável windir ou systemroot redefinida no ambiente do usuário",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0245",
+       "versao": 1,
+       "titulo": "Política de UAC alterada no registro",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 4,
+     "status": {
+      "experimental": 4
+     }
+    },
+    {
+     "tecnica": "T1550.003",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0266",
+       "versao": 1,
+       "titulo": "Sintaxe de módulo de extração de credenciais em comando ou script",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1552.001",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0268",
+       "versao": 1,
+       "titulo": "Busca por senhas em arquivos ou no registro",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1552.002",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0268",
+       "versao": 1,
+       "titulo": "Busca por senhas em arquivos ou no registro",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1555",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0265",
+       "versao": 1,
+       "titulo": "Segredos do navegador ou do cofre de credenciais decifrados por script",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1555.003",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0265",
+       "versao": 1,
+       "titulo": "Segredos do navegador ou do cofre de credenciais decifrados por script",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1555.004",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0265",
+       "versao": 1,
+       "titulo": "Segredos do navegador ou do cofre de credenciais decifrados por script",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1556.002",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0237",
+       "versao": 1,
+       "titulo": "DLL registrada no AppInit_DLLs ou como pacote da LSA",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1558.001",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0266",
+       "versao": 1,
+       "titulo": "Sintaxe de módulo de extração de credenciais em comando ou script",
+       "status": "experimental",
+       "gravidade": "critical",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1558.003",
+     "taticas": [
+      "TA0006"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0267",
+       "versao": 1,
+       "titulo": "Pedido de bilhetes de serviço Kerberos para quebra offline",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1559.001",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0284",
+       "versao": 1,
+       "titulo": "Console MMC inicia shell (movimento lateral por DCOM)",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1560.001",
+     "taticas": [
+      "TA0009"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0018",
+       "versao": 2,
+       "titulo": "Compactação de dados seguida de envio volumoso por processo irmão",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 0,
+       "positivos_passando": 0,
+       "negativos": 0,
+       "negativos_passando": 0
+      },
+      {
+       "id": "OEDR-BHV-0288",
+       "versao": 1,
+       "titulo": "Pasta do usuário compactada com senha",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1562.001",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0017",
+       "versao": 1,
+       "titulo": "Driver gravado fora das pastas do sistema e carregado em seguida",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0200",
+       "versao": 1,
+       "titulo": "AMSI desativado por reflexão no PowerShell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 3,
+       "negativos_passando": 3
+      },
+      {
+       "id": "OEDR-BHV-0203",
+       "versao": 1,
+       "titulo": "Monitoramento em tempo real do antivírus do Windows desligado pelo PowerShell",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0245",
+       "versao": 1,
+       "titulo": "Política de UAC alterada no registro",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0246",
+       "versao": 1,
+       "titulo": "Antivírus nativo desligado ou com exclusão pelo registro",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0247",
+       "versao": 1,
+       "titulo": "Exclusão ou proteção do antivírus nativo desligada pelo PowerShell",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0248",
+       "versao": 1,
+       "titulo": "Proteção em tempo real desligada e não religada em 10 minutos",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0249",
+       "versao": 1,
+       "titulo": "Serviço de segurança ou de log de eventos parado ou desativado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0251",
+       "versao": 1,
+       "titulo": "Auditoria ou canal de log desligado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0259",
+       "versao": 1,
+       "titulo": "AMSI desativado por alteração da função de varredura na memória",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 10,
+     "status": {
+      "experimental": 10
+     }
+    },
+    {
+     "tecnica": "T1562.002",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0249",
+       "versao": 1,
+       "titulo": "Serviço de segurança ou de log de eventos parado ou desativado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0251",
+       "versao": 1,
+       "titulo": "Auditoria ou canal de log desligado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1562.004",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0252",
+       "versao": 1,
+       "titulo": "Firewall do Windows desligado e não religado em 10 minutos",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0282",
+       "versao": 1,
+       "titulo": "Área de trabalho remota habilitada ou porta do RDP alterada",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 2
+     }
+    },
+    {
+     "tecnica": "T1562.006",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0251",
+       "versao": 1,
+       "titulo": "Auditoria ou canal de log desligado",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 3,
+       "positivos_passando": 3,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1563.002",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0283",
+       "versao": 1,
+       "titulo": "Sessão de área de trabalho remota sequestrada pelo tscon",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1564.003",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0212",
+       "versao": 1,
+       "titulo": "Só marca: PowerShell com janela oculta e perfil ou política ignorados",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": true,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 0,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1564.004",
+     "taticas": [
+      "TA0005"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0258",
+       "versao": 1,
+       "titulo": "Programa executado a partir de fluxo alternativo NTFS",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1566.001",
+     "taticas": [
+      "TA0001"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0009",
+       "versao": 1,
+       "titulo": "Documento do Office inicia interpretador que abre conexão de saída",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0209",
+       "versao": 1,
+       "titulo": "Aplicativo do Office inicia interpretador ou binário de proxy",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0276",
+       "versao": 1,
+       "titulo": "Só marca: processo iniciado por aplicativo do Office",
+       "status": "experimental",
+       "gravidade": "low",
+       "confianca": "low",
+       "principal": false,
+       "emite": false,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 2,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1567",
+     "taticas": [
+      "TA0010"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0289",
+       "versao": 1,
+       "titulo": "Arquivo enviado para fora pela linha de comando",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1569.002",
+     "taticas": [
+      "TA0002"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0227",
+       "versao": 1,
+       "titulo": "Serviço criado ou alterado com binário em pasta de usuário ou interpretador",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      },
+      {
+       "id": "OEDR-BHV-0278",
+       "versao": 1,
+       "titulo": "Serviço criado ou alterado em outro host pelo sc.exe",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      },
+      {
+       "id": "OEDR-BHV-0279",
+       "versao": 1,
+       "titulo": "Binário gravado na pasta do Windows e iniciado como serviço",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": true,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 3,
+     "status": {
+      "experimental": 3
+     }
+    },
+    {
+     "tecnica": "T1570",
+     "taticas": [
+      "TA0008"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0279",
+       "versao": 1,
+       "titulo": "Binário gravado na pasta do Windows e iniciado como serviço",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1571",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0286",
+       "versao": 1,
+       "titulo": "Processo de pasta de usuário conecta em porta típica de controle remoto",
+       "status": "experimental",
+       "gravidade": "medium",
+       "confianca": "low",
+       "principal": true,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1572",
+     "taticas": [
+      "TA0011"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0287",
+       "versao": 1,
+       "titulo": "Túnel ou redirecionamento de porta pela linha de comando",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "medium",
+       "principal": false,
+       "emite": true,
+       "positivos": 2,
+       "positivos_passando": 2,
+       "negativos": 2,
+       "negativos_passando": 2
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    },
+    {
+     "tecnica": "T1574",
+     "taticas": [
+      "TA0003"
+     ],
+     "regras": [
+      {
+       "id": "OEDR-BHV-0244",
+       "versao": 1,
+       "titulo": "Variável windir ou systemroot redefinida no ambiente do usuário",
+       "status": "experimental",
+       "gravidade": "high",
+       "confianca": "high",
+       "principal": false,
+       "emite": true,
+       "positivos": 1,
+       "positivos_passando": 1,
+       "negativos": 1,
+       "negativos_passando": 1
+      }
+     ],
+     "regras_que_detectam_medidas": 1,
+     "status": {
+      "experimental": 1
+     }
+    }
+   ]
+  }
+ }
+}

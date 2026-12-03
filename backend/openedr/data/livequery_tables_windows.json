@@ -1,0 +1,579 @@
+{
+  "format": "openedr-livequery-tables/1",
+  "os": "windows",
+  "source": "crates/windows/22_live_query/live_query.rs; crates/core/30_query_engine/query.rs",
+  "functions": [
+    "count",
+    "min",
+    "max",
+    "sum",
+    "avg",
+    "length",
+    "lower",
+    "upper",
+    "coalesce",
+    "ifnull",
+    "substr",
+    "like",
+    "glob",
+    "abs",
+    "round",
+    "typeof",
+    "json_extract",
+    "instr",
+    "replace",
+    "trim"
+  ],
+  "tables": [
+    {
+      "name": "processes",
+      "group": "windows",
+      "description": "Processos locais (Toolhelp) com a identidade de cada um: linha de comando, conta e SID do token, integridade, elevação, sessão, início e process_guid.",
+      "columns": [
+        {
+          "name": "pid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "parent",
+          "type": "INTEGER"
+        },
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "threads",
+          "type": "INTEGER"
+        },
+        {
+          "name": "cmdline",
+          "type": "TEXT"
+        },
+        {
+          "name": "user",
+          "type": "TEXT"
+        },
+        {
+          "name": "user_sid",
+          "type": "TEXT"
+        },
+        {
+          "name": "integrity",
+          "type": "TEXT"
+        },
+        {
+          "name": "elevated",
+          "type": "INTEGER"
+        },
+        {
+          "name": "session_id",
+          "type": "INTEGER"
+        },
+        {
+          "name": "start_time",
+          "type": "INTEGER"
+        },
+        {
+          "name": "process_guid",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis (processo protegido, sem privilégio) vêm NULL e a linha continua aparecendo; ausência da fonte gera erro explícito. cmdline: até 4096 caracteres (NtQueryInformationProcess). user: DOMÍNIO\\nome do token. integrity: untrusted, low, medium, high, system ou protected. start_time: início em segundos Unix. process_guid: win:<pid>:<CreateTime>, a mesma identidade do feed process_events e das detecções. As colunas depois de threads exigem o agente com processos detalhados (docs/features/processos-detalhados.md)."
+    },
+    {
+      "name": "process_hashes",
+      "group": "windows",
+      "description": "SHA-1 e SHA-256 da imagem de cada processo em execução (cada imagem distinta é lida uma vez).",
+      "columns": [
+        {
+          "name": "pid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "size",
+          "type": "INTEGER"
+        },
+        {
+          "name": "sha1",
+          "type": "TEXT"
+        },
+        {
+          "name": "sha256",
+          "type": "TEXT"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "status: ok, too_large (imagem acima de 256 MiB), unreadable (sem acesso ou apagada) ou budget (a consulta passou de 1 GiB lido; as imagens seguintes ficam sem hash). O hash vem de um cache pela identidade do arquivo (volume, índice, tamanho, data de escrita e de alteração), com a mesma chave do feed process_events; um acerto não gasta o orçamento. Junte com processes por pid. Exige o agente com processos detalhados."
+    },
+    {
+      "name": "services",
+      "group": "windows",
+      "description": "Serviços Win32 locais via Service Control Manager; state usa SERVICE_* do Windows; path é o caminho do binário como registrado (ImagePath, pode ter argumentos e aspas); start_type usa SERVICE_*_START (0 boot, 1 system, 2 automático, 3 sob demanda, 4 desativado); user é a conta do serviço.",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "display_name",
+          "type": "TEXT"
+        },
+        {
+          "name": "pid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "state",
+          "type": "INTEGER"
+        },
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "start_type",
+          "type": "INTEGER"
+        },
+        {
+          "name": "user",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito."
+    },
+    {
+      "name": "registry",
+      "group": "windows",
+      "description": "Valores e subchaves do registro: uma linha por valor da chave (path = chave\\nome) e uma por subchave direta (type 'subkey', path = chave\\subchave, data NULL). Hives HKEY_LOCAL_MACHINE (HKLM), HKEY_USERS (HKU), HKEY_CLASSES_ROOT (HKCR) e HKEY_CURRENT_CONFIG (HKCC); HKEY_CURRENT_USER (HKCU) vira cada hive de usuário carregado em HKEY_USERS\\<SID>.",
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT"
+        },
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "type",
+          "type": "TEXT"
+        },
+        {
+          "name": "data",
+          "type": "TEXT"
+        },
+        {
+          "name": "mtime",
+          "type": "INTEGER"
+        },
+        {
+          "name": "data_length",
+          "type": "INTEGER"
+        },
+        {
+          "name": "truncated",
+          "type": "INTEGER"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [
+        "key",
+        "path"
+      ],
+      "pushdown": [
+        "key",
+        "path"
+      ],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Exige key =, key IN, key LIKE, path = ou path LIKE. LIKE precisa de um prefixo literal abaixo da raiz do hive (varrer um hive inteiro é recusado); a varredura vai até 8 níveis abaixo do prefixo e 10 000 chaves. type: REG_SZ, REG_EXPAND_SZ, REG_MULTI_SZ (itens unidos por quebra de linha), REG_DWORD/REG_QWORD (decimal), REG_BINARY (hex minúsculo, truncado), REG_NONE... ou 'subkey'. mtime é a última escrita da chave (segundos Unix). data guarda no máximo 32 KiB lidos de cada valor (texto até 16 Ki caracteres, binário em hex até 4 KiB): data_length é o tamanho real em bytes e truncated = 1 quando data não o representa inteiro (um blob grande nunca parece vazio). Em LIKE, % e _ casam dentro de UM componente da chave; um padrão terminado em % inclui os descendentes; componente vazio (\\\\ duplicado, barra no início/fim) é recusado."
+    },
+    {
+      "name": "installed_programs",
+      "group": "windows",
+      "description": "Programas registrados nas chaves Uninstall do HKLM (visões 64 e 32 bits) e de cada hive de usuário carregado; identifying_number é o nome da subchave e source o caminho completo dela.",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "version",
+          "type": "TEXT"
+        },
+        {
+          "name": "publisher",
+          "type": "TEXT"
+        },
+        {
+          "name": "install_location",
+          "type": "TEXT"
+        },
+        {
+          "name": "install_date",
+          "type": "TEXT"
+        },
+        {
+          "name": "uninstall_string",
+          "type": "TEXT"
+        },
+        {
+          "name": "identifying_number",
+          "type": "TEXT"
+        },
+        {
+          "name": "source",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito."
+    },
+    {
+      "name": "startup_items",
+      "group": "windows",
+      "description": "Comandos de inicialização informados pelo WMI (Win32_StartupCommand): chaves Run e pastas Inicializar.",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "command",
+          "type": "TEXT"
+        },
+        {
+          "name": "location",
+          "type": "TEXT"
+        },
+        {
+          "name": "user",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito."
+    },
+    {
+      "name": "logged_in_users",
+      "group": "windows",
+      "description": "Sessões do Windows (WTS) com usuário, domínio, estação e estado (active, connected, disconnected, listen, idle...).",
+      "columns": [
+        {
+          "name": "session_id",
+          "type": "INTEGER"
+        },
+        {
+          "name": "user",
+          "type": "TEXT"
+        },
+        {
+          "name": "domain",
+          "type": "TEXT"
+        },
+        {
+          "name": "station",
+          "type": "TEXT"
+        },
+        {
+          "name": "state",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito."
+    },
+    {
+      "name": "scheduled_tasks",
+      "group": "windows",
+      "description": "Tarefas agendadas (todas as pastas, ocultas incluídas) via Task Scheduler COM; action junta as ações exec (\"caminho argumentos\") com \"; \"; state é unknown, disabled, queued, ready ou running.",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER"
+        },
+        {
+          "name": "state",
+          "type": "TEXT"
+        },
+        {
+          "name": "hidden",
+          "type": "INTEGER"
+        },
+        {
+          "name": "action",
+          "type": "TEXT"
+        },
+        {
+          "name": "last_run_time",
+          "type": "INTEGER"
+        },
+        {
+          "name": "next_run_time",
+          "type": "INTEGER"
+        },
+        {
+          "name": "last_run_code",
+          "type": "INTEGER"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "last_run_time e next_run_time em segundos Unix, NULL quando nunca. Campos inacessíveis são NULL; ausência da fonte gera erro explícito. Textos longos (script, linha de comando, ação) são cortados (32 Ki caracteres por propriedade WMI, 8 Ki por ação de tarefa). Ações COM handler aparecem como com:{CLSID} dados; e-mail/mensagem como email/message."
+    },
+    {
+      "name": "wmi_event_filters",
+      "group": "windows",
+      "description": "Filtros de evento WMI permanentes (__EventFilter em root\\subscription).",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "query",
+          "type": "TEXT"
+        },
+        {
+          "name": "query_language",
+          "type": "TEXT"
+        },
+        {
+          "name": "event_namespace",
+          "type": "TEXT"
+        },
+        {
+          "name": "class",
+          "type": "TEXT"
+        },
+        {
+          "name": "relative_path",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito."
+    },
+    {
+      "name": "wmi_cli_event_consumers",
+      "group": "windows",
+      "description": "Consumidores WMI CommandLineEventConsumer (root\\subscription): executam uma linha de comando.",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "command_line_template",
+          "type": "TEXT"
+        },
+        {
+          "name": "executable_path",
+          "type": "TEXT"
+        },
+        {
+          "name": "class",
+          "type": "TEXT"
+        },
+        {
+          "name": "relative_path",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito. Textos longos (script, linha de comando, ação) são cortados (32 Ki caracteres por propriedade WMI, 8 Ki por ação de tarefa)."
+    },
+    {
+      "name": "wmi_script_event_consumers",
+      "group": "windows",
+      "description": "Consumidores WMI ActiveScriptEventConsumer (root\\subscription): executam um script.",
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "scripting_engine",
+          "type": "TEXT"
+        },
+        {
+          "name": "script_file_name",
+          "type": "TEXT"
+        },
+        {
+          "name": "script_text",
+          "type": "TEXT"
+        },
+        {
+          "name": "class",
+          "type": "TEXT"
+        },
+        {
+          "name": "relative_path",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito. Textos longos (script, linha de comando, ação) são cortados (32 Ki caracteres por propriedade WMI, 8 Ki por ação de tarefa)."
+    },
+    {
+      "name": "wmi_filter_consumer_binding",
+      "group": "windows",
+      "description": "Vínculos WMI __FilterToConsumerBinding (root\\subscription): uma assinatura ativa liga um filtro a um consumidor.",
+      "columns": [
+        {
+          "name": "consumer",
+          "type": "TEXT"
+        },
+        {
+          "name": "filter",
+          "type": "TEXT"
+        },
+        {
+          "name": "class",
+          "type": "TEXT"
+        },
+        {
+          "name": "relative_path",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/live_query.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Campos inacessíveis são NULL; ausência da fonte gera erro explícito."
+    },
+    {
+      "name": "journal_events",
+      "group": "windows",
+      "description": "Leitura do diário local de eventos do agente (35 assuntos: Process, ProcessProperties, Thread, Image, FileBinaryChanges, ..., Registry, Network, Dns, ..., Detections, System); data é o conteúdo do registro, normalmente um objeto JSON em texto (use json_extract).",
+      "columns": [
+        {
+          "name": "subject",
+          "type": "TEXT"
+        },
+        {
+          "name": "seq",
+          "type": "INTEGER"
+        },
+        {
+          "name": "time",
+          "type": "INTEGER"
+        },
+        {
+          "name": "event_type",
+          "type": "INTEGER"
+        },
+        {
+          "name": "data",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [
+        "subject"
+      ],
+      "pushdown": [
+        "subject",
+        "seq"
+      ],
+      "source": "crates/windows/22_live_query/live_query.rs; crates/windows/20_journal_writer/journal_writer.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Exige subject = ou subject IN. Sem limite seq > ou seq >= devolve os 1000 registros mais recentes do assunto; com ele, até 1000 registros depois do limite. Só aparece o que ainda está retido no diário (registros já enviados e confirmados podem ter sido apagados). time em segundos Unix."
+    }
+  ],
+  "agent_commit": "windows-unreleased",
+  "groups": [
+    {
+      "id": "windows",
+      "label": "Windows"
+    }
+  ],
+  "limits": {
+    "max_rows": 2000,
+    "max_result_bytes": 98304,
+    "max_sql_bytes": 16384,
+    "timeout_secs": 30
+  }
+}

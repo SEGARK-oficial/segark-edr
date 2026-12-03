@@ -1,0 +1,228 @@
+/* Thin installer page (InstallerSections.tsx). Colors come from the tokens in styles.css. */
+.install-gaps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.install-command .install-tools {
+  display: flex;
+  gap: 1rem;
+  margin: 0.5rem 0;
+}
+
+.install-command-text {
+  width: 100%;
+  min-height: 9rem;
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-all;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.install-notes {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.install-preview,
+.install-snippet {
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  overflow: auto;
+  white-space: pre;
+}
+
+.install-preview {
+  max-height: 32rem;
+}
+
+.install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+/* Release inventory: what a ring offers and what hosts report, apart (never one "em uso"). */
+.release-offer {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.release-rings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.release-ring {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.release-version {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.release-package {
+  white-space: nowrap;
+}
+
+.release-impact {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.release-installed {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 9.5rem;
+}
+
+.release-installed-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.release-meter {
+  height: 0.3rem;
+  border-radius: 999px;
+  background: var(--surface-3, var(--border-soft));
+  overflow: hidden;
+}
+
+.release-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--health-good, var(--primary));
+}
+
+.install-plan > summary .release-ring {
+  margin-left: 0.15rem;
+}
+
+.install-plan-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.6rem 0 0.4rem;
+}
+
+.install-plan-list > div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.install-plan-list dt {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.install-plan-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .install-plan-list > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+}
+
+.install-ref {
+  word-break: break-all;
+  max-width: 18rem;
+}
+
+.install-selection {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+
+.install-selection:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.install-selection h3 {
+  margin: 0 0 0.35rem;
+  font-size: var(--fs-md);
+}
+
+.install-counts {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+.install-selection .span-3 {
+  grid-column: 1 / -1;
+}
+
+.install-os {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+}
+
+.install-msi {
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* One-click install (QuickInstall.tsx) and the advanced token section. Tokens only. */
+.quick-install {
+  border-color: var(--info-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.quick-install-steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.install-advanced {
+  margin-bottom: var(--space-4);
+}
+
+.install-advanced > summary {
+  cursor: pointer;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-weight: var(--fw-semibold);
+  margin-bottom: var(--space-3);
+}

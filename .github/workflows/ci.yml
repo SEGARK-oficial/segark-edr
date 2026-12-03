@@ -1,0 +1,308 @@
+# Quality gate for main and every pull request. It never deploys anything.
+# Runners: GitHub-hosted (ubuntu-24.04).
+# Each change runs once: pushes to main, and pull requests through the pull_request event only. Docs-only
+# changes do not start it. Draft pull requests take the fast lane: every test job runs, the slow
+# stack/images jobs wait until the pull request is ready for review, which reruns everything.
+# Pull request scope (first step of `backend` and `web`): a change only to web/ skips the backend steps, a change
+# only to backend/ or signer/ skips the web steps; the job still passes, so stack/images keep running. Pushes to main
+# and any unreadable diff run everything.
+# The signer is not built here: the stack pulls the prebuilt SIGNER_IMAGE (docs/OPERATIONS.md).
+name: ci
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    # The self-hosted pool shares one host with the other jobs: slower than GitHub-hosted. On the Proxmox pool (pve),
+    # with ci-private and a signer build running on the same host, the suite reached 55 % in 45 min (2026-11-20).
+    timeout-minutes: 90
+    # Dados do PostgreSQL e do ClickHouse em tmpfs (como no tests/services.sh local): no pool, o disco da VM é
+    # dividido com builds Rust (~60/30 MB/s) e os fsync/DDL dos bancos esperavam por ele. Medido de 15 a 16/11:
+    # pytest de 17 min (hospedado) para 24–33 min no pool, 4 jobs encerrados no limite de 45 min e uma migração do
+    # ClickHouse com "Read timed out (30 s)". Os dados são descartáveis (o contêiner some no fim do job).
+    services:
+      postgres:
+        image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+        env:
+          POSTGRES_USER: openedr
+          POSTGRES_PASSWORD: test-only-pg-password
+          POSTGRES_DB: openedr_test
+        # Porta do host escolhida pelo Docker: vários runners do pool dividem o host e podem rodar este job juntos.
+        ports: ["5432"]
+        options: --tmpfs /var/lib/postgresql/data --health-cmd "pg_isready -U openedr" --health-interval 5s --health-timeout 5s --health-retries 20
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.3-alpine@sha256:c3f166f4a80098480463d897a63f6867d24e3a7661fc1fe72e889788115a25f1
+        env:
+          CLICKHOUSE_USER: openedr
+          CLICKHOUSE_PASSWORD: test-only-ch-password
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+        ports: ["8123"]
+        options: --tmpfs /var/lib/clickhouse --ulimit nofile=262144:262144 --health-cmd "wget -qO- http://127.0.0.1:8123/ping" --health-interval 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Workspace left by an earlier job (self-hosted)
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2  # PR: o merge e a base (escopo abaixo)
+      # PR que só mexe em web/ (e documentação) não exercita o backend: os passos abaixo ficam de fora e o job
+      # passa (o stack/images da PR pronta continuam). Sem diff legível, push e dispatch: roda tudo.
+      - name: Escopo da PR
+        id: scope
+        working-directory: ${{ github.workspace }}
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ] && files="$(git diff --name-only HEAD^1 HEAD)" && [ -n "$files" ] \
+             && ! grep -qvE '^web/|^docs/|\.md$' <<<"$files"; then
+            run=false
+            echo "::notice::backend: a PR só muda web/ e documentação; lint, testes, migrações e auditoria ficam de fora"
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        if: steps.scope.outputs.run == 'true'
+        with:
+          version: "0.11.24"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install (locked)
+        if: steps.scope.outputs.run == 'true'
+        run: uv sync --frozen --python 3.12
+      - name: URLs dos serviços (portas dinâmicas; tests/test.env só preenche o que faltar)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          echo "OPENEDR_DATABASE_URL=postgresql+psycopg://openedr:test-only-pg-password@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/openedr_test" >> "$GITHUB_ENV"
+          echo "OPENEDR_CLICKHOUSE_URL=http://127.0.0.1:${{ job.services.clickhouse.ports['8123'] }}" >> "$GITHUB_ENV"
+      - name: Lint
+        if: steps.scope.outputs.run == 'true'
+        run: uv run ruff check openedr tests migrations && uv run ruff format --check openedr tests migrations
+      # --durations: os testes mais lentos ficam no log (a medição do tempo no pool sai daqui)
+      - name: Tests (real PostgreSQL and ClickHouse)
+        if: steps.scope.outputs.run == 'true'
+        run: uv run pytest -q --durations=25 --cov=openedr --cov-report=term-missing --cov-fail-under=85
+      # On a fresh database: the test suite leaves authorized revocations behind, and revision 0029
+      # refuses (on purpose) to downgrade below itself while any exist.
+      - name: Migrations round-trip
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          # tests/test.env traz as portas fixas do tests/services.sh; aqui valem as portas dinâmicas do job.
+          set -a; . tests/test.env; set +a
+          export OPENEDR_DATABASE_URL="postgresql+psycopg://openedr:test-only-pg-password@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/openedr_test"
+          export OPENEDR_CLICKHOUSE_URL="http://127.0.0.1:${{ job.services.clickhouse.ports['8123'] }}"
+          uv run python -c 'import sys, psycopg; psycopg.connect(sys.argv[1], autocommit=True).execute(sys.argv[2])' \
+            "postgresql://openedr:test-only-pg-password@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/openedr_test" "CREATE DATABASE openedr_roundtrip"
+          export OPENEDR_DATABASE_URL="${OPENEDR_DATABASE_URL%/*}/openedr_roundtrip"
+          uv run alembic upgrade head && uv run alembic downgrade base && uv run alembic upgrade head
+      - name: Dependency audit
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt --no-hashes > /tmp/requirements.txt
+          uv run pip-audit --strict -r /tmp/requirements.txt
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Workspace left by an earlier job (self-hosted)
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # Any finding fails this job (and so the workflow): the gate before merge.
+      - name: Scan the tree and the commits of this change
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46 dir /repo --redact --no-banner --exit-code 1
+          base=$(git merge-base origin/main HEAD 2>/dev/null || echo "")
+          if [ -n "$base" ] && [ "$base" != "$(git rev-parse HEAD)" ]; then
+            docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46 git /repo --redact --no-banner --exit-code 1 \
+              --log-opts="$base..HEAD"
+          fi
+
+  ops:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Workspace left by an earlier job (self-hosted)
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Shell scripts (shellcheck)
+        run: |
+          if command -v shellcheck >/dev/null; then
+            git ls-files -z '*.sh' | xargs -0 shellcheck -x -S warning
+          else  # a pool runner without it: the pinned image
+            git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
+              koalaman/shellcheck:v0.10.0 -x -S warning
+          fi
+      - name: Observability (promtool config/rules/tests, amtool, dashboards)
+        run: deploy/observability/check.sh
+      - name: Compose (base, HA and observability overlays together)
+        working-directory: deploy
+        run: |
+          # every variable filled with a placeholder: only the merged configuration is checked
+          sed -E 's/^([A-Z0-9_]+)=$/\1=ci-placeholder-0123456789abcdef0123456789abcdef/' .env.example > "$RUNNER_TEMP/ci.env"
+          COMPOSE_ENV_FILES="$RUNNER_TEMP/ci.env" docker compose -f docker-compose.yml \
+            -f ha/compose.ha.yml -f observability/compose.observability.yml config -q
+          # production with external databases (docs/BANCO-EXTERNO.md): the bundled ones must drop out
+          services=$(COMPOSE_ENV_FILES="$RUNNER_TEMP/ci.env" OPENEDR_PG_HOST=10.0.0.10 OPENEDR_CH_URL=http://10.0.0.11:8123 \
+            docker compose -f docker-compose.yml -f compose.banco-externo.yml config --services)
+          if echo "$services" | grep -qxE 'postgres|clickhouse'; then echo "bundled databases still enabled"; exit 1; fi
+          COMPOSE_ENV_FILES="$RUNNER_TEMP/ci.env" OPENEDR_PG_HOST=10.0.0.10 OPENEDR_CH_URL=http://10.0.0.11:8123 \
+            docker compose -f docker-compose.yml -f compose.banco-externo.yml config | grep -q '@10.0.0.10:5432/openedr'
+          # the signer checking the external PostgreSQL's certificate (verify-full, CA file mounted read-only)
+          COMPOSE_ENV_FILES="$RUNNER_TEMP/ci.env" OPENEDR_PG_HOST=10.0.0.10 OPENEDR_CH_URL=http://10.0.0.11:8123 \
+            OPENEDR_PG_CA_FILE=/etc/hosts docker compose -f docker-compose.yml -f compose.banco-externo.yml \
+            -f compose.banco-externo-ca.yml config | grep -q '@10.0.0.10:5432/openedr?sslmode=verify-full&sslrootcert=/run/openedr/pg-ca.pem'
+
+  # The whole stack from the Compose file, on every push, WITHOUT the private agent: a synthetic
+  # client through nginx, the console (Playwright) and disaster recovery (backup, empty stack, restore).
+  stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    needs: [backend, web]
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # Nome de projeto fixo (openedr-e2e) e runners que dividem o host: um e2e por vez.
+    concurrency:
+      group: openedr-e2e-stack
+      cancel-in-progress: false
+    steps:
+      - name: Pilha e2e deixada por uma execução anterior (self-hosted)
+        if: runner.environment == 'self-hosted'
+        run: |
+          for c in $(docker ps -aq --filter label=com.docker.compose.project=openedr-e2e); do docker rm -f "$c" >/dev/null; done
+          for v in $(docker volume ls -q --filter label=com.docker.compose.project=openedr-e2e); do docker volume rm -f "$v" >/dev/null; done
+          docker volume rm -f openedr-e2e-agentd-state openedr-e2e-agentd-run >/dev/null 2>&1 || true
+      - name: Workspace left by an earlier job (self-hosted)
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.11.24"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22.23.3"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Tooling
+        run: |
+          (cd backend && uv sync --frozen --python 3.12)
+          (cd web && npm ci --no-audit --no-fund && npx playwright install $([ "$RUNNER_ENVIRONMENT" = github-hosted ] && echo --with-deps) chromium)
+      - name: Stack + synthetic client + console + disaster recovery
+        run: e2e/run.sh ci-smoke
+      - name: Evidence
+        if: always()
+        run: |
+          cat e2e/.work/e2e-result-*.json e2e/.work/dr-*.txt || true
+          COMPOSE_PROJECT_NAME=openedr-e2e COMPOSE_ENV_FILES=e2e/.work/.env \
+            COMPOSE_FILE=deploy/docker-compose.yml:e2e/compose.e2e.yml docker compose ps -a || true
+          COMPOSE_PROJECT_NAME=openedr-e2e COMPOSE_ENV_FILES=e2e/.work/.env \
+            COMPOSE_FILE=deploy/docker-compose.yml:e2e/compose.e2e.yml docker compose logs --tail 40 nginx api gateway signer || true
+      - name: Remove a pilha e2e e os volumes (senhas novas a cada execução)
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          for c in $(docker ps -aq --filter label=com.docker.compose.project=openedr-e2e); do docker rm -f "$c" >/dev/null; done
+          for v in $(docker volume ls -q --filter label=com.docker.compose.project=openedr-e2e); do docker volume rm -f "$v" >/dev/null; done
+          docker volume rm -f openedr-e2e-agentd-state openedr-e2e-agentd-run >/dev/null 2>&1 || true
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30  # the self-hosted pool shares one host: slower than GitHub-hosted
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Workspace left by an earlier job (self-hosted)
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2  # PR: o merge e a base (escopo abaixo)
+      # PR que só mexe em backend/ e signer/ (e documentação) não exercita o console (web/ não lê nada de lá).
+      - name: Escopo da PR
+        id: scope
+        working-directory: ${{ github.workspace }}
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ] && files="$(git diff --name-only HEAD^1 HEAD)" && [ -n "$files" ] \
+             && ! grep -qvE '^backend/|^signer/|^docs/|\.md$' <<<"$files"; then
+            run=false
+            echo "::notice::web: a PR só muda backend/, signer/ e documentação; o console fica de fora"
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: "22.23.3"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.scope.outputs.run == 'true'
+        run: npm ci --no-audit --no-fund
+      - name: npm audit (production dependencies, high and above)
+        if: steps.scope.outputs.run == 'true'
+        # The registry's audit endpoint sometimes answers 503: three tries. A finding fails all three.
+        run: for i in 1 2 3; do npm audit --omit=dev --audit-level=high && exit 0; sleep 20; done; exit 1
+      - if: steps.scope.outputs.run == 'true'
+        run: npm run typecheck
+      - if: steps.scope.outputs.run == 'true'
+        run: npm run lint
+      - if: steps.scope.outputs.run == 'true'
+        run: npm test
+      - if: steps.scope.outputs.run == 'true'
+        run: npm run build
+
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    needs: [backend, web]
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    steps:
+      - name: Workspace left by an earlier job (self-hosted)
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ github.workspace }}
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3.20 chown -R "$(id -u):$(id -g)" /w
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build backend image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          push: false
+          tags: openedr/backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build nginx + web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/nginx/Dockerfile
+          push: false
+          tags: openedr/nginx:ci
+          cache-from: type=gha,scope=nginx
+          cache-to: type=gha,mode=max,scope=nginx

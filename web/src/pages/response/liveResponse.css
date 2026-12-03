@@ -1,0 +1,106 @@
+.lr-terminal-wrap {
+  background: #0b1220;
+  border-radius: var(--radius);
+  padding: 0.5rem;
+  height: 440px;
+  overflow: hidden;
+}
+
+.lr-terminal-wrap .lr-terminal-host {
+  height: 100%;
+  width: 100%;
+}
+
+.lr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0.75rem 0;
+}
+
+.lr-bar .lr-spacer {
+  flex: 1 1 auto;
+}
+
+.lr-bar .lr-timer {
+  font-family: var(--mono);
+}
+
+.lr-start textarea {
+  width: 100%;
+}
+
+.lr-counter {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.lr-purpose {
+  max-width: 18rem;
+  overflow-wrap: anywhere;
+}
+
+.lr-path {
+  max-width: 16rem;
+  overflow-wrap: anywhere;
+}
+
+.lr-transcript {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.lr-unavailable {
+  margin: 1rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.lr-section {
+  margin-bottom: 1rem;
+}
+
+.lr-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: .85rem;
+  height: 100dvh;
+  overflow: auto;
+  padding: clamp(.75rem, 2vw, 1.5rem);
+}
+
+.lr-workspace-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+}
+
+.lr-workspace-head h1 {
+  font-size: clamp(1.3rem, 3vw, 1.75rem);
+  margin: 0;
+}
+
+.lr-workspace-head p {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.lr-workspace .lr-terminal-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 24rem;
+}
+
+.lr-workspace .lr-terminal-wrap {
+  flex: 1;
+  min-height: 12rem;
+  height: auto;
+}
+
+.lr-key-hint {
+  margin: 0 0 .3rem;
+}

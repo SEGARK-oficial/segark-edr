@@ -1,0 +1,264 @@
+/* Charts (histogram, segment bar, bar list). Loaded with the chunk of the pages that draw them. */
+
+/* ------------------------------------------------------------------ histogram and charts */
+
+.histogram-card {
+  padding-bottom: 0.6rem;
+}
+
+.histogram-card .card-head {
+  margin-bottom: 0.4rem;
+}
+
+.histogram-card h2 {
+  font-size: var(--fs-md);
+}
+
+.histogram-figure {
+  margin: 0;
+}
+
+.histogram {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 6.5rem;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.hist-col {
+  flex: 1 1 0;
+  min-width: 3px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 2px 2px 0 0;
+}
+
+button.hist-col {
+  cursor: pointer;
+}
+
+button.hist-col:hover {
+  background: var(--row-hover);
+}
+
+.hist-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 2px 2px 0 0;
+  overflow: hidden;
+}
+
+.hist-stack > span {
+  display: block;
+  width: 100%;
+}
+
+/* Trend: value axis | plot (grid lines under the columns) over the time axis. */
+.trend {
+  --trend-h: 8.5rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+
+.trend-y {
+  position: relative;
+  height: var(--trend-h);
+  min-width: 2.2rem;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-y > span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  line-height: 1;
+}
+
+.trend-plot {
+  position: relative;
+  min-width: 0;
+}
+
+.trend-grid {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--trend-h);
+  pointer-events: none;
+}
+
+.trend-grid > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.trend .histogram {
+  position: relative;
+  height: var(--trend-h);
+  gap: 3px;
+}
+
+.trend .hist-col {
+  justify-content: center;
+}
+
+.trend .hist-stack {
+  max-width: 2.25rem;
+}
+
+.trend-x {
+  display: grid;
+  gap: 3px;
+  margin-top: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trend-x > span {
+  overflow: visible;
+  text-align: left;
+}
+
+.histogram-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+}
+
+.histogram-placeholder {
+  height: 6.5rem;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
+}
+
+.legend {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.swatch {
+  border-radius: 2px;
+}
+
+.segment-bar {
+  display: flex;
+  height: 0.75rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.segment-bar > span {
+  display: block;
+  height: 100%;
+}
+
+.segment-legend {
+  list-style: none;
+  margin: 0.6rem 0 0.4rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.2rem 0.8rem;
+}
+
+.segment-legend a,
+.segment-legend li > span {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.3rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.segment-legend a:hover {
+  background: var(--row-hover);
+}
+
+.segment-value {
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The expanded list of a capped BarList: bounded, it scrolls instead of stretching the card. */
+.bar-list-scroll {
+  max-height: 16rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bar-list-more {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.bar-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label value' 'track track';
+  gap: 0.1rem 0.6rem;
+  padding: 0.3rem 0.35rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.bar-list-row:hover {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+.bar-list-label {
+  grid-area: label;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-list-value {
+  grid-area: value;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-list-track {
+  grid-area: track;
+  height: 4px;
+  background: var(--surface-3);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.bar-list-track span {
+  display: block;
+  height: 100%;
+}
+
+.histogram-card {
+  padding: var(--space-3) var(--space-4);
+}

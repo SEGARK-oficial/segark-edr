@@ -1,0 +1,149 @@
+# Observability overlay: Prometheus, Alertmanager, Grafana, postgres_exporter, and ClickHouse's
+# built-in Prometheus endpoint. From deploy/ (docs/OPERATIONS.md, "Observability"):
+#   docker compose -f docker-compose.yml -f observability/compose.observability.yml up -d
+# (or COMPOSE_FILE=docker-compose.yml:observability/compose.observability.yml). Relative paths are
+# resolved from deploy/, the directory of the first compose file.
+#
+# * Everything talks over the internal `backend` network; no port is published except Grafana's,
+#   on 127.0.0.1:${OPENEDR_GRAFANA_PORT:-3000} (reach it through an SSH tunnel).
+# * Grafana and Alertmanager also join `obs-edge`, a plain bridge: Docker only publishes ports of
+#   containers on a non-internal network, and Alertmanager needs it to reach the webhook.
+# * Required in .env: OPENEDR_GRAFANA_ADMIN_PASSWORD, OPENEDR_MONITOR_DB_PASSWORD (see .env.example).
+# * Images pinned by multi-arch index digest; all run as non-root, read-only, without capabilities.
+
+x-obs-hardening: &obs-hardening
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+services:
+  # ClickHouse's own exporter on :9363 (internal network only).
+  clickhouse:
+    volumes:
+      - "./observability/clickhouse/prometheus.xml:/etc/clickhouse-server/config.d/zz-prometheus.xml:ro"
+
+  prometheus:
+    <<: *obs-hardening
+    image: prom/prometheus:v3.13.4@sha256:87861b8cf91579109319ebc300f3f1060e6da9c05d6ae8ad15a20c879e84e32e
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${OPENEDR_PROMETHEUS_RETENTION:-30d}
+      - --storage.tsdb.retention.size=${OPENEDR_PROMETHEUS_RETENTION_SIZE:-10GB}
+      - --web.listen-address=:9090
+    volumes:
+      - "prometheus-data:/prometheus"
+      - "./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"
+      - "./observability/prometheus/rules:/etc/prometheus/rules:ro"
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy: {resources: {limits: {cpus: "1", memory: 1g}}}
+
+  alertmanager:
+    <<: *obs-hardening
+    image: prom/alertmanager:v0.34.1@sha256:e9733bafb1bdef9b00e25a21f8f99dc26a22224bf16641ad754d1649f4c3357a
+    user: "65534:65534"
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      OPENEDR_ALERT_WEBHOOK_URL: ${OPENEDR_ALERT_WEBHOOK_URL:-}
+    volumes:
+      - "alertmanager-data:/alertmanager"
+      - "./observability/alertmanager:/etc/alertmanager:ro"
+    tmpfs: ["/tmp"]
+    networks: [backend, obs-edge]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9093/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128m}}}
+
+  grafana:
+    <<: *obs-hardening
+    image: grafana/grafana:13.2.3@sha256:b28bae15e219c998fb0e0424ed724930cc61b1f61fb404d47c862f9a23f9e572
+    user: "472:0"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${OPENEDR_GRAFANA_ADMIN_USER:-admin}
+      # Only used when the grafana-data volume is created; later changes: docs/OPERATIONS.md.
+      GF_SECURITY_ADMIN_PASSWORD: ${OPENEDR_GRAFANA_ADMIN_PASSWORD:?set OPENEDR_GRAFANA_ADMIN_PASSWORD in .env (see .env.example)}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_CONTENT_SECURITY_POLICY: "true"
+      GF_SERVER_ROOT_URL: http://127.0.0.1:${OPENEDR_GRAFANA_PORT:-3000}/
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_LOG_MODE: console
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/openedr-platform.json
+    volumes:
+      - "grafana-data:/var/lib/grafana"
+      - "./observability/grafana/provisioning:/etc/grafana/provisioning:ro"
+      - "./observability/grafana/dashboards:/etc/grafana/dashboards:ro"
+    tmpfs: ["/tmp"]
+    ports: ["127.0.0.1:${OPENEDR_GRAFANA_PORT:-3000}:3000"]
+    networks: [backend, obs-edge]
+    depends_on:
+      prometheus: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy: {resources: {limits: {cpus: "1", memory: 512m}}}
+
+  # Creates/re-keys the exporter's login (pg_monitor, read-only) on every `up`.
+  postgres-monitor-role:
+    <<: *obs-hardening
+    image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+    user: "70:70"
+    entrypoint: ["/bin/sh", "/etc/openedr/observability/monitor-role.sh"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run openedr gen-secrets}
+      OPENEDR_MONITOR_DB_PASSWORD: ${OPENEDR_MONITOR_DB_PASSWORD:?set OPENEDR_MONITOR_DB_PASSWORD in .env (see .env.example)}
+    volumes: ["./observability/postgres/monitor-role.sh:/etc/openedr/observability/monitor-role.sh:ro"]
+    # tmpfs over the image's VOLUME, so no anonymous volume is left behind.
+    tmpfs: ["/var/lib/postgresql/data", "/tmp"]
+    networks: [backend]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128m}}}
+
+  postgres-exporter:
+    <<: *obs-hardening
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.20.1@sha256:ac5ec343104fae0e2d84a27bb8d69b38430a11910c5382cad85d478d2bab713e
+    user: "65534:65534"
+    command: ["--web.listen-address=:9187"]
+    environment:
+      DATA_SOURCE_URI: "postgres:5432/openedr?sslmode=disable&application_name=postgres_exporter"
+      DATA_SOURCE_USER: openedr_monitor
+      DATA_SOURCE_PASS: ${OPENEDR_MONITOR_DB_PASSWORD:?set OPENEDR_MONITOR_DB_PASSWORD in .env (see .env.example)}
+    networks: [backend]
+    depends_on:
+      postgres-monitor-role: {condition: service_completed_successfully}
+    deploy: {resources: {limits: {cpus: "0.5", memory: 128m}}}
+
+networks:
+  obs-edge: {}
+
+volumes:
+  prometheus-data: {}
+  alertmanager-data: {}
+  grafana-data: {}

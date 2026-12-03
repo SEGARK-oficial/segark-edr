@@ -1,0 +1,388 @@
+/* Queues: the facet column next to a list (detections, devices). Loaded with the page's chunk, not with the initial bundle (docs/features/design-system.md). */
+
+/* ------------------------------------------------------------------ facets (queue layout) */
+
+.queue {
+  display: grid;
+  grid-template-columns: 16.5rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.facet-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  position: sticky;
+  top: calc(var(--topbar-h) + 0.75rem);
+  max-height: calc(100vh - var(--topbar-h) - 1.5rem);
+  overflow-y: auto;
+}
+
+.facet-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.facet-panel-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  cursor: default;
+}
+
+.facet-panel-head .btn-link {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.facet {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.facet-title {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.facet-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.facet-toggle .chevron {
+  margin-left: auto;
+  transition: transform 0.15s;
+  color: var(--text-muted);
+}
+
+.facet-toggle .chevron.open {
+  transform: rotate(180deg);
+}
+
+.facet-active {
+  display: inline-block;
+  min-width: 1.2rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.facet-values {
+  list-style: none;
+  margin: 0;
+  padding: 0 0.5rem 0.45rem;
+}
+
+.facet-value {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'box deco label count' '. bar bar bar';
+  align-items: center;
+  column-gap: 0.4rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+}
+
+.facet-value:hover {
+  background: var(--row-hover);
+}
+
+.facet-value.checked {
+  background: var(--row-selected);
+}
+
+.facet-value.zero {
+  color: var(--text-muted);
+}
+
+.facet-value input {
+  grid-area: box;
+  margin: 0;
+}
+
+.facet-value .swatch {
+  grid-area: deco;
+}
+
+.facet-label {
+  grid-area: label;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facet-count {
+  grid-area: count;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.facet-bar {
+  grid-area: bar;
+  height: 2px;
+  background: var(--border-soft);
+  border-radius: 1px;
+  overflow: hidden;
+  margin-top: 0.15rem;
+}
+
+.facet-bar span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+
+.facet-more {
+  margin: 0 0 0.5rem 0.8rem;
+  font-size: var(--fs-sm);
+}
+
+.facet-empty {
+  margin: 0 0.8rem 0.6rem;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.facet-extra {
+  padding: 0.6rem 0.75rem;
+  font-size: var(--fs-sm);
+}
+
+.queue-main {
+  min-width: 0;
+}
+
+.queue-search .field input[type='search'] {
+  min-width: 18rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  align-items: center;
+}
+
+.chip-remove {
+  display: inline-flex;
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 0.1rem;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.chip-remove:hover {
+  background: var(--info-bg);
+}
+
+.chips .btn-link {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.chips-empty {
+  margin: 0 0 0.6rem;
+}
+
+/* ------------------------------------------------------------------ queues (facets + list) */
+
+.queue.facets-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.facet-panel {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+}
+
+.facet-panel-head {
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+}
+
+.facet-panel-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.facet-toggle {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.facet-value {
+  padding: 3px var(--space-1);
+}
+
+.facet-bar span {
+  opacity: 0.35;
+}
+
+.queue-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.queue-search-box {
+  flex: 1 1 22rem;
+  max-width: 40rem;
+}
+
+.queue-search .check {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.queue-main .table-scroll {
+  --table-max-h: calc(100vh - var(--topbar-h) - var(--space-6));
+}
+
+.bulk-bar {
+  align-items: flex-end;
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-3);
+}
+
+/* The selection's destructive action (Excluir) at the far end of the bar. */
+.bulk-bar-end {
+  margin-inline-start: auto;
+}
+
+.delete-names {
+  margin: 0 0 var(--space-2);
+  padding-inline-start: var(--space-4);
+}
+
+/* The status form is one of the bar's groups: its fields lay out with the bar's own flex gaps. */
+.bulk-status {
+  display: contents;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.25rem 0.1rem 0.55rem;
+  border: 1px solid var(--info-border);
+  background: var(--info-soft);
+  color: var(--info-fg);
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 1000px) {
+  .queue,
+  .queue:not(.facets-hidden) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .facet-panel {
+    position: static;
+    max-height: none;
+  }
+  .facet-panel-toggle {
+    cursor: pointer;
+  }
+  .facet-panel:not(.open) .facet-panel-body {
+    display: none;
+  }
+  .queue-search .field input[type='search'] {
+    min-width: 0;
+  }
+}
+
+/* Between the narrow layout (≤ 1000 px, above) and wide screens: a slimmer facet column. */
+@media (min-width: 1001px) and (max-width: 1280px) {
+  .queue:not(.facets-hidden) {
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------------ a queue page that fits the window (useFitViewport) */
+
+/* The page is the window's height below its top: the header and the views stay, the facet column and the list
+   scroll inside (detections and devices). */
+.queue-page.page-fit {
+  display: flex;
+  flex-direction: column;
+  height: var(--fit-h);
+  min-height: 0;
+}
+
+.queue-page.page-fit > * {
+  flex: none;
+}
+
+.queue-page.page-fit > .queue {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+.page-fit .queue {
+  height: 100%;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.page-fit .facet-panel {
+  position: static;
+  max-height: none;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.page-fit .queue-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.page-fit .queue-main > * {
+  flex: none;
+}
+
+.page-fit .queue-main > [aria-busy] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-fit .queue-main .table-scroll {
+  --table-max-h: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+

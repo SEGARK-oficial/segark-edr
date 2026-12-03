@@ -1,0 +1,122 @@
+/* Device groups (policies area). Only `grp-` classes; colours from the design tokens. */
+
+.grp-intro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.grp-intro .field-hint {
+  max-width: 70ch;
+  margin: 0;
+}
+
+.grp-name {
+  font-weight: 600;
+}
+
+.grp-row-open td {
+  background: var(--row-selected);
+}
+
+.grp-policies {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.grp-policy-chip {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.grp-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.grp-kind legend {
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.grp-kind-option {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  flex: 1 1 14rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.grp-kind-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.grp-kind-on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.grp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.grp-h3 {
+  font-size: var(--fs-sm);
+  margin: var(--space-3) 0 0;
+}
+
+.grp-list,
+.grp-members,
+.grp-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.grp-members li,
+.grp-results li,
+.grp-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.grp-members li > button,
+.grp-results li > button,
+.grp-results li > .muted {
+  margin-left: auto;
+}
+
+.grp-edit {
+  padding: var(--space-3);
+}

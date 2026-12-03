@@ -1,0 +1,30 @@
+# The monitoring pipeline itself: an alert that cannot be evaluated or delivered is silent.
+groups:
+  - name: openedr-monitoring
+    rules:
+      - alert: OpenEDRPrometheusRuleFailures
+        expr: increase(prometheus_rule_evaluation_failures_total[10m]) > 0 or prometheus_config_last_reload_successful == 0
+        for: 5m
+        labels: {severity: warning, service: prometheus}
+        annotations:
+          summary: Prometheus fails to evaluate rules or to load its configuration
+          description: Some alerts are not evaluated (see the Prometheus log and /rules).
+          runbook: docs/OPERATIONS.md#runbook-monitoring-pipeline
+
+      - alert: OpenEDRPrometheusNoAlertmanager
+        expr: prometheus_notifications_alertmanagers_discovered < 1
+        for: 5m
+        labels: {severity: warning, service: prometheus}
+        annotations:
+          summary: Prometheus is not connected to Alertmanager
+          description: Firing alerts are not delivered to anyone.
+          runbook: docs/OPERATIONS.md#runbook-monitoring-pipeline
+
+      - alert: OpenEDRAlertmanagerNotificationsFailing
+        expr: sum by (integration) (rate(alertmanager_notifications_failed_total[10m])) > 0
+        for: 10m
+        labels: {severity: warning, service: alertmanager}
+        annotations:
+          summary: "Alertmanager cannot deliver notifications ({{ $labels.integration }})"
+          description: The webhook in OPENEDR_ALERT_WEBHOOK_URL refuses or times out; alerts are only visible in the UIs.
+          runbook: docs/OPERATIONS.md#runbook-monitoring-pipeline

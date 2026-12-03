@@ -1,0 +1,25 @@
+{
+  "payload": {
+    "admissions": 7,
+    "gaps": [
+      {
+        "from": "2026-11-20T00:00:00Z",
+        "reason": "restore",
+        "to": "2026-11-21T00:00:00Z"
+      }
+    ],
+    "install_id": "2f6c0b1e-8f5a-4c3e-9a57-0d1c2b3a4f5e",
+    "kind": "segark-edr-usage",
+    "license_jti": "lic-test-0001",
+    "peak_concurrent": 45,
+    "period_end": "2026-12-11T12:00:00Z",
+    "period_start": "2026-11-11T12:00:00Z",
+    "refusals": 0,
+    "retirements": 5,
+    "seats_end": 42,
+    "seats_start": 40,
+    "seq": 1,
+    "v": 1
+  },
+  "sig": "l0fs5KFekOUltP7qdgyazuhJMqzz1_AAenhnz_utKbJLMIHOLNtzlDNV7DI_9z7NNHO770K7JvPvWGoPQVgsCQ"
+}

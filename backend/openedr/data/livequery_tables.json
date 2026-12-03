@@ -1,0 +1,4161 @@
+{
+ "format": "openedr-livequery-tables/1",
+ "agent_commit": "757f207c",
+ "generated_by": "scripts/live_discover/gen_tables.py",
+ "source": "10_remote_actions_and_telemetry_pipeline/tables/registry.rs, tables/*.rs, sql_engine.rs",
+ "functions": [
+  "abs",
+  "char",
+  "coalesce",
+  "concat",
+  "concat_ws",
+  "format",
+  "glob",
+  "hex",
+  "ifnull",
+  "iif",
+  "instr",
+  "length",
+  "like",
+  "likelihood",
+  "likely",
+  "lower",
+  "ltrim",
+  "max",
+  "min",
+  "nullif",
+  "octet_length",
+  "printf",
+  "quote",
+  "replace",
+  "round",
+  "rtrim",
+  "sign",
+  "substr",
+  "substring",
+  "trim",
+  "typeof",
+  "unhex",
+  "unicode",
+  "unlikely",
+  "upper",
+  "ceil",
+  "ceiling",
+  "floor",
+  "sqrt",
+  "ln",
+  "log",
+  "log10",
+  "log2",
+  "pow",
+  "power",
+  "mod",
+  "exp",
+  "avg",
+  "count",
+  "group_concat",
+  "string_agg",
+  "sum",
+  "total",
+  "row_number",
+  "rank",
+  "dense_rank",
+  "percent_rank",
+  "cume_dist",
+  "ntile",
+  "lag",
+  "lead",
+  "first_value",
+  "last_value",
+  "nth_value",
+  "date",
+  "time",
+  "datetime",
+  "julianday",
+  "unixepoch",
+  "strftime",
+  "timediff",
+  "json",
+  "json_array",
+  "json_array_length",
+  "json_extract",
+  "json_insert",
+  "json_object",
+  "json_patch",
+  "json_remove",
+  "json_replace",
+  "json_set",
+  "json_type",
+  "json_valid",
+  "json_quote",
+  "json_group_array",
+  "json_group_object",
+  "->",
+  "->>",
+  "sqlite_version",
+  "regex_match",
+  "regex_split",
+  "split"
+ ],
+ "table_functions": [
+  "json_each",
+  "json_tree"
+ ],
+ "limits": {
+  "max_sql_bytes": 65536,
+  "max_rows": 10000,
+  "max_result_bytes": 8388608,
+  "max_duration_s": 30,
+  "max_reported_result_bytes": 131072,
+  "max_columns": 200,
+  "max_table_rows": 200000
+ },
+ "groups": [
+  {
+   "id": "processes",
+   "label": "Processos e sockets"
+  },
+  {
+   "id": "system",
+   "label": "Sistema"
+  },
+  {
+   "id": "users",
+   "label": "Contas e sessões"
+  },
+  {
+   "id": "network",
+   "label": "Rede"
+  },
+  {
+   "id": "packages",
+   "label": "Pacotes"
+  },
+  {
+   "id": "persistence",
+   "label": "Persistência"
+  },
+  {
+   "id": "files",
+   "label": "Arquivos (com caminho)"
+  },
+  {
+   "id": "apps",
+   "label": "Aplicações"
+  },
+  {
+   "id": "events",
+   "label": "Eventos (histórico do agente)"
+  },
+  {
+   "id": "security",
+   "label": "Postura de segurança"
+  },
+  {
+   "id": "hardware",
+   "label": "Hardware e kernel"
+  },
+  {
+   "id": "runtime",
+   "label": "Contexto de processos e containers"
+  },
+  {
+   "id": "meta",
+   "label": "Metadados"
+  }
+ ],
+ "tables": [
+  {
+   "name": "processes",
+   "group": "processes",
+   "description": "Processos em execução (de /proc).",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "cmdline",
+     "type": "TEXT"
+    },
+    {
+     "name": "state",
+     "type": "TEXT"
+    },
+    {
+     "name": "cwd",
+     "type": "TEXT"
+    },
+    {
+     "name": "root",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "euid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "egid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "suid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "sgid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "on_disk",
+     "type": "INTEGER"
+    },
+    {
+     "name": "resident_size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "total_size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user_time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "system_time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "disk_bytes_read",
+     "type": "BIGINT"
+    },
+    {
+     "name": "disk_bytes_written",
+     "type": "BIGINT"
+    },
+    {
+     "name": "start_time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "parent",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pgroup",
+     "type": "BIGINT"
+    },
+    {
+     "name": "threads",
+     "type": "INTEGER"
+    },
+    {
+     "name": "nice",
+     "type": "INTEGER"
+    },
+    {
+     "name": "ppid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "path_source",
+     "type": "TEXT"
+    },
+    {
+     "name": "path_deleted",
+     "type": "INTEGER"
+    },
+    {
+     "name": "start_ticks",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/process.rs:129",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Sem root, cwd/root/environ de processos de outros usuários vêm NULL."
+  },
+  {
+   "name": "process_envs",
+   "group": "processes",
+   "description": "Variáveis de ambiente de cada processo.",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "key",
+     "type": "TEXT"
+    },
+    {
+     "name": "value",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/process.rs:242",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Valores com nome de segredo (TOKEN, PASSWORD, KEY...) são redigidos pelo agente. Sem root, só os processos do próprio agente."
+  },
+  {
+   "name": "process_memory_map",
+   "group": "processes",
+   "description": "Mapa de memória de um processo (/proc/<pid>/maps).",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "start",
+     "type": "TEXT"
+    },
+    {
+     "name": "end",
+     "type": "TEXT"
+    },
+    {
+     "name": "permissions",
+     "type": "TEXT"
+    },
+    {
+     "name": "offset",
+     "type": "BIGINT"
+    },
+    {
+     "name": "device",
+     "type": "TEXT"
+    },
+    {
+     "name": "inode",
+     "type": "BIGINT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "pseudo",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/process.rs:296",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Use sempre WHERE pid = ... (push-down); sem root, só processos do agente."
+  },
+  {
+   "name": "process_open_sockets",
+   "group": "processes",
+   "description": "Sockets abertos por processo (TCP/UDP, IPv4/IPv6).",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "fd",
+     "type": "BIGINT"
+    },
+    {
+     "name": "socket",
+     "type": "BIGINT"
+    },
+    {
+     "name": "family",
+     "type": "INTEGER"
+    },
+    {
+     "name": "protocol",
+     "type": "INTEGER"
+    },
+    {
+     "name": "local_address",
+     "type": "TEXT"
+    },
+    {
+     "name": "remote_address",
+     "type": "TEXT"
+    },
+    {
+     "name": "local_port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "remote_port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "state",
+     "type": "TEXT"
+    },
+    {
+     "name": "net_namespace",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/process.rs:567",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "protocol é numérico (6 = TCP, 17 = UDP); family 2 = IPv4, 10 = IPv6. Sem root o dono (pid) de sockets alheios fica -1."
+  },
+  {
+   "name": "open_sockets",
+   "group": "processes",
+   "description": "Todos os sockets do host, com o uid do dono.",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "fd",
+     "type": "BIGINT"
+    },
+    {
+     "name": "socket",
+     "type": "BIGINT"
+    },
+    {
+     "name": "family",
+     "type": "INTEGER"
+    },
+    {
+     "name": "protocol",
+     "type": "INTEGER"
+    },
+    {
+     "name": "local_address",
+     "type": "TEXT"
+    },
+    {
+     "name": "remote_address",
+     "type": "TEXT"
+    },
+    {
+     "name": "local_port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "remote_port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "state",
+     "type": "TEXT"
+    },
+    {
+     "name": "net_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/process.rs:606",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Mesmas colunas de process_open_sockets mais uid; pid = -1 quando o dono não é resolvido."
+  },
+  {
+   "name": "listening_ports",
+   "group": "processes",
+   "description": "Portas em escuta e o processo dono.",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "protocol",
+     "type": "INTEGER"
+    },
+    {
+     "name": "family",
+     "type": "INTEGER"
+    },
+    {
+     "name": "address",
+     "type": "TEXT"
+    },
+    {
+     "name": "fd",
+     "type": "BIGINT"
+    },
+    {
+     "name": "socket",
+     "type": "BIGINT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "net_namespace",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/process.rs:645",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Sem root o pid de portas de outros usuários fica -1."
+  },
+  {
+   "name": "os_version",
+   "group": "system",
+   "description": "Nome, versão e plataforma do sistema operacional.",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "major",
+     "type": "INTEGER"
+    },
+    {
+     "name": "minor",
+     "type": "INTEGER"
+    },
+    {
+     "name": "patch",
+     "type": "INTEGER"
+    },
+    {
+     "name": "build",
+     "type": "TEXT"
+    },
+    {
+     "name": "platform",
+     "type": "TEXT"
+    },
+    {
+     "name": "platform_like",
+     "type": "TEXT"
+    },
+    {
+     "name": "codename",
+     "type": "TEXT"
+    },
+    {
+     "name": "arch",
+     "type": "TEXT"
+    },
+    {
+     "name": "kernel_version",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/system.rs:37",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "system_info",
+   "group": "system",
+   "description": "Identidade do host: hostname, CPU, memória, fabricante.",
+   "columns": [
+    {
+     "name": "hostname",
+     "type": "TEXT"
+    },
+    {
+     "name": "uuid",
+     "type": "TEXT"
+    },
+    {
+     "name": "cpu_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "cpu_subtype",
+     "type": "TEXT"
+    },
+    {
+     "name": "cpu_brand",
+     "type": "TEXT"
+    },
+    {
+     "name": "cpu_physical_cores",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cpu_logical_cores",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cpu_microcode",
+     "type": "TEXT"
+    },
+    {
+     "name": "physical_memory",
+     "type": "BIGINT"
+    },
+    {
+     "name": "hardware_vendor",
+     "type": "TEXT"
+    },
+    {
+     "name": "hardware_model",
+     "type": "TEXT"
+    },
+    {
+     "name": "hardware_version",
+     "type": "TEXT"
+    },
+    {
+     "name": "hardware_serial",
+     "type": "TEXT"
+    },
+    {
+     "name": "board_vendor",
+     "type": "TEXT"
+    },
+    {
+     "name": "board_model",
+     "type": "TEXT"
+    },
+    {
+     "name": "computer_name",
+     "type": "TEXT"
+    },
+    {
+     "name": "local_hostname",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/system.rs:105",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "uptime",
+   "group": "system",
+   "description": "Tempo desde o boot.",
+   "columns": [
+    {
+     "name": "days",
+     "type": "INTEGER"
+    },
+    {
+     "name": "hours",
+     "type": "INTEGER"
+    },
+    {
+     "name": "minutes",
+     "type": "INTEGER"
+    },
+    {
+     "name": "seconds",
+     "type": "INTEGER"
+    },
+    {
+     "name": "total_seconds",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/system.rs:178",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "kernel_info",
+   "group": "system",
+   "description": "Versão e linha de comando de boot do kernel.",
+   "columns": [
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "arguments",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "device",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/system.rs:209",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "kernel_modules",
+   "group": "system",
+   "description": "Módulos de kernel carregados (/proc/modules).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "used_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "address",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/system.rs:247",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "mounts",
+   "group": "system",
+   "description": "Pontos de montagem, tipo e opções.",
+   "columns": [
+    {
+     "name": "device",
+     "type": "TEXT"
+    },
+    {
+     "name": "device_alias",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "blocks_size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "blocks",
+     "type": "BIGINT"
+    },
+    {
+     "name": "blocks_free",
+     "type": "BIGINT"
+    },
+    {
+     "name": "blocks_available",
+     "type": "BIGINT"
+    },
+    {
+     "name": "inodes",
+     "type": "BIGINT"
+    },
+    {
+     "name": "inodes_free",
+     "type": "BIGINT"
+    },
+    {
+     "name": "flags",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/system.rs:345",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "disk_encryption",
+   "group": "system",
+   "description": "Volumes e estado de criptografia (dm-crypt/LUKS).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "uuid",
+     "type": "TEXT"
+    },
+    {
+     "name": "encrypted",
+     "type": "INTEGER"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "encryption_status",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/disk.rs:44",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": null
+  },
+  {
+   "name": "users",
+   "group": "users",
+   "description": "Contas locais (/etc/passwd).",
+   "columns": [
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid_signed",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid_signed",
+     "type": "BIGINT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "description",
+     "type": "TEXT"
+    },
+    {
+     "name": "directory",
+     "type": "TEXT"
+    },
+    {
+     "name": "shell",
+     "type": "TEXT"
+    },
+    {
+     "name": "uuid",
+     "type": "TEXT"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:67",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "groups",
+   "group": "users",
+   "description": "Grupos locais (/etc/group).",
+   "columns": [
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid_signed",
+     "type": "BIGINT"
+    },
+    {
+     "name": "groupname",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:102",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "logged_in_users",
+   "group": "users",
+   "description": "Sessões abertas agora (utmp).",
+   "columns": [
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    },
+    {
+     "name": "tty",
+     "type": "TEXT"
+    },
+    {
+     "name": "host",
+     "type": "TEXT"
+    },
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:182",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "last",
+   "group": "users",
+   "description": "Histórico de logins e boots (wtmp).",
+   "columns": [
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "tty",
+     "type": "TEXT"
+    },
+    {
+     "name": "pid",
+     "type": "INTEGER"
+    },
+    {
+     "name": "type",
+     "type": "INTEGER"
+    },
+    {
+     "name": "type_name",
+     "type": "TEXT"
+    },
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "host",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:240",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Precisa de leitura de /var/log/wtmp (grupo adm/utmp em algumas distribuições)."
+  },
+  {
+   "name": "authorized_keys",
+   "group": "users",
+   "description": "Chaves SSH autorizadas por conta.",
+   "columns": [
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "algorithm",
+     "type": "TEXT"
+    },
+    {
+     "name": "key",
+     "type": "TEXT"
+    },
+    {
+     "name": "options",
+     "type": "TEXT"
+    },
+    {
+     "name": "comment",
+     "type": "TEXT"
+    },
+    {
+     "name": "key_file",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:350",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "agentd roda com ProtectHome=true: em produção as contas com home em /home e /root provavelmente aparecem vazias."
+  },
+  {
+   "name": "known_hosts",
+   "group": "users",
+   "description": "Hosts SSH conhecidos por conta.",
+   "columns": [
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "key",
+     "type": "TEXT"
+    },
+    {
+     "name": "key_file",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:390",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Afetada por ProtectHome=true como authorized_keys."
+  },
+  {
+   "name": "interface_details",
+   "group": "network",
+   "description": "Interfaces de rede: MAC, MTU, flags e contadores.",
+   "columns": [
+    {
+     "name": "interface",
+     "type": "TEXT"
+    },
+    {
+     "name": "mac",
+     "type": "TEXT"
+    },
+    {
+     "name": "type",
+     "type": "INTEGER"
+    },
+    {
+     "name": "mtu",
+     "type": "INTEGER"
+    },
+    {
+     "name": "metric",
+     "type": "INTEGER"
+    },
+    {
+     "name": "flags",
+     "type": "BIGINT"
+    },
+    {
+     "name": "ipackets",
+     "type": "BIGINT"
+    },
+    {
+     "name": "opackets",
+     "type": "BIGINT"
+    },
+    {
+     "name": "ibytes",
+     "type": "BIGINT"
+    },
+    {
+     "name": "obytes",
+     "type": "BIGINT"
+    },
+    {
+     "name": "ierrors",
+     "type": "BIGINT"
+    },
+    {
+     "name": "oerrors",
+     "type": "BIGINT"
+    },
+    {
+     "name": "idrops",
+     "type": "BIGINT"
+    },
+    {
+     "name": "odrops",
+     "type": "BIGINT"
+    },
+    {
+     "name": "collisions",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_change",
+     "type": "BIGINT"
+    },
+    {
+     "name": "link_speed",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pci_slot",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/network.rs:69",
+   "needs": [],
+   "privilege": "none",
+   "notes": "flags é a máscara IFF_* (0x100 = promíscuo)."
+  },
+  {
+   "name": "interface_addresses",
+   "group": "network",
+   "description": "Endereços IP por interface.",
+   "columns": [
+    {
+     "name": "interface",
+     "type": "TEXT"
+    },
+    {
+     "name": "address",
+     "type": "TEXT"
+    },
+    {
+     "name": "mask",
+     "type": "TEXT"
+    },
+    {
+     "name": "broadcast",
+     "type": "TEXT"
+    },
+    {
+     "name": "point_to_point",
+     "type": "TEXT"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/network.rs:234",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "routes",
+   "group": "network",
+   "description": "Tabela de rotas.",
+   "columns": [
+    {
+     "name": "destination",
+     "type": "TEXT"
+    },
+    {
+     "name": "netmask",
+     "type": "INTEGER"
+    },
+    {
+     "name": "gateway",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "flags",
+     "type": "INTEGER"
+    },
+    {
+     "name": "interface",
+     "type": "TEXT"
+    },
+    {
+     "name": "mtu",
+     "type": "INTEGER"
+    },
+    {
+     "name": "metric",
+     "type": "INTEGER"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "hopcount",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/network.rs:312",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "arp_cache",
+   "group": "network",
+   "description": "Cache ARP (vizinhos de camada 2).",
+   "columns": [
+    {
+     "name": "address",
+     "type": "TEXT"
+    },
+    {
+     "name": "mac",
+     "type": "TEXT"
+    },
+    {
+     "name": "interface",
+     "type": "TEXT"
+    },
+    {
+     "name": "permanent",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/network.rs:381",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "etc_hosts",
+   "group": "network",
+   "description": "Entradas de /etc/hosts.",
+   "columns": [
+    {
+     "name": "address",
+     "type": "TEXT"
+    },
+    {
+     "name": "hostnames",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/network.rs:416",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "dns_resolvers",
+   "group": "network",
+   "description": "Resolvedores DNS (/etc/resolv.conf).",
+   "columns": [
+    {
+     "name": "id",
+     "type": "INTEGER"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "address",
+     "type": "TEXT"
+    },
+    {
+     "name": "netmask",
+     "type": "TEXT"
+    },
+    {
+     "name": "options",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/network.rs:442",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "deb_packages",
+   "group": "packages",
+   "description": "Pacotes Debian/Ubuntu instalados (dpkg).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "arch",
+     "type": "TEXT"
+    },
+    {
+     "name": "revision",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "maintainer",
+     "type": "TEXT"
+    },
+    {
+     "name": "section",
+     "type": "TEXT"
+    },
+    {
+     "name": "priority",
+     "type": "TEXT"
+    },
+    {
+     "name": "admindir",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/packages.rs:64",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "deb_package_install_times",
+   "group": "packages",
+   "description": "Hora de instalação de cada pacote .deb (mtime do .list do dpkg).",
+   "columns": [
+    {
+     "name": "package",
+     "type": "TEXT"
+    },
+    {
+     "name": "arch",
+     "type": "TEXT"
+    },
+    {
+     "name": "time",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/packages.rs:125",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "rpm_packages",
+   "group": "packages",
+   "description": "Pacotes RPM instalados.",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "release",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "sha1",
+     "type": "TEXT"
+    },
+    {
+     "name": "arch",
+     "type": "TEXT"
+    },
+    {
+     "name": "epoch",
+     "type": "BIGINT"
+    },
+    {
+     "name": "install_time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "vendor",
+     "type": "TEXT"
+    },
+    {
+     "name": "package_group",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/packages.rs:288",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Indisponível em hosts sem banco RPM."
+  },
+  {
+   "name": "crontab",
+   "group": "persistence",
+   "description": "Entradas de crontab (sistema e usuários).",
+   "columns": [
+    {
+     "name": "event",
+     "type": "TEXT"
+    },
+    {
+     "name": "minute",
+     "type": "TEXT"
+    },
+    {
+     "name": "hour",
+     "type": "TEXT"
+    },
+    {
+     "name": "day_of_month",
+     "type": "TEXT"
+    },
+    {
+     "name": "month",
+     "type": "TEXT"
+    },
+    {
+     "name": "day_of_week",
+     "type": "TEXT"
+    },
+    {
+     "name": "command",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/persistence.rs:76",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Crontabs de usuário em /var/spool/cron exigem root."
+  },
+  {
+   "name": "startup_items",
+   "group": "persistence",
+   "description": "Itens de inicialização (init.d, rc.local, autostart XDG).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "args",
+     "type": "TEXT"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/persistence.rs:246",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": null
+  },
+  {
+   "name": "systemd_units",
+   "group": "persistence",
+   "description": "Unidades do systemd e seu estado.",
+   "columns": [
+    {
+     "name": "id",
+     "type": "TEXT"
+    },
+    {
+     "name": "description",
+     "type": "TEXT"
+    },
+    {
+     "name": "load_state",
+     "type": "TEXT"
+    },
+    {
+     "name": "active_state",
+     "type": "TEXT"
+    },
+    {
+     "name": "sub_state",
+     "type": "TEXT"
+    },
+    {
+     "name": "unit_file_state",
+     "type": "TEXT"
+    },
+    {
+     "name": "fragment_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "source_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/persistence.rs:179",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Em containers sem systemd a tabela vem vazia."
+  },
+  {
+   "name": "suid_bin",
+   "group": "persistence",
+   "description": "Binários SUID/SGID (varredura limitada dos diretórios de sistema).",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "groupname",
+     "type": "TEXT"
+    },
+    {
+     "name": "permissions",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/persistence.rs:367",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Varredura de disco: custo alto."
+  },
+  {
+   "name": "suid_binaries",
+   "group": "persistence",
+   "description": "Binários SUID/SGID com uid/gid numéricos.",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "permissions",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/persistence.rs:402",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Varredura de disco: custo alto."
+  },
+  {
+   "name": "file",
+   "group": "files",
+   "description": "Metadados de arquivos (nunca o conteúdo).",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "directory",
+     "type": "TEXT"
+    },
+    {
+     "name": "filename",
+     "type": "TEXT"
+    },
+    {
+     "name": "inode",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "device",
+     "type": "BIGINT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "block_size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "atime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "ctime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "btime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "hard_links",
+     "type": "INTEGER"
+    },
+    {
+     "name": "symlink",
+     "type": "INTEGER"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [
+    "path",
+    "directory"
+   ],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:157",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Exige path = '...' ou directory = '...' (sem varredura livre). Só sob /bin /sbin /usr /lib /lib64 /opt /etc /boot /var/lib/dpkg /var/lib/rpm /var/spool/cron /tmp /dev/shm /var/tmp; nomes sensíveis (shadow, sudoers, id_*, *.pem, *.key, *_history, .netrc...) são sempre recusados. Listagem: até 5.000 entradas."
+  },
+  {
+   "name": "hash",
+   "group": "files",
+   "description": "MD5, SHA-1 e SHA-256 de arquivos.",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "directory",
+     "type": "TEXT"
+    },
+    {
+     "name": "md5",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha1",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [
+    "path",
+    "directory"
+   ],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:444",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Exige path = '...' ou directory = '...'; mesma allowlist de file; até 1 GiB lido por chamada."
+  },
+  {
+   "name": "grep",
+   "group": "files",
+   "description": "Linhas de um arquivo que contêm um padrão (substring).",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "filepath",
+     "type": "TEXT"
+    },
+    {
+     "name": "pattern",
+     "type": "TEXT"
+    },
+    {
+     "name": "line",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [
+    "path"
+   ],
+   "pushdown": [
+    "path",
+    "pattern"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:388",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Exige path = '...'; pattern = '...' filtra no agente. Mesma allowlist de file; até 4 MiB e 10.000 linhas."
+  },
+  {
+   "name": "chrome_extensions",
+   "group": "apps",
+   "description": "Extensões do Chrome/Chromium por perfil de usuário.",
+   "columns": [
+    {
+     "name": "browser_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "profile",
+     "type": "TEXT"
+    },
+    {
+     "name": "profile_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "identifier",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "description",
+     "type": "TEXT"
+    },
+    {
+     "name": "default_locale",
+     "type": "TEXT"
+    },
+    {
+     "name": "update_url",
+     "type": "TEXT"
+    },
+    {
+     "name": "author",
+     "type": "TEXT"
+    },
+    {
+     "name": "permissions",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/apps.rs:67",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Lê os homes: afetada por ProtectHome=true."
+  },
+  {
+   "name": "python_packages",
+   "group": "packages",
+   "description": "Pacotes Python instalados (dist-info e egg-info dos site-packages do sistema e de cada usuário).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "summary",
+     "type": "TEXT"
+    },
+    {
+     "name": "author",
+     "type": "TEXT"
+    },
+    {
+     "name": "license",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "directory",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:80",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Sem root, os pacotes de ~/.local/lib de outros usuários não são lidos (afetada por ProtectHome=true)."
+  },
+  {
+   "name": "npm_packages",
+   "group": "packages",
+   "description": "Módulos npm globais (package.json em /usr/lib/node_modules e /usr/local/lib/node_modules).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "description",
+     "type": "TEXT"
+    },
+    {
+     "name": "author",
+     "type": "TEXT"
+    },
+    {
+     "name": "license",
+     "type": "TEXT"
+    },
+    {
+     "name": "homepage",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "directory",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:141",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "vscode_extensions",
+   "group": "apps",
+   "description": "Extensões do VS Code, VS Code Server e VSCodium de cada usuário.",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "publisher",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "display_name",
+     "type": "TEXT"
+    },
+    {
+     "name": "vscode_edition",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:200",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Lê os homes: afetada por ProtectHome=true."
+  },
+  {
+   "name": "docker_containers",
+   "group": "runtime",
+   "description": "Containers do Docker (API no socket /var/run/docker.sock; só leitura).",
+   "columns": [
+    {
+     "name": "id",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "image",
+     "type": "TEXT"
+    },
+    {
+     "name": "image_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "command",
+     "type": "TEXT"
+    },
+    {
+     "name": "created",
+     "type": "BIGINT"
+    },
+    {
+     "name": "state",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "ports",
+     "type": "TEXT"
+    },
+    {
+     "name": "mounts",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/docker.rs:59",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Sem o socket, nenhuma linha (host sem Docker); sem permissão no socket, a tabela fica indisponível. Docker rootless e Podman não são lidos."
+  },
+  {
+   "name": "docker_images",
+   "group": "runtime",
+   "description": "Imagens do Docker (API no socket /var/run/docker.sock; só leitura).",
+   "columns": [
+    {
+     "name": "id",
+     "type": "TEXT"
+    },
+    {
+     "name": "created",
+     "type": "BIGINT"
+    },
+    {
+     "name": "size_bytes",
+     "type": "BIGINT"
+    },
+    {
+     "name": "tags",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/docker.rs:98",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Sem o socket, nenhuma linha (host sem Docker); sem permissão no socket, a tabela fica indisponível. Docker rootless e Podman não são lidos."
+  },
+  {
+   "name": "process_events",
+   "group": "events",
+   "description": "Execuções de processo (execve) vistas pelo sensor eBPF.",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "cmdline",
+     "type": "TEXT"
+    },
+    {
+     "name": "cwd",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "euid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "egid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "parent",
+     "type": "BIGINT"
+    },
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    },
+    {
+     "name": "syscall",
+     "type": "TEXT"
+    },
+    {
+     "name": "process_guid",
+     "type": "TEXT"
+    },
+    {
+     "name": "parent_guid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:75",
+   "needs": [
+    "sensor"
+   ],
+   "privilege": "none",
+   "notes": "cwd, gid, euid e egid vêm sempre NULL (o sensor não os captura). Histórico do buffer do agente. process_guid e parent_guid (contrato deteccao-contexto): `<boot>:<pid>:<início>`, vazios quando o início do processo não foi lido."
+  },
+  {
+   "name": "user_events",
+   "group": "events",
+   "description": "Logins, logouts, sudo e mudanças de conta (wtmp e logs de autenticação).",
+   "columns": [
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "message",
+     "type": "TEXT"
+    },
+    {
+     "name": "type",
+     "type": "INTEGER"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "address",
+     "type": "TEXT"
+    },
+    {
+     "name": "terminal",
+     "type": "TEXT"
+    },
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:88",
+   "needs": [
+    "log_sources"
+   ],
+   "privilege": "none",
+   "notes": "type usa códigos do audit (1112 login, 1113 logout, 1123 sudo...); precisa das fontes de log locais (grupos adm/systemd-journal)."
+  },
+  {
+   "name": "syslog_events",
+   "group": "events",
+   "description": "Mensagens de syslog (auth.log/secure/syslog/messages, journal opcional).",
+   "columns": [
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "datetime",
+     "type": "TEXT"
+    },
+    {
+     "name": "host",
+     "type": "TEXT"
+    },
+    {
+     "name": "severity",
+     "type": "INTEGER"
+    },
+    {
+     "name": "facility",
+     "type": "TEXT"
+    },
+    {
+     "name": "tag",
+     "type": "TEXT"
+    },
+    {
+     "name": "message",
+     "type": "TEXT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:100",
+   "needs": [
+    "log_sources"
+   ],
+   "privilege": "none",
+   "notes": "facility usa nomes RFC 5424 (auth, authpriv, daemon...); severity 0..7."
+  },
+  {
+   "name": "file_events",
+   "group": "events",
+   "description": "Criação/alteração/remoção de arquivos (sensor, agregado em 10 s).",
+   "columns": [
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "executable",
+     "type": "TEXT"
+    },
+    {
+     "name": "action",
+     "type": "TEXT"
+    },
+    {
+     "name": "target_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "dest_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "container_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:117",
+   "needs": [
+    "sensor"
+   ],
+   "privilege": "none",
+   "notes": "Também depende da flag telemetry.tables.file_events e da política de coleta."
+  },
+  {
+   "name": "network_connections",
+   "group": "events",
+   "description": "Conexões de rede por processo (sensor, agregado em 30 s).",
+   "columns": [
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "executable",
+     "type": "TEXT"
+    },
+    {
+     "name": "direction",
+     "type": "TEXT"
+    },
+    {
+     "name": "protocol",
+     "type": "TEXT"
+    },
+    {
+     "name": "remote_address",
+     "type": "TEXT"
+    },
+    {
+     "name": "remote_port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "local_port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "sni",
+     "type": "TEXT"
+    },
+    {
+     "name": "count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "bytes_sent",
+     "type": "BIGINT"
+    },
+    {
+     "name": "bytes_received",
+     "type": "BIGINT"
+    },
+    {
+     "name": "container_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:136",
+   "needs": [
+    "sensor"
+   ],
+   "privilege": "none",
+   "notes": "Inclui SNI quando visível. Depende da flag telemetry.tables.network_connections."
+  },
+  {
+   "name": "dns_events",
+   "group": "events",
+   "description": "Consultas DNS por processo (sensor, agregado em 10 s).",
+   "columns": [
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "executable",
+     "type": "TEXT"
+    },
+    {
+     "name": "query",
+     "type": "TEXT"
+    },
+    {
+     "name": "query_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "resolver",
+     "type": "TEXT"
+    },
+    {
+     "name": "count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "container_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:150",
+   "needs": [
+    "sensor"
+   ],
+   "privilege": "none",
+   "notes": "Depende da flag telemetry.tables.dns_events."
+  },
+  {
+   "name": "account_events",
+   "group": "events",
+   "description": "Criação/alteração de contas e grupos vista pelo sensor.",
+   "columns": [
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "executable",
+     "type": "TEXT"
+    },
+    {
+     "name": "entity",
+     "type": "TEXT"
+    },
+    {
+     "name": "action",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:162",
+   "needs": [
+    "sensor"
+   ],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "security_policy_events",
+   "group": "events",
+   "description": "Mudanças em SELinux/AppArmor/módulos de segurança vistas pelo sensor.",
+   "columns": [
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "executable",
+     "type": "TEXT"
+    },
+    {
+     "name": "module",
+     "type": "TEXT"
+    },
+    {
+     "name": "action",
+     "type": "TEXT"
+    },
+    {
+     "name": "detail",
+     "type": "TEXT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:174",
+   "needs": [
+    "sensor"
+   ],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "container_events",
+   "group": "events",
+   "description": "Início/parada de containers vistos pelo sensor.",
+   "columns": [
+    {
+     "name": "time",
+     "type": "BIGINT"
+    },
+    {
+     "name": "container_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "action",
+     "type": "TEXT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "executable",
+     "type": "TEXT"
+    },
+    {
+     "name": "image",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "eid",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:186",
+   "needs": [
+    "sensor"
+   ],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "sudoers",
+   "group": "security",
+   "description": "Regras do sudoers (quem pode rodar o quê).",
+   "columns": [
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "line_no",
+     "type": "INTEGER"
+    },
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "users",
+     "type": "TEXT"
+    },
+    {
+     "name": "hosts",
+     "type": "TEXT"
+    },
+    {
+     "name": "runas",
+     "type": "TEXT"
+    },
+    {
+     "name": "tags",
+     "type": "TEXT"
+    },
+    {
+     "name": "commands",
+     "type": "TEXT"
+    },
+    {
+     "name": "nopasswd",
+     "type": "INTEGER"
+    },
+    {
+     "name": "all_commands",
+     "type": "INTEGER"
+    },
+    {
+     "name": "file_mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "file_uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "file_world_writable",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:158",
+   "needs": [],
+   "privilege": "root_required",
+   "notes": "Sem root responde indisponível."
+  },
+  {
+   "name": "sshd_config",
+   "group": "security",
+   "description": "Diretivas do sshd_config (inclui Include e blocos Match).",
+   "columns": [
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "line_no",
+     "type": "INTEGER"
+    },
+    {
+     "name": "keyword",
+     "type": "TEXT"
+    },
+    {
+     "name": "value",
+     "type": "TEXT"
+    },
+    {
+     "name": "match_block",
+     "type": "TEXT"
+    },
+    {
+     "name": "effective",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:324",
+   "needs": [],
+   "privilege": "none",
+   "notes": "effective = 1 na primeira ocorrência de cada diretiva (a que vale)."
+  },
+  {
+   "name": "shadow_status",
+   "group": "security",
+   "description": "Estado das senhas (/etc/shadow) sem o hash: vazia, bloqueada, algoritmo e prazos.",
+   "columns": [
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "hash_algorithm",
+     "type": "TEXT"
+    },
+    {
+     "name": "last_change",
+     "type": "BIGINT"
+    },
+    {
+     "name": "min_days",
+     "type": "BIGINT"
+    },
+    {
+     "name": "max_days",
+     "type": "BIGINT"
+    },
+    {
+     "name": "warn_days",
+     "type": "BIGINT"
+    },
+    {
+     "name": "inactive_days",
+     "type": "BIGINT"
+    },
+    {
+     "name": "expire_days",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:387",
+   "needs": [],
+   "privilege": "root_required",
+   "notes": "Sem root responde indisponível."
+  },
+  {
+   "name": "group_members",
+   "group": "security",
+   "description": "Membros de cada grupo (primário e suplementar).",
+   "columns": [
+    {
+     "name": "groupname",
+     "type": "TEXT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "member",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:430",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "selinux_settings",
+   "group": "security",
+   "description": "Estado e modo do SELinux.",
+   "columns": [
+    {
+     "name": "key",
+     "type": "TEXT"
+    },
+    {
+     "name": "value",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:468",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": null
+  },
+  {
+   "name": "apparmor_profiles",
+   "group": "security",
+   "description": "Perfis do AppArmor e modo (enforce/complain).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:505",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "securityfs exige root."
+  },
+  {
+   "name": "ssh_key_files",
+   "group": "security",
+   "description": "Arquivos de chave SSH por conta: tipo, protegida por senha, permissões.",
+   "columns": [
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "key_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "encrypted",
+     "type": "INTEGER"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "owner_uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "too_permissive",
+     "type": "INTEGER"
+    },
+    {
+     "name": "is_symlink",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:674",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Só os primeiros 512 bytes são lidos para classificar; nada do conteúdo sai. Afetada por ProtectHome=true."
+  },
+  {
+   "name": "sensitive_files",
+   "group": "security",
+   "description": "Permissões de uma lista fixa de arquivos sensíveis (passwd, shadow, sudoers, sshd_config...).",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "max_mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "too_permissive",
+     "type": "INTEGER"
+    },
+    {
+     "name": "owner_not_root",
+     "type": "INTEGER"
+    },
+    {
+     "name": "world_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "group_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "is_symlink",
+     "type": "INTEGER"
+    },
+    {
+     "name": "link_target",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:788",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "sysctl",
+   "group": "hardware",
+   "description": "Parâmetros do kernel (/proc/sys).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "current_value",
+     "type": "TEXT"
+    },
+    {
+     "name": "subsystem",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "name"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostinfo.rs:71",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Use WHERE name = '...' para ler um parâmetro sem varrer tudo."
+  },
+  {
+   "name": "cpu_info",
+   "group": "hardware",
+   "description": "Processadores (/proc/cpuinfo).",
+   "columns": [
+    {
+     "name": "processor",
+     "type": "INTEGER"
+    },
+    {
+     "name": "architecture",
+     "type": "TEXT"
+    },
+    {
+     "name": "vendor",
+     "type": "TEXT"
+    },
+    {
+     "name": "model_name",
+     "type": "TEXT"
+    },
+    {
+     "name": "cpu_family",
+     "type": "TEXT"
+    },
+    {
+     "name": "model",
+     "type": "TEXT"
+    },
+    {
+     "name": "stepping",
+     "type": "TEXT"
+    },
+    {
+     "name": "mhz",
+     "type": "DOUBLE"
+    },
+    {
+     "name": "cache_size",
+     "type": "TEXT"
+    },
+    {
+     "name": "physical_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "core_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "implementer",
+     "type": "TEXT"
+    },
+    {
+     "name": "part",
+     "type": "TEXT"
+    },
+    {
+     "name": "bogomips",
+     "type": "DOUBLE"
+    },
+    {
+     "name": "features",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostinfo.rs:146",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "memory_info",
+   "group": "hardware",
+   "description": "Memória e swap (/proc/meminfo), em bytes.",
+   "columns": [
+    {
+     "name": "memory_total",
+     "type": "BIGINT"
+    },
+    {
+     "name": "memory_free",
+     "type": "BIGINT"
+    },
+    {
+     "name": "memory_available",
+     "type": "BIGINT"
+    },
+    {
+     "name": "buffers",
+     "type": "BIGINT"
+    },
+    {
+     "name": "cached",
+     "type": "BIGINT"
+    },
+    {
+     "name": "swap_cached",
+     "type": "BIGINT"
+    },
+    {
+     "name": "active",
+     "type": "BIGINT"
+    },
+    {
+     "name": "inactive",
+     "type": "BIGINT"
+    },
+    {
+     "name": "swap_total",
+     "type": "BIGINT"
+    },
+    {
+     "name": "swap_free",
+     "type": "BIGINT"
+    },
+    {
+     "name": "dirty",
+     "type": "BIGINT"
+    },
+    {
+     "name": "shmem",
+     "type": "BIGINT"
+    },
+    {
+     "name": "slab",
+     "type": "BIGINT"
+    },
+    {
+     "name": "hugepages_total",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostinfo.rs:212",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "block_devices",
+   "group": "hardware",
+   "description": "Discos e partições (/sys/block).",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "parent",
+     "type": "TEXT"
+    },
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "size_bytes",
+     "type": "BIGINT"
+    },
+    {
+     "name": "removable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "read_only",
+     "type": "INTEGER"
+    },
+    {
+     "name": "rotational",
+     "type": "INTEGER"
+    },
+    {
+     "name": "vendor",
+     "type": "TEXT"
+    },
+    {
+     "name": "model",
+     "type": "TEXT"
+    },
+    {
+     "name": "major_minor",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostinfo.rs:256",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "usb_devices",
+   "group": "hardware",
+   "description": "Dispositivos USB conectados.",
+   "columns": [
+    {
+     "name": "bus_device",
+     "type": "TEXT"
+    },
+    {
+     "name": "vendor_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "product_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "manufacturer",
+     "type": "TEXT"
+    },
+    {
+     "name": "product",
+     "type": "TEXT"
+    },
+    {
+     "name": "serial",
+     "type": "TEXT"
+    },
+    {
+     "name": "device_class",
+     "type": "TEXT"
+    },
+    {
+     "name": "usb_version",
+     "type": "TEXT"
+    },
+    {
+     "name": "speed_mbps",
+     "type": "TEXT"
+    },
+    {
+     "name": "busnum",
+     "type": "INTEGER"
+    },
+    {
+     "name": "devnum",
+     "type": "INTEGER"
+    },
+    {
+     "name": "removable",
+     "type": "TEXT"
+    },
+    {
+     "name": "authorized",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostinfo.rs:320",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "pci_devices",
+   "group": "hardware",
+   "description": "Dispositivos PCI e driver.",
+   "columns": [
+    {
+     "name": "pci_slot",
+     "type": "TEXT"
+    },
+    {
+     "name": "vendor_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "device_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "class",
+     "type": "TEXT"
+    },
+    {
+     "name": "subsystem_vendor_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "subsystem_device_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "revision",
+     "type": "TEXT"
+    },
+    {
+     "name": "driver",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostinfo.rs:370",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "sysfs_modules",
+   "group": "hardware",
+   "description": "Módulos em /sys/module comparados com /proc/modules.",
+   "columns": [
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "initstate",
+     "type": "TEXT"
+    },
+    {
+     "name": "refcnt",
+     "type": "BIGINT"
+    },
+    {
+     "name": "taint",
+     "type": "TEXT"
+    },
+    {
+     "name": "in_proc_modules",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostinfo.rs:413",
+   "needs": [],
+   "privilege": "none",
+   "notes": "in_proc_modules = 0 em módulo 'live' indica módulo oculto (rootkit LKM)."
+  },
+  {
+   "name": "process_namespaces",
+   "group": "runtime",
+   "description": "Namespaces, cgroup e container de cada processo.",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "mnt_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "pid_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "net_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uts_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "ipc_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "cgroup_namespace",
+     "type": "BIGINT"
+    },
+    {
+     "name": "cgroup_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "container_runtime",
+     "type": "TEXT"
+    },
+    {
+     "name": "container_id",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/runtime.rs:101",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Sem root os namespaces de processos alheios vêm NULL."
+  },
+  {
+   "name": "process_security",
+   "group": "runtime",
+   "description": "Capabilities, seccomp, no_new_privs e TTY de cada processo.",
+   "columns": [
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "euid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "session",
+     "type": "BIGINT"
+    },
+    {
+     "name": "tty_nr",
+     "type": "BIGINT"
+    },
+    {
+     "name": "has_tty",
+     "type": "INTEGER"
+    },
+    {
+     "name": "kernel_thread",
+     "type": "INTEGER"
+    },
+    {
+     "name": "no_new_privs",
+     "type": "INTEGER"
+    },
+    {
+     "name": "seccomp",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cap_inheritable",
+     "type": "TEXT"
+    },
+    {
+     "name": "cap_permitted",
+     "type": "TEXT"
+    },
+    {
+     "name": "cap_effective",
+     "type": "TEXT"
+    },
+    {
+     "name": "cap_bounding",
+     "type": "TEXT"
+    },
+    {
+     "name": "cap_ambient",
+     "type": "TEXT"
+    },
+    {
+     "name": "cap_effective_count",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cap_full",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cap_effective_names",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "pid"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/runtime.rs:190",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": null
+  },
+  {
+   "name": "file_capabilities",
+   "group": "runtime",
+   "description": "Binários com capabilities de arquivo (security.capability).",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "permitted",
+     "type": "TEXT"
+    },
+    {
+     "name": "inheritable",
+     "type": "TEXT"
+    },
+    {
+     "name": "effective_flag",
+     "type": "INTEGER"
+    },
+    {
+     "name": "permitted_names",
+     "type": "TEXT"
+    },
+    {
+     "name": "dangerous",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/runtime.rs:339",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Varredura de disco: custo alto."
+  },
+  {
+   "name": "unix_listeners",
+   "group": "runtime",
+   "description": "Sockets UNIX em escuta (inclui sockets de runtimes de container).",
+   "columns": [
+    {
+     "name": "inode",
+     "type": "BIGINT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "is_abstract",
+     "type": "INTEGER"
+    },
+    {
+     "name": "socket_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "gid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "world_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "group_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "runtime_socket",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/runtime.rs:383",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "cron_jobs",
+   "group": "persistence",
+   "description": "Agendamentos cron/anacron/at com rótulos suspeitos.",
+   "columns": [
+    {
+     "name": "source_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "line_no",
+     "type": "INTEGER"
+    },
+    {
+     "name": "schedule",
+     "type": "TEXT"
+    },
+    {
+     "name": "command",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "file_mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "file_uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "file_mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "world_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "suspicious",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostpersist.rs:106",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Jobs 'at' saem só com metadados; crontabs de usuário exigem root."
+  },
+  {
+   "name": "systemd_timers",
+   "group": "persistence",
+   "description": "Timers do systemd (sistema e usuário), lidos dos arquivos de unidade.",
+   "columns": [
+    {
+     "name": "id",
+     "type": "TEXT"
+    },
+    {
+     "name": "unit",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "on_calendar",
+     "type": "TEXT"
+    },
+    {
+     "name": "on_boot_sec",
+     "type": "TEXT"
+    },
+    {
+     "name": "on_startup_sec",
+     "type": "TEXT"
+    },
+    {
+     "name": "on_active_sec",
+     "type": "TEXT"
+    },
+    {
+     "name": "on_unit_active_sec",
+     "type": "TEXT"
+    },
+    {
+     "name": "persistent",
+     "type": "TEXT"
+    },
+    {
+     "name": "unit_file_state",
+     "type": "TEXT"
+    },
+    {
+     "name": "fragment_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostpersist.rs:269",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "systemd_service_exec",
+   "group": "persistence",
+   "description": "Diretivas Exec* das unidades de serviço (inclui drop-ins).",
+   "columns": [
+    {
+     "name": "unit",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "directive",
+     "type": "TEXT"
+    },
+    {
+     "name": "command",
+     "type": "TEXT"
+    },
+    {
+     "name": "exec_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "exec_unusual_path",
+     "type": "INTEGER"
+    },
+    {
+     "name": "service_user",
+     "type": "TEXT"
+    },
+    {
+     "name": "wanted_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "dropin",
+     "type": "INTEGER"
+    },
+    {
+     "name": "fragment_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "suspicious",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostpersist.rs:348",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "suspicious traz rótulos (curl_pipe_shell, dev_tcp, tmp_path...)."
+  },
+  {
+   "name": "shell_history",
+   "group": "persistence",
+   "description": "Metadados dos históricos de shell (nunca os comandos).",
+   "columns": [
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "history_file",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "is_symlink",
+     "type": "INTEGER"
+    },
+    {
+     "name": "link_target",
+     "type": "TEXT"
+    },
+    {
+     "name": "is_dev_null",
+     "type": "INTEGER"
+    },
+    {
+     "name": "is_empty",
+     "type": "INTEGER"
+    },
+    {
+     "name": "world_readable",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostpersist.rs:443",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Conteúdo nunca é lido. Afetada por ProtectHome=true."
+  },
+  {
+   "name": "ld_so_preload",
+   "group": "persistence",
+   "description": "Entradas de /etc/ld.so.preload e ld.so.conf com SHA-256.",
+   "columns": [
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "line_no",
+     "type": "INTEGER"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "present",
+     "type": "INTEGER"
+    },
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "world_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "unusual_dir",
+     "type": "INTEGER"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostpersist.rs:500",
+   "needs": [],
+   "privilege": "none",
+   "notes": null
+  },
+  {
+   "name": "persistence_files",
+   "group": "persistence",
+   "description": "Arquivos de persistência (shell, boot, udev, PAM, modprobe, hooks de pacote, Python): hash e rótulos.",
+   "columns": [
+    {
+     "name": "category",
+     "type": "TEXT"
+    },
+    {
+     "name": "subtype",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "ctime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "owner_uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "world_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "is_symlink",
+     "type": "INTEGER"
+    },
+    {
+     "name": "link_target",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "suspicious",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "category"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostpersist.rs:690",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Use WHERE category = '...' (shell_startup, boot_scripts, boot_hooks, modprobe, udev_rules, pam, pkg_hooks...) para ler só uma categoria. Nenhuma linha do arquivo sai, só SHA-256 e rótulos em suspicious."
+  },
+  {
+   "name": "log_files",
+   "group": "persistence",
+   "description": "Arquivos de log em /var/log: tamanho, idade, modo, symlink para /dev/null.",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "age_secs",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "is_symlink",
+     "type": "INTEGER"
+    },
+    {
+     "name": "link_target",
+     "type": "TEXT"
+    },
+    {
+     "name": "is_dev_null",
+     "type": "INTEGER"
+    },
+    {
+     "name": "is_empty",
+     "type": "INTEGER"
+    },
+    {
+     "name": "world_writable",
+     "type": "INTEGER"
+    },
+    {
+     "name": "critical",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/hostpersist.rs:785",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": null
+  },
+  {
+   "name": "pragma_table_info",
+   "group": "meta",
+   "description": "Colunas de uma tabela do agente.",
+   "columns": [
+    {
+     "name": "cid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "type",
+     "type": "TEXT"
+    },
+    {
+     "name": "notnull",
+     "type": "BIGINT"
+    },
+    {
+     "name": "dflt_value",
+     "type": "TEXT"
+    },
+    {
+     "name": "pk",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [
+    {
+     "name": "arg",
+     "type": "TEXT"
+    },
+    {
+     "name": "schema",
+     "type": "TEXT"
+    }
+   ],
+   "required_any": [
+    "arg"
+   ],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/meta.rs:24",
+   "needs": [],
+   "privilege": "none",
+   "notes": "Exige arg = '<tabela>', ex.: SELECT name, type FROM pragma_table_info WHERE arg = 'processes'."
+  }
+ ]
+}
