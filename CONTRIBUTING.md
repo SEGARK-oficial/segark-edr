@@ -17,7 +17,8 @@ their code is maintained separately.
 
 - **Security issues:** never in a public issue or pull request. See [SECURITY.md](SECURITY.md).
 - **Larger changes:** open an issue first, so we can agree on the approach before you invest time.
-- **Questions:** open an issue with the *question* template.
+- **Questions:** check the administrator guide at [docs.segark.com/edr](https://docs.segark.com/en/edr) first, then
+  open an issue with the *question* template.
 
 ## Development setup
 

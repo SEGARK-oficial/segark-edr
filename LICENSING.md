@@ -1,7 +1,7 @@
 # Licenciamento / Licensing
 
-Resumo em linguagem simples. **O texto que vale é o [LICENSE](LICENSE)** (Elastic License 2.0);
-em caso de divergência, o LICENSE prevalece. / Plain-language summary. **The binding text is
+Resumo dos termos de uso. **O texto que vale é o [LICENSE](LICENSE)** (Elastic License 2.0);
+em caso de divergência, o LICENSE prevalece. / Summary of the terms. **The binding text is
 [LICENSE](LICENSE)** (Elastic License 2.0); if this page and LICENSE disagree, LICENSE wins.
 
 Licenciante / Licensor: **Segark Consulting LTDA** (CNPJ 64.471.727/0001-30).
@@ -9,7 +9,7 @@ Contato / Contact: **support@segark.com**.
 
 ## Português
 
-### A plataforma (este repositório) — Elastic License 2.0
+### A plataforma (este repositório): Elastic License 2.0
 
 **Pode:**
 
@@ -49,7 +49,7 @@ também é distribuído como imagem de contêiner pronta.
 
 ## English
 
-### The platform (this repository) — Elastic License 2.0
+### The platform (this repository): Elastic License 2.0
 
 **You may:**
 
