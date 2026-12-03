@@ -24,9 +24,16 @@ from openedr.settings import get_settings
 from openedr.timeutil import utc_now
 from tests.conftest import auth, enroll, feed_request, login, make_enrollment_token, make_tenant, make_user
 
-CASES = json.loads(
-    (Path(__file__).resolve().parents[2] / "signer" / "tests" / "data" / "fim_cases.json").read_text("utf-8")
-)
+# The grammar vectors shared with the signer. The signer's copy (signer/tests/data/fim_cases.json) is the source;
+# this one keeps the backend tests whole in the public source tree, which has no signer/.
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "fim_cases.json"
+SIGNER_CASES = Path(__file__).resolve().parents[2] / "signer" / "tests" / "data" / "fim_cases.json"
+CASES = json.loads(FIXTURE.read_text("utf-8"))
+
+
+@pytest.mark.skipif(not SIGNER_CASES.is_file(), reason="signer source not in this tree (public source)")
+def test_fim_vectors_match_the_signer() -> None:
+    assert json.loads(SIGNER_CASES.read_text("utf-8")) == CASES, "copy signer/tests/data/fim_cases.json to fixtures/"
 
 
 # ------------------------------------------------------------------------------ grammar (mirror of sensor_wire::fim)

@@ -1,0 +1,1153 @@
+{
+ "comment": "Chunk fim cases shared by signer/tests/policy.rs (the agent's sensor_wire::fim parser) and backend/tests/test_fim.py (the Python mirror): both must agree on every case.",
+ "valid": [
+  {
+   "v": 1,
+   "enabled": false
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "default_rules": false,
+   "include": [],
+   "exclude": [],
+   "limits": {
+    "max_events_per_sec": 1,
+    "hash_max_bytes": 0,
+    "store_max_records": 1000
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "max_events_per_sec": 1000,
+    "hash_max_bytes": 268435456,
+    "store_max_records": 1000000
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\inetpub\\wwwroot",
+     "recursive": true,
+     "extensions": [
+      "aspx",
+      "config"
+     ],
+     "values": true,
+     "alert": false
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%SYSTEMROOT%\\System32\\Drivers\\",
+     "recursive": false
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%userprofile%\\AppData\\Roaming\\*\\Startup"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "c:\\"
+    },
+    {
+     "kind": "file",
+     "path": "D:"
+    },
+    {
+     "kind": "file",
+     "path": "%SystemDrive%"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%ProgramFiles(x86)%\\App"
+    },
+    {
+     "kind": "file",
+     "path": "C:\\a?c"
+    },
+    {
+     "kind": "file",
+     "path": "C:\\inetpub\\wwwroot\\*.config"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%PUBLIC%\\x"
+    },
+    {
+     "kind": "file",
+     "path": "%ALLUSERSPROFILE%\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      "ps1",
+      "a_b",
+      "x-y",
+      "ABCDEFGHIJKLMNOP"
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\Vendor\\App",
+     "values": true,
+     "alert": true
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKCR\\*\\shellex\\ContextMenuHandlers"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "hkcu\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+     "recursive": false,
+     "values": false
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKU\\.DEFAULT\\Software"
+    },
+    {
+     "kind": "registry",
+     "path": "HKU\\S-1-5-21-1-2-3-1001\\Software"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon",
+     "recursive": false,
+     "value": "Shell"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "recursive": false,
+     "value": ""
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "recursive": false,
+     "value": null
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "exclude": [
+    {
+     "kind": "file",
+     "path": "%SystemRoot%\\System32\\LogFiles",
+     "recursive": true,
+     "alert": false
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "exclude": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\VSS\\Diag"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "recursive": false,
+     "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      "e0",
+      "e1",
+      "e2",
+      "e3",
+      "e4",
+      "e5",
+      "e6",
+      "e7",
+      "e8",
+      "e9",
+      "e10",
+      "e11",
+      "e12",
+      "e13",
+      "e14",
+      "e15",
+      "e16",
+      "e17",
+      "e18",
+      "e19",
+      "e20",
+      "e21",
+      "e22",
+      "e23",
+      "e24",
+      "e25",
+      "e26",
+      "e27",
+      "e28",
+      "e29",
+      "e30",
+      "e31"
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\Dados\\Relatório Ação"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKCU"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKCR"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\Ünïcødé ключ"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "exclude": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      "log"
+     ]
+    }
+   ]
+  }
+ ],
+ "refused": [
+  {
+   "v": 2,
+   "enabled": true
+  },
+  {
+   "v": 1
+  },
+  {
+   "v": "1",
+   "enabled": true
+  },
+  {
+   "v": 1,
+   "enabled": "true"
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "extra": 1
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "bogus": 1
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "disk",
+     "path": "C:\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "path": "C:\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "max_events_per_sec": 0
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "max_events_per_sec": 1001
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "hash_max_bytes": 268435457
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "hash_max_bytes": -1
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "store_max_records": 999
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "store_max_records": 1000001
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "store_max_records": 10000,
+    "x": 1
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "value": "v"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "values": false
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "extensions": [
+      "exe"
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "value": "Shell"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "recursive": false,
+     "value": "Shell",
+     "values": false
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "recursive": false,
+     "value": "a\u0001"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "exclude": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "alert": true
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      ".exe"
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      ""
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      "a.b"
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      "ABCDEFGHIJKLMNOPQ"
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": ""
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "relative\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "\\\\server\\share"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "\\\\?\\C:\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:/x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a\\..\\b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\.\\b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a\\\\b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\**\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a:b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\PROGRA~1\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x."
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x "
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%TEMP%\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%APPDATA%\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%SystemRoot%x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a|b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a\"b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a\u0007b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKCC\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\a\\\\b"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKU\\bob\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKU"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "SOFTWARE\\x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\a\u0007"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "recursive": false,
+     "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": [
+      "e0",
+      "e1",
+      "e2",
+      "e3",
+      "e4",
+      "e5",
+      "e6",
+      "e7",
+      "e8",
+      "e9",
+      "e10",
+      "e11",
+      "e12",
+      "e13",
+      "e14",
+      "e15",
+      "e16",
+      "e17",
+      "e18",
+      "e19",
+      "e20",
+      "e21",
+      "e22",
+      "e23",
+      "e24",
+      "e25",
+      "e26",
+      "e27",
+      "e28",
+      "e29",
+      "e30",
+      "e31",
+      "e32"
+     ]
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a\\a"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "max_events_per_sec": true
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "hash_max_bytes": 1.0
+   }
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "limits": {
+    "store_max_records": 4294967296000
+   }
+  },
+  {
+   "v": 1,
+   "enabled": 1
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "default_rules": null
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": null
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "recursive": null
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "extensions": null
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "alert": "false"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\x",
+     "value": null,
+     "values": null
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKLM\\SOFTWARE\\X",
+     "recursive": false,
+     "value": "a"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\ab"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%UserProfile%x"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "%UserProfile"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "registry",
+     "path": "HKU\\S-1-5-21-x.y\\Software"
+    }
+   ]
+  },
+  {
+   "v": 1,
+   "enabled": true,
+   "include": [
+    {
+     "kind": "file",
+     "path": "C:\\a~1b"
+    }
+   ]
+  }
+ ]
+}

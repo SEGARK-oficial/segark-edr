@@ -717,7 +717,10 @@ def test_the_gateway_serves_only_signed_catalogs_that_the_updater_accepts(upd, s
 def _signer_catalog_select() -> str:
     """The query openedr-signer runs to find the catalogs to sign (signer/src/db.rs CATALOG_SELECT), with
     its two parameters as SQLAlchemy binds: ``:kid`` (the current update key id), ``:skip`` (ids to skip)."""
-    src = (Path(__file__).resolve().parents[2] / "signer" / "src" / "db.rs").read_text()
+    db_rs = Path(__file__).resolve().parents[2] / "signer" / "src" / "db.rs"
+    if not db_rs.is_file():
+        pytest.skip("signer source not in this tree (public source): the signer's query is checked privately")
+    src = db_rs.read_text()
     found = re.search(r'const CATALOG_SELECT: &str = "\\\n(.*?)";', src, re.S)
     assert found, "CATALOG_SELECT not found in signer/src/db.rs"
     sql = found.group(1)

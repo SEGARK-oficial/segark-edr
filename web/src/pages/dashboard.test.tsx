@@ -140,7 +140,12 @@ describe('Painel', () => {
 
     await user.click(await screen.findByRole('button', { name: /6 detecções.*Filtrar este período/ }));
     expect(await screen.findByRole('heading', { name: 'Detecções', level: 1 })).toBeInTheDocument();
-    const list = mock.to('GET', '/api/alerts').at(-1)!;
+    // The heading can render before the list request goes out (a loaded runner): wait for the request itself.
+    const list = await vi.waitFor(() => {
+      const last = mock.to('GET', '/api/alerts').at(-1);
+      expect(last).toBeDefined();
+      return last!;
+    });
     expect(list.query.get('from')).toBe('2026-10-21T00:00:00.000Z');
     expect(list.query.get('to')).toBe('2026-10-22T00:00:00.000Z');
     expect(list.query.has('status')).toBe(false);
