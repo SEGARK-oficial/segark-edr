@@ -156,7 +156,7 @@ Threat protection → section **Autoproteção**, three new fields in `self_prot
 |---|---|---|---|
 | `integrity_self_heal` ("Autorreparo") | bool | `true` (D12) | When the hourly verify finds a deviated binary, unit or our drop-in, the root `sensor-repair` reinstalls the agent from the **signed payload it kept at install/promote time** (never from the tampered disk) and restarts the services. Admin conffiles and site files are not touched. Never runs on hosts in `package` update mode |
 | `integrity_self_heal_max_per_24h` ("Máximo de reparos em 24 horas") | 0..4 | `1` | Attempts per 24 h (each one restarts the agent); 0 turns self-heal off |
-| `mode` ("Proteção dos arquivos e processos do agente") | `off` / `audit` / `enforce` | `audit` | Kernel anti-tamper: `audit` records and alerts, `enforce` denies writes, unlink, rename, attribute changes and fatal signals against the agent (BPF-LSM; without it, only writes through fanotify) |
+| `mode` ("Proteção dos arquivos e processos do agente") | `off` / `audit` / `enforce` | `audit` (schema); `enforce` in the recommended policy | Kernel anti-tamper: `audit` records and alerts, `enforce` denies writes, unlink, rename, attribute changes and fatal signals against the agent (BPF-LSM; without it, only writes through fanotify) |
 
 **Compatibility.** The agent parses the chunk strictly: an agent before K5 would refuse the new keys (and then its
 `uninstall` would treat the unreadable chunk as "token required"). So the compiler sends the §15.1 chunk

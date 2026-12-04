@@ -35,7 +35,8 @@ Proteção contra ameaças → seção **Proteção contra ransomware (RansomGua
   faixa, número que não é inteiro JSON (`5.0`, `"5"`, `true`) ou item repetido recusam a versão, com mensagem que
   nomeia o campo. O chunk é guardado com todos os campos explícitos e tem no máximo 64 KiB.
 * Mudar `mode` ou `rollback`, ou incluir exclusão de caminho, thumbprint ou item de `never_block`, é mudança
-  arriscada: a publicação exige um segundo administrador (quatro olhos, como as outras opções de proteção).
+  arriscada: quando a organização liga a aprovação de um segundo administrador (desligada por padrão,
+  docs/SECURITY.md), a publicação exige essa segunda aprovação, como as outras opções de proteção.
 * Versão salva antes da seção existir compila para o chunk `off`.
 
 ### 1.1 Linux: bloqueio só com o motor seguro (`ransomguardSafe="2"`)
