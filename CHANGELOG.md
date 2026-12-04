@@ -4,6 +4,13 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Contributing
+
+- Contributions are accepted under the [Contributor License Agreement](CLA.md), signed once through the CLA bot on the
+  first pull request; it replaces the DCO sign-off.
+
 ## [1.0.1] - 2026-12-03
 
 ### Documentation

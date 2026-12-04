@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] Commits are signed off (`git commit -s`, DCO).
+- [ ] I have signed the [CLA](https://github.com/SEGARK-oficial/segark-edr/blob/main/CLA.md) (the bot asks on your first pull request).
 - [ ] Tests cover the new behaviour or the fixed bug.
 - [ ] Docs updated (`docs/features/`, `docs/OPERATIONS.md`) when behaviour or operations change.
 - [ ] No secrets, real hostnames, IP addresses or customer data (fixtures included).

@@ -245,7 +245,8 @@ signer are distributed as signed binaries under the SEGARK agent EULA. Summary o
 ## Contributing
 
 Issues and pull requests are welcome; see [`CONTRIBUTING.md`](CONTRIBUTING.md) and the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+[Code of Conduct](CODE_OF_CONDUCT.md). Pull requests need the [Contributor License Agreement](CLA.md), signed once
+through the CLA bot.
 
 ---
 
