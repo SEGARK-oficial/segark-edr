@@ -49,16 +49,15 @@ e2e/run.sh ci-smoke
   fixtures: use synthetic names and the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`,
   `203.0.113.0/24`).
 
-## Sign-off (DCO)
+## Contributor License Agreement (CLA)
 
-Every commit must carry a `Signed-off-by` line (`git commit -s`), certifying the
-[Developer Certificate of Origin 1.1](https://developercertificate.org/): that you wrote the change or have
-the right to submit it under this repository's license.
+Before your first pull request can be accepted, sign the [Contributor License Agreement](CLA.md). The CLA bot comments
+on the pull request with instructions: you sign by replying with the sentence it gives you, once for all your future
+contributions.
 
-## License of contributions
-
-By contributing, you agree that your contribution is licensed under the [Elastic License 2.0](LICENSE), the
-license of this repository.
+You keep the copyright in your contribution. The CLA lets SEGARK distribute it under the terms SEGARK offers for the
+platform (the Elastic License 2.0 here, and its commercial and partner licenses), which a contribution received only
+under the Elastic License 2.0 would not allow.
 
 ## Code of conduct
 
