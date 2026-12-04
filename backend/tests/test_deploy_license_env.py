@@ -37,7 +37,6 @@ READS = {
     "OPENEDR_LICENSE_PUBLIC_KEYS": {"api", "gateway", "release-sync", "intel-feed"},
     # the console view and the import authorization (release-sync, and the feed's credential)
     "OPENEDR_MAINTENANCE_PUBLIC_KEYS": {"api", "release-sync", "intel-feed"},
-    "OPENEDR_LICENSE_SIGNUP_URL": {"api", "release-sync"},  # the console banner and the importer's message
     "OPENEDR_ENROLL_RETRY_WINDOW_S": {"gateway"},  # POST /enroll, lost-answer retry
 }
 

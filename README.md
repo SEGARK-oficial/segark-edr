@@ -7,10 +7,13 @@
   <a href="https://github.com/SEGARK-oficial/segark-edr/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/SEGARK-oficial/segark-edr/ci.yml?branch=main&label=ci"></a>
   <a href="LICENSE"><img alt="License: Elastic License 2.0" src="https://img.shields.io/badge/license-Elastic%20License%202.0-0f2742"></a>
   <a href="https://docs.segark.com/en/edr"><img alt="Docs" src="https://img.shields.io/badge/docs-docs.segark.com-1e3a5f"></a>
+  <a href="https://www.segark.com/en/edr"><img alt="Website" src="https://img.shields.io/badge/website-segark.com%2Fedr-1e3a5f"></a>
 </p>
 
 <p align="center">
+  <a href="https://www.segark.com/en/edr"><b>Website</b></a> ·
   <a href="https://docs.segark.com/en/edr"><b>Documentation</b></a> ·
+  <a href="#how-it-compares">Comparison</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#security">Security</a> ·
@@ -24,6 +27,9 @@ SEGARK EDR is an endpoint detection and response platform that you install on yo
 This repository holds the platform: the web console, the management API, the gateway the endpoint agents
 connect to, and the telemetry store. The Linux and Windows agents are distributed separately as signed
 packages.
+
+Product overview, plans and sign-up: [segark.com/edr](https://www.segark.com/en/edr)
+([Português](https://www.segark.com/pt-br/edr), [Español](https://www.segark.com/es/edr)).
 
 ## Documentation
 
@@ -56,47 +62,109 @@ This repository keeps the technical reference for operators and contributors:
 - **Response actions:** remote shell, kill process, delete and collect files, quarantine and restore, host and
   container network isolation, optional approval by a second administrator.
 - **Fleet management:** one-line installer, release rings, signed update catalogs per architecture, detection
-  content rings with automatic rollback.
+  content rings that pause and ask an administrator to roll back a rule that misbehaves.
 - **Policies** for servers and workstations, device groups, versioned publishing, desired and applied state per
   host.
 - **Agent protection:** uninstall token, certificate pinning, tamper and silenced-sensor alerts, device identity
   with clone detection.
 - **Integrations:** REST API `/api/v1` with service accounts, scopes and rate limits.
 
+<!-- comparison:start -->
+## How it compares
+
+Four widely used EDRs, compared on what decides where your data lives and what you pay.
+Their columns come from each vendor's own pages, read on 2026-12-03 (sources below); prices and plans change, so check
+them before deciding.
+
+| | SEGARK EDR | Sophos Endpoint / EDR | CrowdStrike Falcon | Microsoft Defender for Endpoint | Kaspersky Next EDR |
+|---|---|---|---|---|---|
+| Management console | Your servers (Docker Compose) | Vendor cloud only [1] | Vendor cloud only [5] | Vendor cloud only [8] | Vendor cloud, or on-premises with Kaspersky Security Center [12] |
+| Where telemetry is stored | Your servers | Sophos data centers; São Paulo region available [2] | CrowdStrike cloud (US, EU, government and some national regions; no Brazil region listed) [5] | Microsoft Azure (EU, UK, US, Australia, Switzerland, India, UAE; no Brazil) [9] | Kaspersky cloud (Brazil region for EDR Expert) or your servers [13] |
+| Platform source code | Public, Elastic License 2.0 | Not published | Not published | Not published | Not published; reviewable in Transparency Centers [14] |
+| Entry price with EDR (list) | Free up to 50 endpoints, then US$2 per endpoint/month | Not published [3] | Falcon Enterprise: US$184.99 per device/year (Go and Pro do not include EDR) [6] | Defender for Business: US$3 per user/month, up to 300 users; servers licensed separately [10] | Not published [15] |
+| Telemetry kept at entry tier | 90 days of telemetry, 365 days of detections, on your storage | Up to 30 days (EDR), 90 days (XDR) [4] | 7 days (Insight XDR) [7] | 30 days of advanced hunting (Plan 2) [11] | 30 days (EDR Expert, cloud) [16] |
+| Threat hunting | SQL over the data lake, plus live SQL queries on endpoints | Live SQL on endpoints; own query language on the data lake [4] | CrowdStrike Query Language [7] | KQL [11] | Own query syntax [16] |
+| Agents | Windows, Linux | Windows, Linux, macOS | Windows, Linux, macOS | Windows, Linux, macOS, mobile | Windows, Linux, macOS |
+
+**Where SEGARK EDR fits.** Teams that need the console and every byte of telemetry inside their own network (LGPD,
+contracts, regulated sectors, isolated networks), that want to read the code they run, and that want a price they can
+plan without a sales call.
+
+**Where the others are ahead today.** macOS and mobile agents, managed detection and response services, long
+independent test records and large threat intelligence teams. On Windows, SEGARK EDR runs alongside the built-in
+antivirus. If you need those, evaluate them side by side with us.
+
+<details>
+<summary>Sources (read 2026-12-03)</summary>
+
+1. Sophos, cloud management console: https://www.sophos.com/en-us/products/endpoint-antivirus/it-security-operations ; Sophos Enterprise Console retired on 2023-07-20: https://www.sophos.com/en-us/content/product-lifecycle
+2. Sophos Central regions: https://docs.sophos.com/central/customer/help/en-US/LicensingGuide/RegionSpecificProducts/ ; Brazil data center: https://www.sophos.com/en-us/press/press-releases/2022/05/sophos-opens-data-center-in-brazil
+3. Sophos, how to buy (quote only): https://www.sophos.com/en-us/products/endpoint-security/how-to-buy
+4. Sophos Data Lake storage limits: https://docs.sophos.com/central/customer/help/en-us/ManageYourProducts/ThreatAnalysisCenter/LiveDiscover/DataLakeStorageLimits/index.html ; Data Lake search: https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Search/DataLakeSearch/ ; live endpoint search: https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Search/LiveEndpointSearch/
+5. CrowdStrike FAQ ("no on-premises equipment"): https://www.crowdstrike.com/en-us/products/faq/ ; regions in the official SDK: https://github.com/CrowdStrike/gofalcon/blob/main/falcon/cloud.go ; regional clouds: https://www.crowdstrike.com/en-us/press-releases/crowdstrike-announces-new-regional-clouds-to-expand-secure-data-sovereignty/
+6. CrowdStrike pricing: https://www.crowdstrike.com/en-us/pricing/
+7. Falcon Next-Gen SIEM data sheet (Insight XDR retention): https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/documents/pdfs/data-sheets/Transform-your-SOC-with-Falcon-Next-Gen-SIEM.pdf ; CQL course syllabus: https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/documents/pdfs/crowdstrike-university/csu-cql-201-course-syllabus.pdf
+8. Defender for Endpoint minimum requirements: https://learn.microsoft.com/en-us/defender-endpoint/minimum-requirements
+9. Defender for Endpoint data storage: https://learn.microsoft.com/en-us/defender-endpoint/data-storage-privacy
+10. Defender for Business: https://www.microsoft.com/en-us/security/business/endpoint-security/microsoft-defender-business ; server licenses: https://learn.microsoft.com/en-us/defender-business/mdb-faq
+11. Advanced hunting: https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-overview
+12. Kaspersky Next EDR Optimum management: https://support.kaspersky.com/KEDR_Optimum/4.0/en-US/216855.htm ; EDR Expert on-premises: https://support.kaspersky.com/help/KEDR_Expert_on_prem/8.0/en-US/249211.htm
+13. Kaspersky EDR Expert cloud regions: https://support.kaspersky.com/kedr-expert/298546
+14. Kaspersky Global Transparency Initiative: https://www.kaspersky.com/about/transparency
+15. Kaspersky Next: https://www.kaspersky.com/next
+16. Kaspersky EDR Expert retention: https://support.kaspersky.com/KEDR_Expert/en-US/228505.htm ; query syntax: https://support.kaspersky.com/kedr-expert/229881
+
+Product names are trademarks of their owners, used only to identify the products compared. SEGARK prices:
+[LICENSING.md](LICENSING.md).
+</details>
+<!-- comparison:end -->
+
 ## Quick start
 
-Requirements: a Linux x86_64 server with Docker Engine and the Compose plugin, a DNS name for the agent
+Requirements: a Linux server (x86_64 or arm64) with Docker Engine and the Compose plugin, a DNS name for the agent
 gateway, and a SEGARK license (the [free tier](https://www.segark.com/en/signup) covers up to 50 endpoints).
 The step-by-step guide is
 [docs.segark.com/en/edr/instalacao/plataforma](https://docs.segark.com/en/edr/instalacao/plataforma).
 
 ```bash
-git clone --branch v1.0.0 https://github.com/SEGARK-oficial/segark-edr.git
+git clone --branch v1.0.1 https://github.com/SEGARK-oficial/segark-edr.git
 cd segark-edr/deploy
 
 docker build -t openedr/backend:dev ../backend
 cp .env.example .env && chmod 600 .env
-SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.0.0     # pin it by digest in production
+
+# Signer image, secrets and signing keys
+SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.0.1     # pin it by digest in production
 docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
 docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
-docker run --rm --network none "$SIGNER_IMAGE" gen-keys | grep -E '^OPENEDR_SIGNER_' >> .env
-#   gen-keys also prints "# KEEP OFFLINE" reserve seeds: store them offline, never in .env
+(umask 077; docker run --rm --network none "$SIGNER_IMAGE" gen-keys > signer-keys.offline)
+grep -E '^OPENEDR_SIGNER_' signer-keys.offline >> .env
+#   signer-keys.offline also holds the "# KEEP OFFLINE" reserve seeds: move it to offline storage
+#   (it is the only copy) and delete it from the server.
 
-./pki/gen-server-cert.sh pki/out edr.example.com
-#   copy the two printed pins and the gateway URL into .env:
-#   OPENEDR_PUBLIC_GATEWAY_URL=https://edr.example.com:9080
-#   OPENEDR_SPKI_PINS=["<spki_pin_primary>","<spki_pin_reserve>"]
+# Gateway certificate and pins: edit the existing lines of .env
+./pki/gen-server-cert.sh pki/out edr.example.com > pins.txt
+PRIMARY=$(sed -n 's/^spki_pin_primary=//p' pins.txt); RESERVE=$(sed -n 's/^spki_pin_reserve=//p' pins.txt)
+sed -i "s|^OPENEDR_PUBLIC_GATEWAY_URL=.*|OPENEDR_PUBLIC_GATEWAY_URL=https://edr.example.com:9080|" .env
+sed -i "s|^OPENEDR_SPKI_PINS=.*|OPENEDR_SPKI_PINS=[\"$PRIMARY\",\"$RESERVE\"]|" .env
+sed -i "s|^OPENEDR_NGINX_USER=.*|OPENEDR_NGINX_USER=$(id -u):$(id -g)|" .env    # nginx reads server.key (0600)
+#   back up pki/out with .env: agents pin server.key, losing it disconnects them all
 
 docker compose up -d
 docker compose run --rm migrate python -m openedr.cli bootstrap \
     --tenant-slug <slug> --tenant-name "<Company>" --admin-username <admin>
+#   prints the login (<admin>@<slug>) and a one-time password, shown only once
 ```
 
 Open `https://<server>:9443` (the console listens on `127.0.0.1` by default: use an SSH tunnel or see
-[ports and firewall](https://docs.segark.com/en/edr/rede/portas-e-firewall)). Sign in with the one-time password
-printed by `bootstrap`, choose a new password and enrol an authenticator app (required), then add your license
-and install the first agent from **Install**. Secrets, certificates, backups, upgrades, external databases and
-high availability are covered in [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+[ports and firewall](https://docs.segark.com/en/edr/rede/portas-e-firewall)). Sign in as `<admin>@<slug>` with the
+one-time password, choose a new password and enrol an authenticator app (required). Then import your license in
+**Administração › Licença** (the console is in Portuguese): without it no agent can enrol and no agent release is
+downloaded. Agent and detection content releases come from the SEGARK distribution server with that license,
+nothing to configure. Install the first agent from **Implantação** (deployment).
+
+Upgrades, backups, certificate renewal, external databases and high availability:
+[`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 
 Agents connect on port 9080 by default. To use 443, set `OPENEDR_AGENT_PORT=443` and a gateway URL without a
 port before installing agents; see [`docs/OPERATIONS.md`](docs/OPERATIONS.md#agent-port).
@@ -187,6 +255,9 @@ O SEGARK EDR é uma plataforma de detecção e resposta para endpoints que você
 infraestrutura. Este repositório contém a plataforma (console, API, gateway dos agentes e armazenamento da
 telemetria). Os agentes para Linux e Windows são distribuídos à parte, como pacotes assinados.
 
+- Página do produto, planos e cadastro: **[segark.com/pt-br/edr](https://www.segark.com/pt-br/edr)**.
+- Comparação com outros EDRs de mercado (onde ficam o console e os dados, código, preço,
+  retenção): [tabela](#how-it-compares), com as fontes de cada informação.
 - Documentação para administradores: **[docs.segark.com/edr](https://docs.segark.com/edr)** (instalação, primeiro
   acesso, portas, agentes, operação e solução de problemas).
 - Referência técnica de operação: [`docs/OPERATIONS.md`](docs/OPERATIONS.md); bancos em servidores próprios:

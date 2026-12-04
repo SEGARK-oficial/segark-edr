@@ -1,5 +1,5 @@
 # SEGARK EDR platform. Usage: see docs/OPERATIONS.md. External PostgreSQL/ClickHouse: docs/BANCO-EXTERNO.md. Every secret is mandatory (no defaults):
-#   cd deploy && cp .env.example .env && docker compose run --rm migrate python -m openedr.cli gen-secrets >> .env
+#   install: README "Quick start" (secrets with `docker run ... openedr.cli gen-secrets`, signer keys with `gen-keys`)
 name: openedr
 
 x-hardening: &hardening
@@ -125,7 +125,7 @@ services:
   # Prebuilt, signed image (docs/OPERATIONS.md "Signer image"); pin by digest in production.
   signer:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.0}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.1}
     command: ["run"]
     # The only container with private keys. No ports, internal network only.
     environment: &signer-env
@@ -167,7 +167,7 @@ services:
   # /home/nonroot is owned by the image user, so the named volume is writable by it.
   signer-keyrings:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.0}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.1}
     command: ["export-keyrings", "--out", "/home/nonroot"]
     environment: *signer-env
     volumes: ["keyrings:/home/nonroot"]
@@ -266,7 +266,6 @@ services:
       # and of the maintenance credential. The gateway and release-sync verify the same license: keep them equal.
       OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}
       OPENEDR_MAINTENANCE_PUBLIC_KEYS: ${OPENEDR_MAINTENANCE_PUBLIC_KEYS:-}
-      OPENEDR_LICENSE_SIGNUP_URL: ${OPENEDR_LICENSE_SIGNUP_URL:-https://www.segark.com/pt-br/signup}
     volumes:
       - "packages:/data/packages"
       - "collected-files:/data/collected"
@@ -342,7 +341,6 @@ services:
       # credential with this service's keyrings: the same keys as the API's.
       OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}
       OPENEDR_MAINTENANCE_PUBLIC_KEYS: ${OPENEDR_MAINTENANCE_PUBLIC_KEYS:-}
-      OPENEDR_LICENSE_SIGNUP_URL: ${OPENEDR_LICENSE_SIGNUP_URL:-https://www.segark.com/pt-br/signup}
     volumes:
       - "packages:/data/packages"
     tmpfs: ["/tmp"]

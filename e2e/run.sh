@@ -75,6 +75,9 @@ up() {
       echo "OPENEDR_FOUR_EYES_INDEPENDENCE_S=${E2E_FOUR_EYES_INDEPENDENCE_S:-60}"
       echo "OPENEDR_PUBLIC_GATEWAY_URL=${E2E_PUBLIC_GATEWAY_URL:-https://openedr-gateway:8443}"
       echo "OPENEDR_SPKI_PINS=[\"$primary\",\"$reserve\"]"
+      # Hermetic: production would download from the SEGARK distribution server; the e2e uploads its releases.
+      echo "OPENEDR_AGENT_RELEASE_INDEX_URL=off"
+      echo "OPENEDR_AGENT_RELEASE_CONTENT_INDEX_URL=off"
       docker run --rm --network none "openedr/backend:$TAG" python -m openedr.cli gen-secrets
       # The full output (with the "KEEP OFFLINE" reserve seeds) stays in the 0700 work dir so the
       # test can rotate keys; in production those seeds live offline.

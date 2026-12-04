@@ -6,6 +6,7 @@ them in their device status, so older agents keep working unchanged.
 
 | Platform (this repository) | Agent | Verified by |
 |---|---|---|
+| `1.0.1` | agent `3.2.0-dev.574` (`d6fb7e9`), signer `1.0.1` | `e2e/run.sh` with the real agent on every push to `main` |
 | `1.0.0` | agent `3.2.0-dev.574` (`d6fb7e9`), signer `1.0.0` | `e2e/run.sh` with the real agent on every push to `main` |
 | `remediation/r3` | agentd 3.0.0 (`6d152ee`) | `e2e/run.sh` (real agentd, console, disaster recovery) |
 | `remediation/r2` | `6d152ee` | `e2e/run.sh` (real agentd, disaster recovery) |

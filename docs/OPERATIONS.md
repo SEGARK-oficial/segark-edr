@@ -15,17 +15,28 @@ PostgreSQL and ClickHouse on your own servers, outside the stack (separate backu
 ```bash
 docker build -t openedr/backend:dev ../backend
 cp .env.example .env && chmod 600 .env
-SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.0.0   # or pin by digest (see "Signer image")
+
+# Signer image, secrets and signing keys
+SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.0.1     # or pin by digest (see "Signer image")
 docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
 docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
-docker run --rm --network none "$SIGNER_IMAGE" gen-keys | grep -E '^OPENEDR_SIGNER_' >> .env
-#   gen-keys also prints "# KEEP OFFLINE" reserve seeds: store them offline, never in .env
-./pki/gen-server-cert.sh pki/out <gateway-dns-name> [<gateway-ip>]                    # prints the SPKI pins
-#   set OPENEDR_PUBLIC_GATEWAY_URL=https://<gateway-dns-name>:<port> and
-#   OPENEDR_SPKI_PINS=["<primary>","<reserve>"] in .env (used by the site bundle)
-docker compose up -d     # migrate + provision-roles, signer, keyring export, gateway/api, nginx
+(umask 077; docker run --rm --network none "$SIGNER_IMAGE" gen-keys > signer-keys.offline)
+grep -E '^OPENEDR_SIGNER_' signer-keys.offline >> .env
+#   signer-keys.offline also holds the "# KEEP OFFLINE" reserve seeds: move it to offline storage
+#   (it is the only copy) and delete it from the server.
+
+# Gateway certificate and pins: edit the existing lines of .env
+./pki/gen-server-cert.sh pki/out edr.example.com > pins.txt
+PRIMARY=$(sed -n 's/^spki_pin_primary=//p' pins.txt); RESERVE=$(sed -n 's/^spki_pin_reserve=//p' pins.txt)
+sed -i "s|^OPENEDR_PUBLIC_GATEWAY_URL=.*|OPENEDR_PUBLIC_GATEWAY_URL=https://edr.example.com:9080|" .env
+sed -i "s|^OPENEDR_SPKI_PINS=.*|OPENEDR_SPKI_PINS=[\"$PRIMARY\",\"$RESERVE\"]|" .env
+sed -i "s|^OPENEDR_NGINX_USER=.*|OPENEDR_NGINX_USER=$(id -u):$(id -g)|" .env    # nginx reads server.key (0600)
+#   back up pki/out with .env: agents pin server.key, losing it disconnects them all
+
+docker compose up -d
 docker compose run --rm migrate python -m openedr.cli bootstrap \
-    --tenant-slug <slug> --tenant-name "<name>" --admin-username <user>
+    --tenant-slug <slug> --tenant-name "<Company>" --admin-username <admin>
+#   prints the login (<admin>@<slug>) and a one-time password, shown only once
 ```
 
 The tenant administrator downloads the **site bundle** (`GET /api/site-bundle`, console "Install")
@@ -47,6 +58,48 @@ experimental and not supported for production.
 
 `bootstrap` refuses to run when users exist. It prints a one-time password; the account must change
 it at first login (the server refuses every other API call until then). There is no default account.
+
+## Upgrade
+
+Releases are tags of this repository (`vX.Y.Z`); [`CHANGELOG.md`](../CHANGELOG.md) says what changes and what to do
+before upgrading. From `deploy/`:
+
+```bash
+./backup/backup.sh /var/backups/openedr/$(date -u +%Y%m%dT%H%M%SZ)     # see "Backup and restore" (encrypted form)
+git fetch --tags && git checkout vX.Y.Z                                # .env and pki/out are not tracked: they stay
+git diff vOLD vX.Y.Z -- .env.example                                   # new settings to copy into .env, if any
+docker build -t openedr/backend:dev ../backend
+docker compose build nginx                                             # the console image
+sed -i "s|^SIGNER_IMAGE=.*|SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:X.Y.Z|" .env
+docker pull "$(sed -n 's/^SIGNER_IMAGE=//p' .env | tail -n 1)"
+docker compose stop signer                                             # an older signer refuses new manifests
+docker compose up -d                                                   # migrate runs first, then every service
+docker compose ps
+curl -sk https://127.0.0.1:9443/api/health/ready
+```
+
+`SIGNER_IMAGE` must be replaced, not appended: the last line of `.env` wins, and an old signer next to a newer API
+refuses the manifests it compiles. Instead of building, the backend and console images of each release are published
+with their digests in the release notes (`ghcr.io/segark-oficial/segark-edr-backend`, `-console`); tag them as
+`openedr/backend:dev` and `openedr/nginx:dev`, or set `OPENEDR_VERSION` and use `scripts/rollout.sh`.
+
+Going back: images can be reverted, the database schema cannot always follow (see "Migration downgrades that hosts
+notice"). The safe rollback is the previous tag plus the restore of the backup taken before the upgrade.
+
+## Isolated network
+
+A platform without internet access cannot reach the SEGARK distribution server. Turn the download off in `.env`:
+
+```bash
+OPENEDR_AGENT_RELEASE_INDEX_URL=off
+OPENEDR_AGENT_RELEASE_CONTENT_INDEX_URL=off
+```
+
+Then import release bundles (`dl.segark.com/v1/bundle/<track>/<release-id>.tar`, downloaded on a connected machine)
+in the console (**Administração › Licença**, offline operations) or with
+`docker compose run --rm -v "$PWD/<file>.tar:/tmp/bundle.tar:ro" release-sync python -m openedr.cli release-bundle /tmp/bundle.tar`.
+Every bundle is verified with the SEGARK release keys built into the platform, as online. The license is handled
+offline too (`license-request` / `license-bundle`, docs/features/license-seats.md).
 
 ## Agent port
 
@@ -175,6 +228,10 @@ leave the default. `gen-server-cert.sh` keeps the server key across renewals (th
 and pre-generates `reserve.key`. Ship both pins to agents. To rotate keys: move `reserve.key` to
 `server.key`, generate a new reserve, renew, and ship the new reserve pin before the next rotation.
 `ca.key` never leaves the operator's machine.
+
+Renewal: the server certificate is valid for 397 days. Run the same command again (same DNS name and IP) with the
+same `pki/out`, then `docker compose restart nginx`: the server key is kept, so the pins and the agents are not
+affected. Renewal needs `ca.key`; never delete or regenerate `server.key` (the agents would refuse the new key).
 
 ## Backup and restore
 
@@ -323,7 +380,7 @@ volume or network behind. A forced segment switch was measured 61 s after the pr
 ## Signer image
 
 The signer is distributed as a prebuilt, signed container image, not built from this repository:
-`SIGNER_IMAGE` (default `ghcr.io/segark-oficial/segark-edr-signer:1.0.0` in `docker-compose.yml`).
+`SIGNER_IMAGE` (default `ghcr.io/segark-oficial/segark-edr-signer:1.0.1` in `docker-compose.yml`).
 In production pin it **by digest** in `.env` (`SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer@sha256:…`)
 and upgrade it together with the backend of the same release: an older signer refuses manifests with
 a chunk kind it does not know (`docs/COMPATIBILITY.md`). The `signer` and `signer-keyrings` services

@@ -13,6 +13,21 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from openedr.secret_policy import WeakSecretError, check_secret, password_from_url
 
+#: The SEGARK distribution server: a production installation takes the agent and the AV content from its stable tracks,
+#: authenticated with the license stored in the console. Built in, not configuration (docs/features/agent-releases.md).
+SEGARK_DIST_HOST = "dl.segark.com"
+SEGARK_AGENT_INDEX_URL = f"https://{SEGARK_DIST_HOST}/v1/agent-stable/index.json"
+SEGARK_CONTENT_INDEX_URL = f"https://{SEGARK_DIST_HOST}/v1/content-stable/index.json"
+#: A distribution-server track: the only index a production installation accepts (``off``: none, isolated network).
+#: The SEGARK agent release keys (Ed25519, 64 hex): the root of trust of every agent and content release a production
+#: installation imports, as in the agent's release/release-keyring.json: the release key and its offline reserve.
+#: Later keys arrive through the signed rotation chain and keyring of each release (release-key-rotation.md).
+SEGARK_RELEASE_PUBLIC_KEYS = (
+    "a95d4be73ddd7f535f5dcaa96081cdb9b5b80d826b66f6f8e8794b522fd684e3",
+    "51552636c0e628b1cb426cc43407428be943bd39a711430351ee278108506e7d",
+)
+_SEGARK_TRACK_PATH = re.compile(r"/v1/(agent|content)-(stable|beta)/index\.json")
+
 
 class Settings(BaseSettings):
     # hide_input_in_errors: a refused value (a key, a password) is never echoed in the startup error.
@@ -431,6 +446,8 @@ class Settings(BaseSettings):
     @field_validator("agent_release_index_url", "agent_release_content_index_url")
     @classmethod
     def _index_url(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is not None and value.strip().lower() == "off":
+            return "off"
         if value is not None:
             parts = urlsplit(value)
             if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
@@ -567,6 +584,39 @@ class Settings(BaseSettings):
                 check_secret("OPENEDR_CLICKHOUSE_PASSWORD", self.clickhouse_password, min_length=24)
         elif not pg_password or (self.clickhouse_required and not self.clickhouse_password):
             raise WeakSecretError("store passwords are required even in tests")
+        return self
+
+    @model_validator(mode="after")
+    def _segark_distribution(self) -> "Settings":
+        # Production and staging take the agent and the AV content from the SEGARK distribution server, without any
+        # configuration: unset means its stable tracks. The only choices left are its beta tracks and ``off`` (an
+        # isolated network that imports release bundles, ``openedr release-bundle``). Other sources (GitHub releases,
+        # another index) exist for development and tests.
+        if self.environment in ("production", "staging"):
+            if not self.agent_release_public_keys:  # unset, or the compose default "[]": the SEGARK keys
+                self.agent_release_public_keys = list(SEGARK_RELEASE_PUBLIC_KEYS)
+            if self.agent_release_github_repo:
+                raise ValueError(
+                    "OPENEDR_AGENT_RELEASE_GITHUB_REPO is for development and test only: production takes the agent "
+                    "from the SEGARK distribution server (leave it unset)"
+                )
+            if self.agent_release_index_url is None:
+                self.agent_release_index_url = SEGARK_AGENT_INDEX_URL
+            if self.agent_release_content_index_url is None:
+                self.agent_release_content_index_url = SEGARK_CONTENT_INDEX_URL
+            for name in ("agent_release_index_url", "agent_release_content_index_url"):
+                url = getattr(self, name)
+                if url == "off":
+                    continue
+                parts = urlsplit(url)
+                if parts.hostname != SEGARK_DIST_HOST or parts.port or not _SEGARK_TRACK_PATH.fullmatch(parts.path):
+                    raise ValueError(
+                        f"OPENEDR_{name.upper()} must be unset, off, or a SEGARK distribution track "
+                        f"(https://{SEGARK_DIST_HOST}/v1/<agent|content>-<stable|beta>/index.json)"
+                    )
+        for name in ("agent_release_index_url", "agent_release_content_index_url"):
+            if getattr(self, name) == "off":
+                setattr(self, name, None)
         return self
 
     @model_validator(mode="after")

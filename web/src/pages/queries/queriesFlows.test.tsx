@@ -10,6 +10,8 @@ import { builtinQuery, toRunVariables } from './model';
 import { huntConfig } from './useHuntRun';
 
 const SLOW = { timeout: 15_000 };
+// The query's own name field; the variable table, mounted later, has "Nome descritivo de <var>" fields too.
+const QUERY_NAME = /^Nome(?! descritivo)/;
 vi.setConfig({ testTimeout: 30_000 });
 
 beforeAll(() => {
@@ -135,8 +137,8 @@ describe('Consultas: salvar, rascunho e saída', () => {
     // no name: the field is flagged and focused
     await user.click(screen.getByRole('button', { name: 'Salvar consulta' }));
     expect(await screen.findByText('Dê um nome à consulta.')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /Nome/ })).toHaveFocus();
-    await user.type(screen.getByRole('textbox', { name: /Nome/ }), 'Minha');
+    expect(screen.getByRole('textbox', { name: QUERY_NAME })).toHaveFocus();
+    await user.type(screen.getByRole('textbox', { name: QUERY_NAME }), 'Minha');
     await user.click(screen.getByRole('button', { name: 'Salvar consulta' }));
     await waitFor(() => expect(router.state.location.pathname).toContain('saved'), SLOW);
     expect((mock.to('POST', '/api/hunt/queries')[0].body as Record<string, unknown>).visibility).toBe('private');
@@ -144,10 +146,8 @@ describe('Consultas: salvar, rascunho e saída', () => {
     expect(await screen.findByRole('heading', { name: 'Minha', level: 1 })).toBeInTheDocument();
     // the saved one is editable: "Editar", not "Duplicar e editar"
     await user.click(await screen.findByRole('button', { name: 'Editar' }));
-    // On a loaded runner the previous view and the edit form are both mounted for a moment: wait for one field.
-    await waitFor(() => expect(screen.getAllByRole('textbox', { name: /Nome/ })).toHaveLength(1), SLOW);
-    await user.clear(screen.getByRole('textbox', { name: /Nome/ }));
-    await user.type(screen.getByRole('textbox', { name: /Nome/ }), 'Renomeada');
+    await user.clear(await screen.findByRole('textbox', { name: QUERY_NAME }));
+    await user.type(screen.getByRole('textbox', { name: QUERY_NAME }), 'Renomeada');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(mock.to('PATCH', '/api/hunt/queries/abc')).toHaveLength(1));
     expect(await screen.findByRole('heading', { name: 'Renomeada', level: 1 })).toBeInTheDocument();
