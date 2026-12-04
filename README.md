@@ -72,50 +72,82 @@ This repository keeps the technical reference for operators and contributors:
 <!-- comparison:start -->
 ## How it compares
 
-Four widely used EDRs, compared on what decides where your data lives and what you pay.
-Their columns come from each vendor's own pages, read on 2026-12-03 (sources below); prices and plans change, so check
-them before deciding.
+✅ documented · ◐ partial · ❌ the vendor's documentation states the limitation · — not found in public documentation
 
-| | SEGARK EDR | Sophos Endpoint / EDR | CrowdStrike Falcon | Microsoft Defender for Endpoint | Kaspersky Next EDR |
-|---|---|---|---|---|---|
-| Management console | Your servers (Docker Compose) | Vendor cloud only [1] | Vendor cloud only [5] | Vendor cloud only [8] | Vendor cloud, or on-premises with Kaspersky Security Center [12] |
-| Where telemetry is stored | Your servers | Sophos data centers; São Paulo region available [2] | CrowdStrike cloud (US, EU, government and some national regions; no Brazil region listed) [5] | Microsoft Azure (EU, UK, US, Australia, Switzerland, India, UAE; no Brazil) [9] | Kaspersky cloud (Brazil region for EDR Expert) or your servers [13] |
-| Platform source code | Public, Elastic License 2.0 | Not published | Not published | Not published | Not published; reviewable in Transparency Centers [14] |
-| Entry price with EDR (list) | Free up to 50 endpoints, then US$2 per endpoint/month | Not published [3] | Falcon Enterprise: US$184.99 per device/year (Go and Pro do not include EDR) [6] | Defender for Business: US$3 per user/month, up to 300 users; servers licensed separately [10] | Not published [15] |
-| Telemetry kept at entry tier | 90 days of telemetry, 365 days of detections, on your storage | Up to 30 days (EDR), 90 days (XDR) [4] | 7 days (Insight XDR) [7] | 30 days of advanced hunting (Plan 2) [11] | 30 days (EDR Expert, cloud) [16] |
-| Threat hunting | SQL over the data lake, plus live SQL queries on endpoints | Live SQL on endpoints; own query language on the data lake [4] | CrowdStrike Query Language [7] | KQL [11] | Own query syntax [16] |
-| Agents | Windows, Linux | Windows, Linux, macOS | Windows, Linux, macOS | Windows, Linux, macOS, mobile | Windows, Linux, macOS |
+**Agent protection on Linux servers** (SEGARK EDR Linux agent: **beta**)
 
-**Where SEGARK EDR fits.** Teams that need the console and every byte of telemetry inside their own network (LGPD,
-contracts, regulated sectors, isolated networks), that want to read the code they run, and that want a price they can
-plan without a sales call.
+| | SEGARK EDR | Sophos | CrowdStrike | Microsoft Defender | Kaspersky |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Behavioural detection | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Dedicated ransomware protection (blocks file-encryption behaviour) | ✅ | ❌ | — | ❌ | ◐ |
+| Rollback of encrypted files | ✅ | — | — | — | — |
+| Self-protection that blocks tampering | ✅ | ❌ | ✅ | ❌ | — |
+| Token or password to uninstall the agent | ✅ | ❌ | ✅ | — | — |
+| Host network isolation | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Network isolation of a single container (Docker, LXC) | ✅ | — | — | ◐ | ◐ |
+| Quarantine and restore files | ✅ | ◐ | ◐ | ◐ | ✅ |
+| Kill process, delete and collect files | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Remote shell | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Live queries on endpoints | ✅ | ✅ | ✅ | — | — |
+| Incident tree with files and network per process | ✅ | ◐ | ✅ | ◐ | ◐ |
+| Container and image inventory | ✅ | — | ✅ | ✅ | ✅ |
+| Alert when an agent goes silent | ✅ | — | — | — | ✅ |
 
-**Where the others are ahead today.** macOS and mobile agents, managed detection and response services, long
-independent test records and large threat intelligence teams. On Windows, SEGARK EDR runs alongside the built-in
-antivirus. If you need those, evaluate them side by side with us.
+**Platform**
+
+| | SEGARK EDR | Sophos | CrowdStrike | Microsoft Defender | Kaspersky |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Console and data on your own infrastructure | ✅ | ❌ | ❌ | ❌ | ✅ |
+| Platform source code public | ✅ | — | ❌ | — | — |
+| Free plan for businesses with no time limit (up to 50 endpoints) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Every feature in every plan, no higher edition | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Threat hunting in SQL | ✅ | ✅ | ❌ | ❌ | ❌ |
+
+Criteria chosen by SEGARK; each vendor's public documentation read on 2026-12-04 (sources below). The agent rows
+compare **Linux servers** only: on Windows, Sophos, CrowdStrike, Microsoft and Kaspersky offer self-protection,
+uninstall protection and ransomware protection, and the SEGARK EDR Windows agent is still in development, so it is
+not compared. SEGARK EDR has no macOS agent. The public source code is the platform's; the agent ships as a signed
+binary. Prices: [segark.com/edr](https://www.segark.com/en/edr#pricing).
 
 <details>
-<summary>Sources (read 2026-12-03)</summary>
+<summary>Sources (read 2026-12-04)</summary>
 
-1. Sophos, cloud management console: https://www.sophos.com/en-us/products/endpoint-antivirus/it-security-operations ; Sophos Enterprise Console retired on 2023-07-20: https://www.sophos.com/en-us/content/product-lifecycle
-2. Sophos Central regions: https://docs.sophos.com/central/customer/help/en-US/LicensingGuide/RegionSpecificProducts/ ; Brazil data center: https://www.sophos.com/en-us/press/press-releases/2022/05/sophos-opens-data-center-in-brazil
-3. Sophos, how to buy (quote only): https://www.sophos.com/en-us/products/endpoint-security/how-to-buy
-4. Sophos Data Lake storage limits: https://docs.sophos.com/central/customer/help/en-us/ManageYourProducts/ThreatAnalysisCenter/LiveDiscover/DataLakeStorageLimits/index.html ; Data Lake search: https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Search/DataLakeSearch/ ; live endpoint search: https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Search/LiveEndpointSearch/
-5. CrowdStrike FAQ ("no on-premises equipment"): https://www.crowdstrike.com/en-us/products/faq/ ; regions in the official SDK: https://github.com/CrowdStrike/gofalcon/blob/main/falcon/cloud.go ; regional clouds: https://www.crowdstrike.com/en-us/press-releases/crowdstrike-announces-new-regional-clouds-to-expand-secure-data-sovereignty/
-6. CrowdStrike pricing: https://www.crowdstrike.com/en-us/pricing/
-7. Falcon Next-Gen SIEM data sheet (Insight XDR retention): https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/documents/pdfs/data-sheets/Transform-your-SOC-with-Falcon-Next-Gen-SIEM.pdf ; CQL course syllabus: https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/documents/pdfs/crowdstrike-university/csu-cql-201-course-syllabus.pdf
-8. Defender for Endpoint minimum requirements: https://learn.microsoft.com/en-us/defender-endpoint/minimum-requirements
-9. Defender for Endpoint data storage: https://learn.microsoft.com/en-us/defender-endpoint/data-storage-privacy
-10. Defender for Business: https://www.microsoft.com/en-us/security/business/endpoint-security/microsoft-defender-business ; server licenses: https://learn.microsoft.com/en-us/defender-business/mdb-faq
-11. Advanced hunting: https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-overview
-12. Kaspersky Next EDR Optimum management: https://support.kaspersky.com/KEDR_Optimum/4.0/en-US/216855.htm ; EDR Expert on-premises: https://support.kaspersky.com/help/KEDR_Expert_on_prem/8.0/en-US/249211.htm
-13. Kaspersky EDR Expert cloud regions: https://support.kaspersky.com/kedr-expert/298546
-14. Kaspersky Global Transparency Initiative: https://www.kaspersky.com/about/transparency
-15. Kaspersky Next: https://www.kaspersky.com/next
-16. Kaspersky EDR Expert retention: https://support.kaspersky.com/KEDR_Expert/en-US/228505.htm ; query syntax: https://support.kaspersky.com/kedr-expert/229881
+**Sophos**
+- Behavioural detection, dedicated ransomware protection ("Protect document files from ransomware (CryptoGuard)… available for Windows servers only"), quarantine restore: [Server Threat Protection Policy](https://docs.sophos.com/central/Customer/help/en-us/ManageYourProducts/ServerProtection/ServerThreatProtectionPolicy/)
+- Self-protection and uninstall protection ("Tamper protection is not available for Linux devices"): [Tamper protection](https://docs.sophos.com/central/Customer/help/en-us/ManageYourProducts/GlobalSettings/ProductsServices/Endpoint/TamperProtection/index.html)
+- Host isolation, quarantine, remote shell and live queries on Linux: [Sophos Protection for Linux release notes](https://docs.sophos.com/releasenotes/output/en-us/esg/linux_protection_rn.html)
+- Kill and delete through the shell; "Live Response can't copy files from a device": [Live Response](https://docs.sophos.com/central/customer/help/en-us/ManageYourProducts/ThreatAnalysisCenter/LiveResponse/)
+- Incident tree: process lineage only ([Threat lineage](https://docs.sophos.com/central/customer/help/en-US/ManageYourProducts/ThreatAnalysisCenter/Detections/ThreatLineage/index.html), [Windows and Linux detections](https://community.sophos.com/sophos-xdr/b/release-notes-news/posts/introducing-threat-lineage-graphs-for-sophos-xdr))
+- Cloud console; the on-premises Sophos Enterprise Console was retired: [product lifecycle](https://www.sophos.com/en-us/content/product-lifecycle)
+- Trials only, price on quote: [how to buy](https://www.sophos.com/en-us/products/endpoint-security/how-to-buy); EDR and XDR editions keep different data: [data lake storage](https://docs.sophos.com/central/customer/help/en-us/ManageYourProducts/ThreatAnalysisCenter/LiveDiscover/DataLakeStorageLimits/index.html); SQL in Live Discover: [Live Discover](https://docs.sophos.com/central/customer/help/en-us/ManageYourProducts/ThreatAnalysisCenter/LiveDiscover/index.html)
 
-Product names are trademarks of their owners, used only to identify the products compared. SEGARK prices:
-[LICENSING.md](LICENSING.md).
+**CrowdStrike**
+- Behavioural detection, quarantine, file and network telemetry on Linux: [Linux prevention policy](https://developer.crowdstrike.com/cac/terraform/provider/prevention-policy/resources/prevention-policy-linux/)
+- Tamper protection on Linux: [default Linux prevention policy](https://developer.crowdstrike.com/cac/terraform/provider/prevention-policy/resources/default-prevention-policy-linux/); uninstall token: [falcon-uninstall](https://developer.crowdstrike.com/falcon-sensor/ansible/roles/falcon-uninstall/)
+- Host containment (whole host): [host_contain](https://developer.crowdstrike.com/falcon-sensor/ansible/modules/host-contain/); quarantine actions: [quarantine API](https://developer.crowdstrike.com/api-reference/collections/quarantine/)
+- Kill, delete, remote shell: [Real Time Response](https://www.crowdstrike.com/en-us/resources/tech-hub/endpoint-security/the-power-of-real-time-response/); file collection: [response policy](https://developer.crowdstrike.com/cac/terraform/provider/host-setup-and-management/resources/response-policy/)
+- Live queries (separate Falcon for IT module): [Falcon for IT](https://www.crowdstrike.com/en-us/platform/falcon-for-it/); Linux process tree: [Falcon Linux sensor](https://www.crowdstrike.com/en-us/blog/from-scanner-to-stealer-inside-the-trivy-action-supply-chain-compromise/); container inventory: [cloud module](https://developer.crowdstrike.com/falcon-mcp/modules/cloud/)
+- "There is no on-premises equipment": [FAQ](https://www.crowdstrike.com/en-us/products/faq/); terms forbid deriving the source code: [software terms of use](https://www.crowdstrike.com/en-us/legal/software-terms-of-use/)
+- 15-day trial without EDR, EDR only in Falcon Enterprise: [pricing](https://www.crowdstrike.com/en-us/pricing/); CrowdStrike Query Language: [CQL course](https://www.crowdstrike.com/content/dam/crowdstrike/marketing/en-us/documents/pdfs/crowdstrike-university/csu-cql-201-course-syllabus.pdf)
+
+**Microsoft**
+- Behavioural monitoring on Linux, device timeline: [Defender for Endpoint on Linux](https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-endpoint-linux)
+- Controlled Folder Access, the dedicated ransomware protection, "isn't available on Linux or macOS devices": [Controlled Folder Access](https://learn.microsoft.com/en-us/defender-endpoint/controlled-folder-access-overview)
+- Tamper protection on Linux "available only in Audit mode": [tamper protection](https://learn.microsoft.com/en-us/defender-endpoint/tamper-protection-overview)
+- Device isolation on Linux, Plan 2 response actions: [respond to device alerts](https://learn.microsoft.com/en-us/defender-endpoint/respond-machine-alerts); pod isolation in Kubernetes (preview): [container threats](https://learn.microsoft.com/en-us/defender-xdr/investigate-respond-container-threats)
+- Quarantine from the portal on Windows only: [respond to file alerts](https://learn.microsoft.com/en-us/defender-endpoint/respond-file-alerts); restore with the local CLI on Linux: [Linux resources](https://learn.microsoft.com/en-us/defender-endpoint/linux-resources)
+- Kill, delete, collect files and remote shell on Linux (Plan 2): [Live Response](https://learn.microsoft.com/en-us/defender-endpoint/live-response); container inventory: [Defender for Containers](https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-containers-introduction)
+- Internet required, data in Microsoft Azure: [requirements](https://learn.microsoft.com/en-us/defender-endpoint/minimum-requirements), [data storage](https://learn.microsoft.com/en-us/defender-endpoint/data-storage-privacy); 1-month trial: [Defender for Business](https://www.microsoft.com/en-us/security/business/endpoint-security/microsoft-defender-business); advanced hunting in KQL, Plan 2: [advanced hunting](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-overview), [Defender for Business overview](https://learn.microsoft.com/en-us/defender-business/mdb-overview)
+
+**Kaspersky**
+- Behavioural detection on Linux: [Behavior Detection](https://support.kaspersky.com/kes-for-linux/12.2.0/265714); ransomware protection for SMB/NFS shared folders only: [Anti-Cryptor](https://support.kaspersky.com/kes-for-linux/12.4.0/298649)
+- Host isolation: [network isolation](https://support.kaspersky.com/kes-for-linux/12.4.0/292637); container inbound restriction by policy: [Kaspersky Container Security](https://support.kaspersky.com/container-security/1.2/264971)
+- Quarantine restore: [Quarantine](https://support.kaspersky.com/kes-for-linux/12.2.0/291554); kill, delete, collect: [terminate process](https://support.kaspersky.com/kes-for-linux/12.4.0/272411), [delete file](https://support.kaspersky.com/kes-for-linux/12.4.0/272409), [get file](https://support.kaspersky.com/kes-for-linux/12.4.0/272408)
+- Remote shell (EDR Expert): [remote terminal](https://support.kaspersky.com/kedr-expert-on-premise/8.0/315020); incident graph with processes and network on Linux: [EDR Optimum](https://support.kaspersky.com/kedr-optimum/3.0/220388), [graph contents](https://support.kaspersky.com/kedr-optimum/4.0/220583)
+- Container inventory: [clusters](https://support.kaspersky.com/container-security/2.0/294418), [images](https://support.kaspersky.com/container-security/2.0/294300); silent device event: [Kaspersky Security Center](https://support.kaspersky.com/ksc/15.1/191051)
+- On-premises Kaspersky Security Center: [EDR Optimum management](https://support.kaspersky.com/KEDR_Optimum/4.0/en-US/216855.htm); source reviewable only in Transparency Centers: [Global Transparency Initiative](https://www.kaspersky.com/about/transparency); 30-day trial, Optimum and Expert editions: [Kaspersky Next](https://www.kaspersky.com/next); own query syntax: [EDR Expert search](https://support.kaspersky.com/kedr-expert/229881)
+
+Product names are trademarks of their owners, used only to identify the products compared.
 </details>
 <!-- comparison:end -->
 
@@ -257,8 +289,7 @@ infraestrutura. Este repositório contém a plataforma (console, API, gateway do
 telemetria). Os agentes para Linux e Windows são distribuídos à parte, como pacotes assinados.
 
 - Página do produto, planos e cadastro: **[segark.com/pt-br/edr](https://www.segark.com/pt-br/edr)**.
-- Comparação com outros EDRs de mercado (onde ficam o console e os dados, código, preço,
-  retenção): [tabela](#how-it-compares), com as fontes de cada informação.
+- Comparação com outros EDRs de mercado: [tabela](#how-it-compares), com as fontes de cada informação.
 - Documentação para administradores: **[docs.segark.com/edr](https://docs.segark.com/edr)** (instalação, primeiro
   acesso, portas, agentes, operação e solução de problemas).
 - Referência técnica de operação: [`docs/OPERATIONS.md`](docs/OPERATIONS.md); bancos em servidores próprios:
