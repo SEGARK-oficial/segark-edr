@@ -1196,7 +1196,7 @@ export function ReleaseSync({
   };
   return (
     <Card
-      title="Importação automática do CI"
+      title="Importação automática de versões"
       actions={
         <>
           <button type="button" className="btn btn-small" onClick={sync.reload}>
