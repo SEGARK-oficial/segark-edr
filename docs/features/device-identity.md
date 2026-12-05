@@ -55,6 +55,24 @@ components never count.
   seen recently is the original, which gets a fresh session (`device.session_identity_recovery`, every other
   session revoked) so the copy gets the 410 on its next refresh.
 
+## Snapshot restored
+
+A VM reset to a snapshot (or a disk restored from a backup) comes back with the bearer it had then. Rotation has
+already retired it, so it used to get the uniform 401 for good, and the agent stopped talking to the platform. It
+now gets a fresh session (`device.session_rollback_recovery`, every other session revoked) when **all** of these hold:
+
+- the bearer is one of this device's own, retired by rotation or re-authentication (never by the operator, a
+  supersede or a deregistration);
+- the proof of possession is valid for the registered key;
+- the fingerprint is the baseline and no different fingerprint was seen in the clone window;
+- nobody has used the newest bearer, and the device has not talked, for `OPENEDR_IDENTITY_ROLLBACK_QUIET_S`
+  (600 s). While the newest holder is still talking, it is another live host on the same hardware: the 401 stays.
+
+Each recovery raises the low-severity alert `device.identity_rollback` (one per generation pair) and an audit
+record. A restore can also undo what was done on the host after the snapshot, such as a cleanup, so the operator
+should confirm it was planned. The agent probes the refresh every 10 min while it waits for re-enrollment
+(`intervals.reenroll_probe_secs`), so a restored host is back within the quiet window plus one probe.
+
 Limit: a golden image copied after enrollment carries the key, so only the fingerprints tell the copies apart,
 and whoever holds the key can forge them. The verdict catches accidental clones; it is not a security boundary.
 A hardware swap followed by a revert within the window looks like two copies (rebaseline after it).
@@ -76,3 +94,4 @@ and source, last valid proof, baseline components, the verdict, the last refusal
 |---|---|---|
 | `OPENEDR_AGENT_POP_WINDOW_S` | 300 | clock window of the proof (30–3600) |
 | `OPENEDR_IDENTITY_CLONE_WINDOW_S` | 86400 | "both alive" window (600 s–30 d) |
+| `OPENEDR_IDENTITY_ROLLBACK_QUIET_S` | 600 | how long the newest bearer must be unused before a restored host recovers (0 = never) |

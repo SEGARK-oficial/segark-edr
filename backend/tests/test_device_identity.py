@@ -341,6 +341,84 @@ def test_a_stale_bearer_with_the_baseline_and_no_copy_seen_is_the_uniform_401(gw
     assert ident(device).state == "ok"
 
 
+def _quiet(device: dict[str, Any], minutes: int) -> None:
+    """Age the device's last contact and every session's use, as if the host had been off ``minutes``."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from openedr.timeutil import utc_now
+
+    did = uuid.UUID(device["device_id"])
+    past = utc_now() - timedelta(minutes=minutes)
+    with session_scope() as db:
+        db.execute(update(Device).where(Device.id == did).values(last_seen_at=past))
+        db.execute(
+            update(DeviceSession).where(DeviceSession.device_id == did).values(created_at=past, last_used_at=past)
+        )
+
+
+def test_a_host_restored_from_a_snapshot_gets_a_session_back_with_an_alert(gw):
+    """Lab, 2026-12-05: a VM reset to its snapshot presented the bearer it had then and got 401 for good."""
+    key = Key()
+    base = comps()
+    device = enroll_with_key(gw, key, base)
+    did, b1 = device["device_id"], device["session_bearer"]
+    r = refresh(gw, device, b1, key.pop(did, base))
+    b2 = r.json()["session_bearer"]
+    use(gw, device, b2)
+    _quiet(device, 20)  # the VM was stopped and its disk restored: the newest bearer went quiet
+    r = refresh(gw, device, b1, key.pop(did, base))
+    assert r.status_code == 200, r.text
+    b3 = r.json()["session_bearer"]
+    assert "device.identity_rollback" in alert_kinds(device)
+    assert ident(device).state == "ok"
+    with session_scope() as db:
+        live = [
+            s
+            for s in db.execute(select(DeviceSession).where(DeviceSession.device_id == uuid.UUID(did))).scalars()
+            if s.revoked_at is None
+        ]
+    assert len(live) == 1
+    # the pre-restore bearer is now the stale one; the restored host carries on with its new session
+    r = refresh(gw, device, b3, key.pop(did, base))
+    assert r.status_code == 200, r.text
+    assert refresh(gw, device, b2, None).status_code == 401
+
+
+def test_a_snapshot_restore_never_recovers_without_the_key_or_on_other_hardware(gw):
+    key = Key()
+    base = comps(macs=("mac-a",))
+    device = enroll_with_key(gw, key, base)
+    did, b1 = device["device_id"], device["session_bearer"]
+    b2 = refresh(gw, device, b1, key.pop(did, base)).json()["session_bearer"]
+    use(gw, device, b2)
+    _quiet(device, 20)
+    # the old bearer alone (a copied credentials file), or signed by another key: the uniform 401
+    assert refresh(gw, device, b1, None).status_code == 401
+    assert refresh(gw, device, b1, Key().pop(did, base)).status_code == 401
+    # the device key on other hardware (another machine-id and NICs) is not a restore of this host
+    other = comps(machine="m2", macs=("mac-z",))
+    r = refresh(gw, device, b1, key.pop(did, other))
+    assert r.status_code in (401, 410), r.text
+    assert "device.identity_rollback" not in alert_kinds(device)
+
+
+def test_a_snapshot_restore_waits_while_the_newest_bearer_is_in_use_and_can_be_turned_off(gw, monkeypatch):
+    from openedr.settings import get_settings
+
+    key = Key()
+    base = comps()
+    device = enroll_with_key(gw, key, base)
+    did, b1 = device["device_id"], device["session_bearer"]
+    b2 = refresh(gw, device, b1, key.pop(did, base)).json()["session_bearer"]
+    use(gw, device, b2)
+    assert refresh(gw, device, b1, key.pop(did, base)).status_code == 401  # the newest holder is talking
+    monkeypatch.setattr(get_settings(), "identity_rollback_quiet_s", 0)
+    _quiet(device, 20)
+    assert refresh(gw, device, b1, key.pop(did, base)).status_code == 401
+
+
 # ------------------------------------------------------------------------------------- console
 
 

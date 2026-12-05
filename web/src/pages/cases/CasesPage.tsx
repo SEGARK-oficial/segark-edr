@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { CASE_PRIORITIES, caseHref, casesApi, type CaseDetail, type CaseEvent, type CasePriority, type CaseStatus, type Classification } from '../../api/cases';
 import { isApiError } from '../../api/client';
@@ -28,6 +28,8 @@ import { CreateCaseDialog } from './CaseDialogs';
 import { CardTable } from '../../components/CardTable';
 import { rootCauseApi } from '../../api/rootCause';
 import { RootCauseCard } from '../investigation/RootCause';
+import { AlertPreview } from '../alerts/AlertPreview';
+import { previewClick } from './previewClick';
 
 const STATES = [
   { value: 'open', label: 'Em investigação' }, { value: 'closed', label: 'Encerrados' }, { value: 'all', label: 'Todos' },
@@ -167,6 +169,8 @@ function eventActor(event: CaseEvent): string {
   return event.actor;
 }
 
+const ALERT_PATH = '/alerts/';
+
 function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void }) {
   const auth = useAuth();
   const notify = useNotify();
@@ -179,6 +183,27 @@ function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void 
     { key: 'response', label: `Resposta (${data.action_total})` },
   ];
   const section = tabs.find(({ key }) => key === params.get('tab')) ?? tabs[0];
+  // The detection opened beside the case (the lab, 2026-12-05: going to each detection's page and back was slow).
+  const preview = params.get('det');
+  const [stepIds, setStepIds] = useState<string[]>([]);
+  const openAlert = useCallback((id: string | null, ids?: string[]) => {
+    if (ids) setStepIds(ids);
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (id) next.set('det', id);
+      else next.delete('det');
+      return next;
+    }, { replace: true });
+  }, [setParams]);
+  const onStep = useMemo(() => {
+    const ids = stepIds.length ? stepIds : data.alerts.map((a) => a.id);
+    const at = preview ? ids.indexOf(preview) : -1;
+    if (at < 0) return undefined;
+    return {
+      previous: at > 0 ? () => openAlert(ids[at - 1]) : null,
+      next: at < ids.length - 1 ? () => openAlert(ids[at + 1]) : null,
+    };
+  }, [data.alerts, openAlert, preview, stepIds]);
   const tab = section.key;
   const breadcrumbs = [{ label: 'Casos', to: '/cases' }, { label: data.title, to: caseHref(data.id) }, { label: section.label }];
   const [dialog, setDialog] = useState<'assign' | 'priority' | 'close' | null>(null);
@@ -243,7 +268,7 @@ function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void 
       <Tabs tabs={tabs} current={tab} label="Seções do caso" onChange={(key) =>
         setParams(key === 'activity' ? {} : { tab: key }, { state })
       }>
-        <div className="case-workspace">
+        <div className={`case-workspace${preview ? ' has-side-panel' : ''}`}>
           <div className="stack">
             {tab === 'activity' ? <Card title="Trilha da investigação">
               <ol className="evidence-trace">
@@ -254,7 +279,14 @@ function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void 
                       <span className="evidence-marker"><Icon name={entry.icon} size={15} /></span>
                       <div><strong>{entry.title}</strong>
                         <span className="muted small evidence-time"><Time value={event.at} /> · {eventActor(event)}</span>
-                        {entry.text ? <div className="pre-wrap">{entry.to ? <ContextLink to={entry.to}>{entry.text}</ContextLink> : entry.text}</div> : null}
+                        {entry.text ? <div className="pre-wrap">{entry.to ? (
+                          <ContextLink
+                            to={entry.to}
+                            onClick={entry.to.startsWith(ALERT_PATH)
+                              ? previewClick((id) => openAlert(id), decodeURIComponent(entry.to.slice(ALERT_PATH.length)))
+                              : undefined}
+                          >{entry.text}</ContextLink>
+                        ) : entry.text}</div> : null}
                       </div>
                     </li>
                   );
@@ -263,7 +295,7 @@ function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void 
               {data.events_truncated ? <p className="muted small">São exibidos os 100 registros mais recentes.</p> : null}
             </Card> : null}
             {tab === 'notes' ? <CaseNotes caseId={data.id} closed={closed} onSaved={reload} /> : null}
-            {tab === 'detections' ? <CaseDetections caseId={data.id} open={!closed} onChanged={reload} /> : null}
+            {tab === 'detections' ? <CaseDetections caseId={data.id} open={!closed} onChanged={reload} onOpen={openAlert} /> : null}
             {tab === 'response' ? <Card title="Resposta" actions={<ContextLink className="btn btn-small" to={`${RESPONSE_PATH}?case_id=${encodeURIComponent(data.id)}`}>Acompanhar</ContextLink>}>
               {data.actions.length ? <ul className="case-action-list">{data.actions.map((a) => (
                 <li key={a.id}><div><ContextLink to={actionHref(a.id)}>{actionLabel(a.app_id, a.kind)}</ContextLink><div className="muted small">
@@ -346,6 +378,7 @@ function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void 
           </form>
         </Modal>
       ) : null}
+      {preview ? <AlertPreview id={preview} onClose={() => openAlert(null)} onChanged={reload} onStep={onStep} /> : null}
     </>
   );
 }

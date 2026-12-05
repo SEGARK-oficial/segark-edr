@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router';
 import { App } from './App';
+import { installStaleBundleReload } from './lib/staleBundle';
 import { applyDensity, applyTheme } from './lib/theme';
 import './styles.css';
 import './styles/console.css';
@@ -9,6 +10,7 @@ import './styles/design-system.css';
 
 applyTheme();
 applyDensity();
+installStaleBundleReload();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root not found');

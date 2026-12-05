@@ -180,6 +180,17 @@ export interface HuntSavedBody {
 
 const BASE = '/api/hunt';
 
+/** The form edits a default as text: a number or a list from an older server never reaches it as such. */
+function asText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (Array.isArray(value)) return value.map(String).join(', ');
+  return typeof value === 'string' ? value : String(value);
+}
+
+function withTextDefaults<Q extends { variables?: HuntVariableDef[] | null }>(query: Q): Q {
+  return query.variables ? { ...query, variables: query.variables.map((v) => ({ ...v, default: asText(v.default as unknown) })) } : query;
+}
+
 export const huntApi = {
   schema: (signal?: AbortSignal) => api.get<HuntSchema>(`${BASE}/schema`, undefined, signal),
   validate: (body: { sql: string; variables: HuntRunVariable[] }, signal?: AbortSignal) =>
@@ -193,10 +204,13 @@ export const huntApi = {
     saveBlob(blob, `hunt-${id.slice(0, 8)}.csv`);
   },
 
-  library: (query: HuntLibraryQuery, signal?: AbortSignal) => api.get<HuntLibrary>(`${BASE}/library`, query, signal),
-  getQuery: (id: string, signal?: AbortSignal) => api.get<HuntQuery>(`${BASE}/queries/${seg(id)}`, undefined, signal),
-  createQuery: (body: HuntSavedBody) => api.post<HuntQuery>(`${BASE}/queries`, body),
-  updateQuery: (id: string, body: Partial<HuntSavedBody>) => api.patch<HuntQuery>(`${BASE}/queries/${seg(id)}`, body),
+  library: async (query: HuntLibraryQuery, signal?: AbortSignal) => {
+    const lib = await api.get<HuntLibrary>(`${BASE}/library`, query, signal);
+    return { ...lib, queries: lib.queries.map(withTextDefaults) };
+  },
+  getQuery: async (id: string, signal?: AbortSignal) => withTextDefaults(await api.get<HuntQuery>(`${BASE}/queries/${seg(id)}`, undefined, signal)),
+  createQuery: async (body: HuntSavedBody) => withTextDefaults(await api.post<HuntQuery>(`${BASE}/queries`, body)),
+  updateQuery: async (id: string, body: Partial<HuntSavedBody>) => withTextDefaults(await api.patch<HuntQuery>(`${BASE}/queries/${seg(id)}`, body)),
   deleteQuery: (id: string) => api.delete<void>(`${BASE}/queries/${seg(id)}`),
 };
 

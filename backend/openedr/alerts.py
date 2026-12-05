@@ -2084,6 +2084,113 @@ def _platform_checks(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, va
         v["title"] = _confirmed_title(v["policy_id"], v["title"], check)
 
 
+LINEAGE_FOLD_WINDOW = timedelta(minutes=10)
+LINEAGE_FOLD_LISTED = 16  # processes named in ``chain_repeats``
+LINEAGE_FOLD_GUIDS = 64  # guids remembered in ``chain_guids`` (a redelivery never counts twice)
+
+
+def _chain_foldable(v: dict[str, Any]) -> bool:
+    """A rule alert of one process (the agent's ``RULE-*``, behavior rules, the tamper intents), never malware, a
+    ransomware attack, the kernel's own denial (``SENSOR-TAMPER-BLOCKED``) or another ``SENSOR-*`` health signal."""
+    policy = str(v.get("policy_id") or "")
+    summary = v["summary"]
+    if v["source"] != "detection" or not policy or summary.get("threat_name") or not summary.get("process_guid"):
+        return False
+    if str(v["external_id"]).startswith("ransomware:"):
+        return False
+    if policy.startswith(SENSOR_TAMPER_PREFIX):
+        return policy not in (SENSOR_TAMPER_BLOCKED, SENSOR_TAMPER_INTEGRITY)
+    return not policy.startswith("SENSOR-")
+
+
+def _chain_ancestors(summary: dict[str, Any]) -> list[str]:
+    """The guids above the process: its parent, then the agent's lineage ([0] is the process itself)."""
+    ctx = summary.get("context") if isinstance(summary.get("context"), dict) else {}
+    chain = ctx.get("lineage") if isinstance(ctx.get("lineage"), list) else []
+    out = [str(summary.get("parent_guid") or "")]
+    out += [str(n.get("guid") or "") for n in chain[1:] if isinstance(n, dict)]
+    return [g for g in dict.fromkeys(out) if g]
+
+
+def _chain_absorb(summary: dict[str, Any], v: dict[str, Any]) -> dict[str, Any]:
+    """``summary`` of the alert that keeps the chain, with ``v`` counted and named; unchanged for a redelivery."""
+    guid = str(v["summary"].get("process_guid") or "")
+    seen = str(summary.get("chain_guids") or "").split()
+    if guid in seen or guid == summary.get("process_guid"):
+        return summary
+    occurrences = _occurrences({"summary": summary}) + _occurrences(v)
+    listed = [line for line in str(summary.get("chain_repeats") or "").split("\n") if line]
+    if len(listed) < LINEAGE_FOLD_LISTED:
+        exe = str(v["summary"].get("exe") or "?")
+        cmdline = str(v["summary"].get("cmdline") or "")
+        listed.append(_clip(f"{exe} (pid {v['summary'].get('pid') or '?'}): {cmdline}", 400))
+    return {
+        **summary,
+        "occurrences": str(occurrences),
+        "chain_repeats": "\n".join(listed),
+        "chain_guids": " ".join([*seen, guid][-LINEAGE_FOLD_GUIDS:]),
+    }
+
+
+def _fold_chains(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]]) -> list:
+    """Lab, 2026-12-05: one command (``bash -c "sudo sh -c ': >> /etc/ld.so.preload'"``) raised the same rule once per
+    process of the chain (bash, sudo, sh): 4 critical alerts, plus 2 tamper intents, for a write the kernel denied.
+    An alert of a rule whose process descends from a process that already has an open alert of the same rule on the
+    device (this batch, or stored and seen in the last :data:`LINEAGE_FOLD_WINDOW`) is one more occurrence of that
+    alert: ``occurrences`` counts, ``chain_repeats`` names the processes, ``last_seen`` moves. A closed or deleted
+    alert never takes it (a new occurrence after the analyst closed it is a new alert)."""
+    foldable = [v for v in values if _chain_foldable(v)]
+    if not foldable:
+        return values
+    since = min(v["observed_at"] for v in foldable) - LINEAGE_FOLD_WINDOW
+    stored = db.scalars(
+        select(Alert)
+        .where(
+            Alert.tenant_id == tenant_id,
+            Alert.device_id == device_id,
+            Alert.source == "detection",
+            Alert.policy_id.in_(sorted({v["policy_id"] for v in foldable})),
+            Alert.last_seen >= since,
+            Alert.status.not_in(CLOSED_STATUSES),
+            Alert.deleted_at.is_(None),
+        )
+        .order_by(Alert.first_seen)
+        .limit(500)
+        .with_for_update(skip_locked=True)
+    ).all()
+    holders: dict[tuple[str, str], Any] = {}
+    for a in stored:
+        guid = str((a.summary or {}).get("process_guid") or "")
+        if guid:
+            holders.setdefault((a.policy_id, guid), a)
+    folded: set[int] = set()
+    for v in sorted(foldable, key=lambda v: (v["observed_at"], len(_chain_ancestors(v["summary"])))):
+        policy, guid = v["policy_id"], str(v["summary"]["process_guid"])
+        holder = None
+        for ancestor in _chain_ancestors(v["summary"]):
+            h = holders.get((policy, ancestor))
+            if h is None:
+                continue
+            last = h["last_seen"] if isinstance(h, dict) else h.last_seen
+            if last >= v["observed_at"] - LINEAGE_FOLD_WINDOW:
+                holder = h
+                break
+        if holder is None:
+            holders.setdefault((policy, guid), v)
+            continue
+        folded.add(id(v))
+        holders.setdefault((policy, guid), holder)  # its own descendants fold into the same alert
+        if isinstance(holder, dict):
+            holder["summary"] = _chain_absorb(holder["summary"], v)
+            holder["last_seen"] = max(holder["last_seen"], v["last_seen"])
+        else:
+            holder.summary = _chain_absorb(dict(holder.summary or {}), v)
+            holder.last_seen = max(holder.last_seen, v["last_seen"])
+    if folded:
+        log.info("alerts: %d rule alert(s) of device %s folded into their process chain", len(folded), device_id)
+    return [v for v in values if id(v) not in folded]
+
+
 def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[FeedRow]) -> int:
     values = candidates(rows)
     _platform_checks(db, tenant_id, device_id, values)
@@ -2098,6 +2205,8 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
         return 0
     for v in values:
         v.update(tenant_id=tenant_id, device_id=device_id)
+    # The same rule on a process and on its children (``bash`` → ``sudo`` → ``sh``) is one alert of the chain.
+    values = _fold_chains(db, tenant_id, device_id, values)
     tamper = [v for v in values if _counted(v["policy_id"])]
     values = [v for v in values if not _counted(v["policy_id"])]
     # Known-benign detections an administrator scoped (never the agent's own SENSOR-* alerts): stored, already closed.
@@ -2169,6 +2278,7 @@ def possible_clone(db: Session, device: Device, other: Device, other_contact: da
 IDENTITY_CHANGED = "device.identity_changed"
 IDENTITY_CLONED = "device.identity_cloned"
 IDENTITY_KEY_MISMATCH = "device.identity_key_mismatch"
+IDENTITY_ROLLBACK = "device.identity_rollback"
 DEREGISTER_REQUESTED = "device.deregister_requested"
 _IDENTITY_ALERTS = {
     DEREGISTER_REQUESTED: (
@@ -2192,6 +2302,14 @@ _IDENTITY_ALERTS = {
         "Uma imagem copiada depois do registro leva a chave e a credencial do dispositivo. A cópia com a "
         "impressão diferente recebe 410 cloned (o agente descarta a chave e precisa de um token novo); a "
         "original segue. Prepare imagens-modelo sem registrar o agente.",
+    ),
+    IDENTITY_ROLLBACK: (
+        "low",
+        "Dispositivo voltou a um estado anterior (snapshot ou backup restaurado)",
+        "O agente apresentou uma credencial antiga dele mesmo, com a chave do dispositivo e o mesmo hardware, depois "
+        "que a credencial mais nova parou de ser usada: o host foi restaurado de um snapshot ou backup. A sessão "
+        "foi renovada. Confira se a restauração foi planejada: ela também desfaz o que foi feito no host depois do "
+        "snapshot (uma limpeza, por exemplo).",
     ),
     IDENTITY_KEY_MISMATCH: (
         "high",

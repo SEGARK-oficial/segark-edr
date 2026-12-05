@@ -18,7 +18,8 @@ estão sem caso.
 |---|---|
 | Alerta `high`/`critical` sem caso correlato | Abre um caso **automático**: sem dono, com a prioridade da severidade, título `<alerta> em <host>`. A abertura vai à trilha de auditoria como `case.auto_created`. |
 | Alerta `medium`+ que compartilha uma chave com um caso aberto | Entra nesse caso, seja automático ou de analista. |
-| Alerta sem chave em comum, até 30 min de um caso automático do mesmo host | Entra no caso automático, com o motivo "mesmo dispositivo, até 30 min". |
+| Alerta sem chave em comum, até 30 min de um caso automático do mesmo host | Entra no caso automático, com o motivo "mesmo dispositivo, até 30 min". As chaves dele não passam para o caso, para não puxar outros alertas em cadeia. |
+| Alerta de outra sessão de login, até 30 min de um caso que tem sessões | Não entra por proximidade: é outro ator. Se for alto ou crítico, abre o próprio caso. |
 | Sinal operacional (janela de instalação, parada autorizada, sensor silenciado, descarte, clone) | Nunca abre caso sozinho; só entra em um caso, por chave ou por proximidade. |
 | Alerta que o analista tirou de um caso | Nunca volta sozinho, e o caso esquece as chaves dele. |
 

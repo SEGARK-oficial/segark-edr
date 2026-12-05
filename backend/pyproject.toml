@@ -1,6 +1,6 @@
 [project]
 name = "openedr-backend"
-version = "1.0.2"
+version = "1.0.3"
 description = "OpenEDR platform backend: agent-gateway and management API for the SEGARK Linux sensor"
 requires-python = ">=3.12,<3.13"
 dependencies = [

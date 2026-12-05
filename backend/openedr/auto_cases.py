@@ -12,8 +12,11 @@ adulteração do agente, sensor silenciado), cada um sem os outros. A ingestão 
   :func:`is_root`), a mesma sessão de login (``s:``), o mesmo executável fora dos diretórios do sistema (``x:``), o
   mesmo hash desse executável (``h:``, vale entre dispositivos) ou o mesmo endereço remoto público (``ip:``, idem). Sem
   chave em comum, junta num caso **automático** do mesmo dispositivo cujos alertas estão a até :data:`PROXIMITY`
-  (ataque em andamento: o ``SENSOR-SILENCED`` logo depois do rootkit). Um caso aberto por um analista recebe só por
-  chave, nunca por proximidade;
+  (ataque em andamento: o ``SENSOR-SILENCED`` logo depois do rootkit). A proximidade nunca junta outra sessão de
+  login: um alerta de uma sessão conhecida, num caso que tem sessões e nenhuma em comum, é outro ator (lab,
+  2026-12-05: o teste de um administrador entrou no caso de um invasor). Um alerta que entrou só por proximidade
+  não ensina as chaves dele ao caso (``case_correlation.weak``), senão os vizinhos dele entrariam em cadeia. Um caso
+  aberto por um analista recebe só por chave, nunca por proximidade;
 * registra no caso um evento ``auto_linked`` por lote, com cada alerta e os motivos, e no ``created`` do caso
   automático ``detail.auto = true``; a abertura vai à trilha de auditoria (``case.auto_created``, ator ``system``).
 
@@ -253,6 +256,7 @@ class _Case:
     corr: CaseCorrelation
     keys: set[str]
     devices: set[str]
+    weak: set[str] = field(default_factory=set)
     linked: list[dict[str, Any]] = field(default_factory=list)
     created: bool = False
 
@@ -292,7 +296,9 @@ def _open_cases(db: Session, tenant_id: uuid.UUID, device_id: str, keys: list[st
         .limit(50)
         .with_for_update(of=CaseCorrelation)
     ).all()
-    return [_Case(case, corr, set(corr.keys or []), set(corr.devices or [])) for case, corr in rows]
+    return [
+        _Case(case, corr, set(corr.keys or []), set(corr.devices or []), set(corr.weak or [])) for case, corr in rows
+    ]
 
 
 def _title(alert: Alert, hostname: str) -> str:
@@ -329,6 +335,7 @@ def _new_case(db: Session, alert: Alert, hostname: str, now: datetime) -> _Case:
         auto=True,
         keys=[],
         devices=[],
+        weak=[],
         alert_count=0,
         first_alert_at=alert.observed_at,
         last_alert_at=alert.observed_at,
@@ -358,10 +365,15 @@ def _new_case(db: Session, alert: Alert, hostname: str, now: datetime) -> _Case:
 def _join(c: _Case, alert: Alert, keys: dict[str, str], reasons: list[str]) -> None:
     alert.case_id = c.case.id
     alert.left_case_id = None
-    for k in keys:
-        if len(c.keys) >= MAX_KEYS:
-            break
-        c.keys.add(k)
+    if reasons == [PROXIMITY_REASON]:
+        # in the case, but its process and session are not the case's: they must not pull their neighbours in
+        if len(c.weak) < MAX_ALERTS:
+            c.weak.add(str(alert.id))
+    else:
+        for k in keys:
+            if len(c.keys) >= MAX_KEYS:
+                break
+            c.keys.add(k)
     c.devices.add(str(alert.device_id))
     c.corr.alert_count += 1
     c.corr.first_alert_at = min(c.corr.first_alert_at, alert.observed_at)
@@ -391,10 +403,22 @@ def _match(cases: list[_Case], alert: Alert, keys: dict[str, str]) -> tuple[_Cas
     if best is not None:
         return best[2], sorted({REASONS[keys[k]] for k in best[3]})
     device = str(alert.device_id)
-    near = [c for c in cases if c.corr.alert_count < MAX_ALERTS and c.near(device, alert.observed_at)]
+    near = [
+        c
+        for c in cases
+        if c.corr.alert_count < MAX_ALERTS and c.near(device, alert.observed_at) and not _other_session(c, keys)
+    ]
     if near:
         return max(near, key=lambda c: c.corr.last_alert_at), [PROXIMITY_REASON]
     return None, []
+
+
+def _other_session(c: _Case, keys: dict[str, str]) -> bool:
+    """The alert comes from a known login session and the case has sessions, none of them this one: another actor
+    (an administrator testing the host while an intrusion is open), never joined by time proximity."""
+    mine = {k for k, kind in keys.items() if kind == "s"}
+    theirs = {k for k in c.keys if k.startswith("s:")}
+    return bool(mine) and bool(theirs) and not (mine & theirs)
 
 
 def correlate(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, now: datetime | None = None) -> int:
@@ -447,6 +471,7 @@ def correlate(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, now: date
         linked += len(c.linked)
         c.corr.keys = sorted(c.keys)
         c.corr.devices = sorted(c.devices)
+        c.corr.weak = sorted(c.weak)
         c.case.updated_at = now
         _event(db, c.case, "auto_linked", {"alerts": c.linked[:EVENT_ALERTS], "total": len(c.linked)}, now)
     if linked:
@@ -468,6 +493,7 @@ def remember(db: Session, case: InvestigationCase, alert: Alert) -> None:
             auto=False,
             keys=[],
             devices=[],
+            weak=[],
             alert_count=0,
             first_alert_at=alert.observed_at,
             last_alert_at=alert.observed_at,
@@ -501,11 +527,15 @@ def forget(db: Session, case: InvestigationCase, leaving: uuid.UUID) -> None:
         .order_by(Alert.observed_at)
         .limit(MAX_ALERTS)
     ).all()
+    weak = {w for w in (corr.weak or []) if w != str(leaving)}
     keys: dict[str, None] = {}
     for a in alerts:
+        if str(a.id) in weak:
+            continue  # linked by proximity only: its keys were never the case's
         for k in correlation_keys(a):
             keys.setdefault(k)
     corr.keys = list(keys)[:MAX_KEYS]
+    corr.weak = sorted(weak)
     corr.devices = sorted({str(a.device_id) for a in alerts})
     corr.alert_count = len(alerts)
 

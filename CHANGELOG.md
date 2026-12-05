@@ -6,6 +6,40 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+
+### Changed
+
+- The same rule on the processes of one chain (`bash` → `sudo` → `sh`) is one alert: the descendants' alerts become
+  occurrences of the first one (×N in the list), named in "Também na mesma cadeia de processos". The kernel's denial
+  (`SENSOR-TAMPER-BLOCKED`), malware and ransomware alerts stay one per event. In the lab, one blocked write to
+  `/etc/ld.so.preload` went from 7 alerts to 3.
+- Automatic cases: a detection from a known login session other than the case's never joins it by time proximity
+  (it is another actor, and opens its own case when high or critical), and a detection joined by proximity only no
+  longer teaches the case its process and session keys (migration `0069`).
+- A case's detections open beside the case (from the "Detecções" tab and from the timeline), with previous/next
+  and Esc, instead of leaving the case for each one. Ctrl/⌘-click still opens the detection's own page.
+
+### Fixed
+
+- A VM reset to a snapshot (or a disk restored from a backup) lost its agent for good: it came back with a session
+  credential that rotation had already retired, got 401 and needed a new registration. It now gets a fresh session
+  when it proves the device key on the same hardware and the newest credential has been unused for 10 minutes
+  (`OPENEDR_IDENTITY_ROLLBACK_QUIET_S`). Each recovery raises a low-severity alert, "Dispositivo voltou a um estado
+  anterior".
+- A console tab left open across an upgrade broke the first page it lazy-loaded: the server answered the removed
+  chunk with the console's page instead of 404, so the Live Response terminal never connected (the session was
+  created and closed two minutes later with "operator did not connect"). Removed chunks now answer 404, the page
+  itself is revalidated on every load, and the console reloads itself once to pick up the new version.
+- Four ready-made data lake searches (generic process search on Linux and Windows, rare binaries, rare DNS
+  domains) opened on "Não foi possível abrir esta página": their numeric default (`1000`, `2`, `1`) reached the
+  console as a number. The API now sends every variable default as text and the console accepts either.
+
+### Build
+
+- Signer image `ghcr.io/segark-oficial/segark-edr-signer:1.0.3` (`linux/amd64` and `linux/arm64`).
+- Verified with agent `3.3.0-dev.747` (`docs/COMPATIBILITY.md`).
+
 ## [1.0.2] - 2026-12-05
 
 ### Added
@@ -147,5 +181,7 @@ First public release of the SEGARK EDR platform source, under the Elastic Licens
 - Versioned REST API `/api/v1` for SOAR and SIEM with service accounts, scopes and rate limits.
 - SEGARK license key with seats and usage reports; free tier up to 50 endpoints.
 
+[1.0.3]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.3
+[1.0.2]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.2
 [1.0.1]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.1
 [1.0.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.0
