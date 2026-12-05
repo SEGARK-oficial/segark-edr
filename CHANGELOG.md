@@ -6,10 +6,60 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-05
+
+### Added
+
+- Automatic cases: a high or critical detection opens a case. Later detections of the same attack join it when they
+  share something with it:
+  - the process or its lineage (host roots such as `init`, the SSH listener and `systemd` never count);
+  - the login session;
+  - an executable outside the system directories, or its hash;
+  - a public remote address;
+  - the agent's own alert group.
+
+  A detection with no shared key joins an automatic case of the same device opened in the previous 30 minutes. Every
+  link records its reason in the case timeline, and a detection an analyst removes never comes back. A case an
+  analyst opens learns the keys of the detections linked to it. Operational signals (install window, authorized
+  stop, silenced sensor) never open a case on their own. Set `OPENEDR_AUTO_CASES_ENABLED=false` to turn this off.
+  See `docs/features/casos-automaticos.md`.
+- Root cause on every detection and case (`GET /api/alerts/{id}/origin`, `GET /api/cases/{id}/origin` and the
+  "Causa raiz" card in the console). It shows:
+  - how the attacker got in: the SSH login with its address and the brute-force failures before it, or the
+    scheduler;
+  - who wrote the executable, and how: uploaded over SSH, downloaded, or created locally;
+  - downloads that name the executable;
+  - the ordered chain up to the detection;
+  - what could not be known.
+- Threat protection policy: **Proteção do /etc/ld.so.preload** (`self_protection.preload_guard`: off, audit or
+  enforce; recommended: enforce). Only agents that announce `policySchema` 3 receive it.
+
+### Changed
+
+- Agent tamper alerts:
+  - every operation the agent reports is named (create, mount, prctl, bpf, ptrace, setrlimit and others);
+  - a denied write to `/etc/ld.so.preload` reads "Pré-carregamento de biblioteca bloqueado";
+  - a write let through for a package manager is a low-severity "Exceção da autoproteção usada";
+  - a library injected into the agent's own process is a high-severity rootkit alert;
+  - the denial shows the command line and the parent executable.
+- The gateway-reached-through-cached-address signal (`SENSOR-GATEWAY-DNS-FALLBACK`) is listed under "Adulteração do
+  agente".
+
+### Fixed
+
+- A ransomware attack that continues after its alert was deleted opens a new alert instead of being kept only in the
+  data lake.
+- `openedr-signer --version` reports the release version (it printed `0.1.0`); `signer-image` refuses to publish a
+  version that differs from the crate.
+
 ### Contributing
 
 - Contributions are accepted under the [Contributor License Agreement](CLA.md), signed once through the CLA bot on the
   first pull request; it replaces the DCO sign-off.
+
+### Build
+
+- Signer image `ghcr.io/segark-oficial/segark-edr-signer:1.0.2` (`linux/amd64` and `linux/arm64`).
 
 ## [1.0.1] - 2026-12-03
 

@@ -430,6 +430,7 @@ def test_self_protection_schema_mirrors_the_agent():
         "integrity_self_heal": False,
         "integrity_self_heal_max_per_24h": 4,
         "mode": "enforce",
+        "preload_guard": "audit",
     }
     assert normalise("self_protection", full) == full
     for bad in (
@@ -442,6 +443,8 @@ def test_self_protection_schema_mirrors_the_agent():
         {"v": 1, "integrity_self_heal_max_per_24h": 1.0},
         {"v": 1, "mode": "block"},
         {"v": 1, "mode": "Enforce"},
+        {"v": 1, "preload_guard": "block"},
+        {"v": 1, "preload_guard": True},
         {"v": 1, "extra": 0},
     ):
         with pytest.raises(PolicyContentError):
@@ -454,6 +457,7 @@ def test_self_protection_schema_mirrors_the_agent():
         "integrity_self_heal": True,
         "integrity_self_heal_max_per_24h": 1,
         "mode": "enforce",
+        "preload_guard": "enforce",
     }
     stored = normalise_content("threat_protection", RECOMMENDED["threat_protection"])
     assert normalise_content("threat_protection", stored) == stored, "fixed point"
@@ -473,15 +477,19 @@ def test_k5_keys_reach_only_agents_that_announce_policy_schema_2(api, gw):
     tenant = make_tenant()
     admin = login(api, make_user(tenant, "admin")[1])
     token = make_enrollment_token(tenant)
-    old, older, new = (enroll(gw, token, hostname=h) for h in ("sp-v1", "sp-schema1", "sp-k5"))
+    old, older, new, newest = (enroll(gw, token, hostname=h) for h in ("sp-v1", "sp-schema1", "sp-k5", "sp-preload"))
     api.get("/api/policies", headers=auth(admin))  # base policies exist
     _status_with_self_heal(gw, old, None)
     _status_with_self_heal(gw, older, "1")
     _status_with_self_heal(gw, new, "2")
+    _status_with_self_heal(gw, newest, "3")
     v1 = {"v": 1, "uninstall_requires_token": True}
     assert _chunk(old, "self_protection") == v1
     assert _chunk(older, "self_protection") == v1
-    assert _chunk(new, "self_protection") == RECOMMENDED["threat_protection"]["self_protection"]
+    full = RECOMMENDED["threat_protection"]["self_protection"]
+    # schema 2 never receives the §25.5 key (strict schema); schema 3 gets the whole section
+    assert _chunk(new, "self_protection") == {k: v for k, v in full.items() if k != "preload_guard"}
+    assert _chunk(newest, "self_protection") == full and full["preload_guard"] == "enforce"
     with session_scope() as db:
         assert self_protection_schema(db.get(Device, uuid.UUID(new["device_id"]))) == 2
         assert self_protection_schema(db.get(Device, uuid.UUID(old["device_id"]))) == 1
@@ -498,3 +506,84 @@ def test_k5_keys_reach_only_agents_that_announce_policy_schema_2(api, gw):
     assert ["self_protection", "integrity_self_heal_max_per_24h"] in paths
     mode = next(f for f in section["fields"] if f["path"] == ["self_protection", "mode"])
     assert mode["recommended"] == "enforce" and {o["value"] for o in mode["options"]} == {"off", "audit", "enforce"}
+    guard = next(f for f in section["fields"] if f["path"] == ["self_protection", "preload_guard"])
+    assert guard["recommended"] == "enforce" and {o["value"] for o in guard["options"]} == {"off", "audit", "enforce"}
+
+
+def test_agent_contract_25_preload_denial_injected_library_and_gateway_fallback():
+    """Agent contract §25 (honeypot ubuntu24, 04/12/2026): the kernel denies /etc/ld.so.preload, the denial names the
+    exec and its parent, an injected library in the agent's own process is a rootkit (high), and the gateway reached
+    through the last good address is an agent-tamper signal."""
+    from openedr.alerts import alert_category
+
+    at = 1_761_300_000
+    preload = (
+        "acao=negada operacao=create alvo=/etc/ld.so.preload sinal=0 pid=4231 uid=0 comm=sh mecanismo=bpf_lsm "
+        "suprimidos=21 pai_exe=/root/.16"
+    )
+    injected = (
+        "categoria=preload operacao=biblioteca_injetada via=maps alvo=/usr/local/lib/libcommon.so(ld.so.preload) "
+        "componente=agentd repeticoes=4"
+    )
+    fallback = "gateway=gw.example endereco=203.0.113.7 origem=cache ultima_falha=dns origem_falha=resolver reservas=1"
+    rows = _rows(
+        [
+            ("p-1", "SENSOR-TAMPER-BLOCKED", preload, "high"),
+            ("p-2", "SENSOR-TAMPER-PRELOAD", injected, "high"),
+            ("p-3", "SENSOR-GATEWAY-DNS-FALLBACK", fallback, "medium"),
+        ],
+        at,
+    )
+    rows[0].columns.update(cmdline="sh -c LD_PRELOAD=/usr/local/lib/libcommon.so", parent_exe="-")
+    out = {a["policy_id"]: a for a in candidates(rows)}
+    denied = out["SENSOR-TAMPER-BLOCKED"]
+    assert (denied["severity"], denied["title"]) == (
+        "high",
+        "Pré-carregamento de biblioteca bloqueado: criação em /etc/ld.so.preload por sh",
+    )
+    s = denied["summary"]
+    assert (s["tamper_operation"], s["parent_exe"], s["suppressed"]) == ("create", "/root/.16", "21")
+    assert s["cmdline"] == "sh -c LD_PRELOAD=/usr/local/lib/libcommon.so"
+    lib = out["SENSOR-TAMPER-PRELOAD"]
+    assert (lib["severity"], lib["title"]) == (
+        "high",
+        "Biblioteca injetada no processo do agente (rootkit de userland) (agentd)",
+    )
+    assert lib["summary"]["repetitions"] == "4"
+    gw = out["SENSOR-GATEWAY-DNS-FALLBACK"]
+    assert gw["severity"] == "medium" and alert_category(gw["policy_id"]) == "agent_tamper"
+    # every operation the agent sends has a name
+    for op, name in (("mount", "montagem por cima"), ("ptrace", "depuração (ptrace)"), ("config", "configuração")):
+        a = candidates(
+            _rows([(f"o-{op}", "SENSOR-TAMPER-BLOCKED", f"acao=negada operacao={op} alvo=/x comm=y", "high")], at)
+        )
+        assert a[0]["title"] == f"Adulteração do agente bloqueada: {name} por y"
+
+
+def test_package_manager_exemption_is_a_low_alert_of_its_own_and_rlimit_has_a_name():
+    """Agent §25.5 (2nd review): an ld.so.preload write let through for a package manager is reported, low, with
+    its own title and key; a denied prlimit on the agent is named."""
+    at = 1_761_300_000
+    permitted = "acao=permitida operacao=write alvo=/etc/ld.so.preload sinal=0 pid=77 uid=0 comm=dpkg mecanismo=bpf_lsm"
+    permitted += " suprimidos=0 motivo=gerenciador_de_pacotes"
+    denied = "acao=negada operacao=write alvo=/etc/ld.so.preload sinal=0 pid=77 uid=0 comm=dpkg mecanismo=bpf_lsm"
+    rlimit = "acao=negada operacao=rlimit alvo=pid:812 sinal=0 pid=90 uid=0 comm=prlimit mecanismo=bpf_lsm"
+    out = candidates(
+        _rows(
+            [
+                ("x-1", "SENSOR-TAMPER-BLOCKED", permitted, "low"),
+                ("x-2", "SENSOR-TAMPER-BLOCKED", denied, "high"),
+                ("x-3", "SENSOR-TAMPER-BLOCKED", rlimit, "high"),
+            ],
+            at,
+        )
+    )
+    by = {a["summary"]["tamper_action"] + a["summary"]["tamper_operation"]: a for a in out}
+    ok = by["permittedwrite"]
+    assert (ok["severity"], ok["title"]) == (
+        "low",
+        "Exceção da autoproteção usada (gerenciador de pacotes): escrita em /etc/ld.so.preload por dpkg",
+    )
+    assert ok["summary"]["tamper_reason"] == "gerenciador_de_pacotes"
+    assert ok["external_id"] != by["deniedwrite"]["external_id"]
+    assert by["deniedrlimit"]["title"] == "Adulteração do agente bloqueada: troca de limites (setrlimit) por prlimit"

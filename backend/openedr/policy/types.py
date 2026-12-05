@@ -295,6 +295,8 @@ RECOMMENDED: dict[str, dict[str, Any]] = {
             "integrity_self_heal": True,
             "integrity_self_heal_max_per_24h": 1,
             "mode": "enforce",
+            # agent contract §25.5: only agents announcing <selfHeal policySchema="3"> receive it
+            "preload_guard": "enforce",
         },
         # On, blocking with rollback (0042, secure default); preventive snapshots stay off (disk/I/O).
         # Linux: block and rollback reach only agents with the safe engine (<policy ransomguardSafe="2">: package
@@ -409,6 +411,10 @@ def _path_list(path: list[str], label: str, help_: str, max_items: int, **extra:
 
 # K5 (agent docs/contratos/autorreparo-autoprotecao.md §3): the kernel anti-tamper modes.
 TAMPER_MODES = (("audit", "Auditoria (só alerta)"), ("enforce", "Bloqueio"), ("off", "Desligada"))
+_NO_EFFECT_PRELOAD = (
+    "Só agentes que informam a guarda do ld.so.preload (policySchema 3, a partir de 12/2026) recebem esta opção; os "
+    "anteriores não protegem o arquivo."
+)
 _NO_EFFECT_K5 = (
     "Só agentes com autorreparo (que informam o autorreparo no status, a partir de 11/2026) recebem esta opção; os "
     "anteriores seguem sem autorreparo e sem proteção no kernel."
@@ -905,6 +911,23 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         risky_note=_RISK_PROTECTION,
                         options=[{"value": v, "label": label} for v, label in TAMPER_MODES],
                         no_effect=_NO_EFFECT_K5,
+                    ),
+                    _f(
+                        ["self_protection", "preload_guard"],
+                        "Proteção do /etc/ld.so.preload",
+                        "O /etc/ld.so.preload faz toda execução do host carregar uma biblioteca: é a porta dos "
+                        "rootkits de userland. Bloqueio: o kernel nega criar, escrever, trocar ou montar por cima "
+                        "dele (vale só com a proteção acima também em Bloqueio); os gerenciadores de pacote passam e "
+                        'geram o alerta baixo "Exceção da autoproteção usada"; apagar o arquivo sempre passa. Use '
+                        "Auditoria nos hosts com ferramentas que gravam o arquivo fora dos pacotes (agentes de APM "
+                        "como Dynatrace ou Datadog, automação com Ansible), ou emita um token de manutenção para a "
+                        "janela da mudança.",
+                        "enum",
+                        advisory=True,
+                        risky=True,
+                        risky_note=_RISK_PROTECTION,
+                        options=[{"value": v, "label": label} for v, label in TAMPER_MODES],
+                        no_effect=_NO_EFFECT_PRELOAD,
                     ),
                 ],
             },
@@ -1726,6 +1749,11 @@ def normalise_content(policy_type: str, content: Any) -> dict[str, Any]:
         out["reputation"][INTEL_PREVENTION] = intel_prevention
         out["updating"] = normalise("updating", merged["updating"])
         out["self_protection"] = normalise("self_protection", merged["self_protection"])
+        # Agent contract §25.5: a saved version whose section predates ``preload_guard`` keeps its shape (fixed
+        # point); absent, the agent applies its own default (enforce, only with ``mode`` enforce too).
+        sent_sp = content.get("self_protection")
+        if isinstance(sent_sp, dict) and "preload_guard" not in sent_sp:
+            out["self_protection"].pop("preload_guard", None)
         try:
             out["ransomguard"] = normalise("ransomguard", merged["ransomguard"])
         except PolicyContentError as exc:
@@ -1762,9 +1790,18 @@ def self_protection_v1(section: dict[str, Any]) -> dict[str, Any]:
     return {k: copy.deepcopy(section[k]) for k in SELF_PROTECTION_V1_KEYS if k in section}
 
 
-def self_protection_full(content: dict[str, Any]) -> dict[str, Any]:
-    """The whole ``self_protection`` section of a threat protection content (K5 chunk, ``policySchema`` 2)."""
-    return copy.deepcopy(content.get("self_protection") or legacy_section("self_protection"))
+# Agent contract §25.5: keys an agent accepts only from <selfHeal policySchema="3">.
+SELF_PROTECTION_V3_KEYS = ("preload_guard",)
+
+
+def self_protection_full(content: dict[str, Any], schema: int = 3) -> dict[str, Any]:
+    """The ``self_protection`` section of a threat protection content for an agent of ``policySchema`` ``schema``
+    (2 = K5, without the §25.5 keys; 3 = the whole section)."""
+    section = copy.deepcopy(content.get("self_protection") or legacy_section("self_protection"))
+    if schema < 3:
+        for key in SELF_PROTECTION_V3_KEYS:
+            section.pop(key, None)
+    return section
 
 
 def chunks_for(policy_type: str, content: dict[str, Any], source: str = "") -> dict[str, Any]:

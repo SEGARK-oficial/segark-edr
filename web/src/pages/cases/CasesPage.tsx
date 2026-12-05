@@ -26,6 +26,8 @@ import { CaseDetections } from './CaseDetections';
 import { CaseNotes } from './CaseNotes';
 import { CreateCaseDialog } from './CaseDialogs';
 import { CardTable } from '../../components/CardTable';
+import { rootCauseApi } from '../../api/rootCause';
+import { RootCauseCard } from '../investigation/RootCause';
 
 const STATES = [
   { value: 'open', label: 'Em investigação' }, { value: 'closed', label: 'Encerrados' }, { value: 'all', label: 'Todos' },
@@ -101,7 +103,7 @@ export function CasesPage() {
                 <thead><tr><th scope="col">Caso</th><th scope="col">Prioridade</th><th scope="col">Status</th><th scope="col">Responsável</th><th scope="col">Última atividade</th></tr></thead>
                 <tbody>{d.items.map((c) => (
                   <tr key={c.id}>
-                    <td className="cell-main"><ContextLink to={caseHref(c.id)}>{c.title}</ContextLink></td>
+                    <td className="cell-main"><ContextLink to={caseHref(c.id)}>{c.title}</ContextLink>{c.auto ? <> <AutoBadge /></> : null}</td>
                     <td><SeverityBadge severity={c.priority} /></td>
                     <td><CaseBadge status={c.status} /></td>
                     <td>{c.assignee_name || 'Sem responsável'}</td>
@@ -127,7 +129,10 @@ function describeEvent(event: CaseEvent): { title: string; text?: string; icon: 
   const d = event.detail;
   switch (event.kind) {
     // the actor is said beside the time: the text names only the role it changed
-    case 'created': return { title: 'Caso aberto', text: d.assignee ? `Responsável: ${d.assignee}` : undefined, icon: 'audit' };
+    case 'created': return d.auto
+      ? { title: 'Caso aberto automaticamente', text: d.title, icon: 'audit', to: d.alert_id ? `/alerts/${encodeURIComponent(d.alert_id)}` : undefined }
+      : { title: 'Caso aberto', text: d.assignee ? `Responsável: ${d.assignee}` : undefined, icon: 'audit' };
+    case 'auto_linked': return { title: 'Detecções correlacionadas', text: correlatedText(event), icon: 'detections' };
     case 'linked_alert': return { title: 'Detecção vinculada', text: d.title, icon: 'detections', to: `/alerts/${encodeURIComponent(d.id)}` };
     case 'unlinked_alert': return { title: 'Detecção desvinculada', text: d.title, icon: 'detections', to: `/alerts/${encodeURIComponent(d.id)}` };
     case 'linked_action': return { title: 'Ação solicitada', text: actionLabel(d.app_id, d.kind), icon: 'actions', to: actionHref(d.id) };
@@ -139,6 +144,19 @@ function describeEvent(event: CaseEvent): { title: string; text?: string; icon: 
     case 'reopened': return { title: 'Caso reaberto', icon: 'refresh' };
     default: return { title: event.kind, icon: 'audit' };
   }
+}
+
+/** ``auto_linked`` (backend openedr/auto_cases.py): each detection the correlation linked and why. */
+export function correlatedText(event: CaseEvent): string {
+  const detail = event.detail as unknown as { alerts?: { title: string; reasons?: string[] }[]; total?: number };
+  const alerts = detail.alerts ?? [];
+  const lines = alerts.map((a) => `${a.title} — ${(a.reasons ?? []).join(', ')}`);
+  const more = (detail.total ?? alerts.length) - alerts.length;
+  return [...lines, ...(more > 0 ? [`e mais ${more}`] : [])].join('\n');
+}
+
+function AutoBadge() {
+  return <Badge tone="info" title="Aberto pela correlação automática das detecções">Automático</Badge>;
 }
 
 function eventActor(event: CaseEvent): string {
@@ -206,7 +224,7 @@ function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void 
   return (
     <>
       <PageHeader title={data.title} breadcrumbs={breadcrumbs} backTo="/cases"
-        meta={<><CaseBadge status={data.status} /><SeverityBadge severity={data.priority} /><span>{data.assignee_name || 'Sem responsável'}</span></>}
+        meta={<><CaseBadge status={data.status} /><SeverityBadge severity={data.priority} />{data.auto ? <AutoBadge /> : null}<span>{data.assignee_name || 'Sem responsável'}</span></>}
         actions={<>
           {closed
             ? <Button loading={busy} onClick={() => void mutate(() => casesApi.reopen(data.id), 'Caso reaberto.')}>Reabrir caso</Button>
@@ -285,6 +303,7 @@ function CaseWorkspace({ data, reload }: { data: CaseDetail; reload: () => void 
                 ['Resolução', data.resolution],
               ]} />
             </Card>
+            {data.alert_total ? <RootCauseCard load={(signal) => rootCauseApi.case(data.id, signal)} deps={[data.id, data.alert_total]} /> : null}
 
           </div>
         </div>

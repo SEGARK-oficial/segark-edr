@@ -628,6 +628,82 @@ def test_later_events_update_the_same_alert_and_redelivery_changes_nothing(api, 
     assert len(ransom_alerts()) == 2
 
 
+def test_an_attack_that_goes_on_after_its_alert_was_deleted_opens_a_new_alert(api, gw, rg_org):
+    """Lab, 2026-12-04: the analyst deleted the alert of the Gunra's first run; the second run encrypted the host
+    and every ``ransomware_extended`` of the same detection fell on the deleted alert (data lake only)."""
+    device, h = rg_org["device"], auth(rg_org["analyst"])
+    admin = auth(rg_org["admin"])
+    now = int(time.time()) - 600
+
+    def ransom_alerts() -> list[dict[str, Any]]:
+        items = api.get("/api/alerts", params={"status": ""}, headers=h).json()["items"]
+        return [a for a in items if a["policy_id"] == "openedr.ransomguard"]
+
+    _send(gw, device, [rg_event("d-7", "ransomware_detected", detection_id="7", ts=now)], 1)
+    [first] = ransom_alerts()
+    r = api.post(f"/api/alerts/{first['id']}/delete", headers=admin, json={"reason": "teste de laboratório"})
+    assert r.status_code == 200, r.text
+    assert ransom_alerts() == []
+
+    # a response / cleared of the deleted detection stays in the data lake
+    _send(gw, device, [rg_event("p-7", "ransomware_response", detection_id="7", ts=now + 10, **RESPONSE)], 2)
+    assert ransom_alerts() == []
+
+    # the attack goes on (a new process of the group, files): a new, visible alert of the same detection
+    late = rg_event(
+        "x-7",
+        "ransomware_extended",
+        detection_id="7",
+        ts=now + 60,
+        rg_processes="7470:74700:/opt/lab/gunra",
+        rg_files="/home/ana/e.pdf\n/usr/lib/x86_64-linux-gnu/libc.so.6",
+        rg_files_total="2",
+        rg_reason="depois da confirmação: 1 arquivo(s) novo(s); 1 processo(s) novo(s) do grupo contido(s)",
+    )
+    _send(gw, device, [late], 3)
+    _send(gw, device, [late], 3)  # redelivered: still one
+    [second] = ransom_alerts()
+    assert second["id"] != first["id"] and second["severity"] == "high" and second["status"] == "new"
+    assert second["title"] == "Ransomware: o ataque continua na detecção 7 (o alerta anterior foi excluído)"
+    detail = api.get(f"/api/alerts/{second['id']}", headers=h).json()
+    assert detail["summary"]["rg_continues"] == "after_delete"
+    rg = detail["ransomware"]
+    assert rg["processes"] == [{"pid": 7470, "start": 74700, "image": "/opt/lab/gunra"}]
+    assert len(rg["events"]) == 1 and rg["state"] == "contained"
+
+    # later updates of the detection follow the new alert
+    more = rg_event("x-8", "ransomware_extended", detection_id="7", ts=now + 70, rg_files="/home/ana/f.pdf")
+    _send(gw, device, [more, rg_event("p-8", "ransomware_response", detection_id="7", ts=now + 80, **RESPONSE)], 4)
+    [same] = ransom_alerts()
+    assert same["id"] == second["id"]
+    rg = api.get(f"/api/alerts/{second['id']}", headers=h).json()["ransomware"]
+    assert "/home/ana/f.pdf" in rg["files"] and rg["state"] == "rolled_back"
+
+    # an extension of a detection whose ``detected`` row never arrived is an alert too (its own id)
+    _send(gw, device, [rg_event("x-9", "ransomware_extended", detection_id="9", ts=now + 90)], 5)
+    lone = [a for a in ransom_alerts() if a["id"] != second["id"]]
+    assert [a["title"] for a in lone] == ["Ransomware: o ataque continua na detecção 9 (sem o alerta da detecção)"]
+    # and its late ``detected`` row does not duplicate it
+    _send(gw, device, [rg_event("d-9", "ransomware_detected", detection_id="9", ts=now + 1)], 6)
+    assert len(ransom_alerts()) == 2
+
+
+def test_an_exec_of_a_blocked_ransomware_binary_has_its_own_title():
+    item = rg_event("eb-1", "ransomware_detected")
+    c = dict(item["columns"])
+    c.update(
+        kind="process_anomaly",
+        threat_name="OpenEDR.Ransom.ExecBlocked",
+        result="blocked",
+        succeeded="true",
+        trigger="process_inspection",
+        findings="ransomguard_exec_blocked,detection:4",
+        path="/opt/lab/gunra",
+    )
+    [alert] = candidates(_rows([{"timestamp": item["timestamp"], "columns": c}]))
+    assert (alert["title"], alert["severity"]) == ("Execução de ransomware bloqueada", "high")
+
+
 # ------------------------------------------------------------------------------ actions (contract §3)
 
 

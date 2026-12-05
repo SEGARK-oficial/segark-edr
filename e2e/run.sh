@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end test with the REAL SEGARK agent (see e2e/README.md).
 #
-#   AGENT_IMAGE=openedr/sensor-agentd-e2e:d6fb7e9aa7eb e2e/run.sh [up|scenario|down]
+#   AGENT_IMAGE=openedr/sensor-agentd-e2e:d09ad7ccd0ed e2e/run.sh [up|scenario|down]
 #
 # up        build images, generate PKI/secrets/keys into $E2E_WORK, start the stack, bootstrap
 #           (single company; E2E_MULTI_TENANT=true for the experimental mode the scenario needs)
@@ -24,7 +24,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=${E2E_PROJECT:-openedr-e2e}
 WORK=${E2E_WORK:-$ROOT/e2e/.work}
-AGENT_IMAGE=${AGENT_IMAGE:-openedr/sensor-agentd-e2e:d6fb7e9aa7eb}
+AGENT_IMAGE=${AGENT_IMAGE:-openedr/sensor-agentd-e2e:d09ad7ccd0ed}
 TAG=${OPENEDR_VERSION:-e2e}
 export OPENEDR_VERSION=$TAG
 AGENT_PORT=${E2E_AGENT_PORT:-19080}

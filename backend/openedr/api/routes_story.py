@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from openedr import device_health, loss_history
+from openedr import device_health, loss_history, root_cause
 from openedr import incident_story as story
 from openedr.api.paging import parse_time
 from openedr.api.routes_cases import (
@@ -224,6 +224,58 @@ def _answer(
             "chain": block.get("chain") if isinstance(block, dict) and isinstance(block.get("chain"), dict) else None,
         }
     return {"device_id": str(device.id), "hostname": device.hostname, "alert": focus, **answer}
+
+
+def _origin(principal: Principal, device: Device, alert: Alert) -> dict[str, Any]:
+    return {
+        "alert_id": str(alert.id),
+        "device_id": str(device.id),
+        "hostname": device.hostname,
+        **root_cause.origin(
+            str(principal.tenant_id), str(device.id), alert.summary or {}, alert.observed_at, alert.title
+        ),
+    }
+
+
+@router.get("/alerts/{alert_id}/origin")
+def alert_origin(
+    alert_id: uuid.UUID,
+    principal: Principal = Depends(require_role("analyst")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Causa raiz do alerta: a entrada (login remoto e as falhas antes dele), de onde veio o executável e a cadeia até
+    o alerta (openedr/root_cause.py)."""
+    alert = db.execute(
+        select(Alert).where(Alert.id == alert_id, Alert.tenant_id == principal.tenant_id)
+    ).scalar_one_or_none()
+    if alert is None:
+        raise ApiError(404, "not_found", "alert not found")
+    return _origin(principal, detection_device(db, principal, alert.device_id), alert)
+
+
+@router.get("/cases/{case_id}/origin")
+def case_origin(
+    case_id: uuid.UUID,
+    principal: Principal = Depends(require_role("analyst")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Causa raiz do caso: a do seu primeiro alerta com a linhagem do processo (senão, a do primeiro alerta)."""
+    case = get_case(db, principal, case_id)
+    alerts = db.scalars(
+        select(Alert)
+        .where(Alert.tenant_id == principal.tenant_id, Alert.case_id == case.id)
+        .order_by(Alert.observed_at, Alert.id)
+        .limit(200)
+    ).all()
+    if not alerts:
+        raise ApiError(404, "not_found", "this case has no detections")
+
+    def has_lineage(a: Alert) -> bool:
+        ctx = (a.summary or {}).get("context")
+        return isinstance(ctx, dict) and bool(ctx.get("lineage"))
+
+    alert = next((a for a in alerts if has_lineage(a)), alerts[0])
+    return _origin(principal, detection_device(db, principal, alert.device_id), alert)
 
 
 @router.get("/alerts/{alert_id}/incident-story")

@@ -77,9 +77,13 @@
   ``(device, rg_detection_id)``, created by ``ransomware_detected`` (``result=contain``: contained; ``audit``: audit
   only) under ``external_id`` ``ransomware:<rg_detection_id>``. ``ransomware_extended`` (new files after the
   confirmation), ``ransomware_suppressed``, ``ransomware_cleared`` and ``ransomware_response`` (rollback result)
-  update THAT alert (``summary.ransomware``, ``last_seen``, a history entry) and never create one; an update whose
-  detection has no alert yet is left in the data lake (logged). ``extended`` reopens a closed alert (the attack goes
-  on). ``ransomware_suspect`` never becomes an alert (searchable event only). A redelivered event (same agent
+  update THAT alert (``summary.ransomware``, ``last_seen``, a history entry). ``extended`` reopens a closed alert (the
+  attack goes on). An ``extended`` whose detection has no visible alert opens one (:func:`_ransom_continues`): under
+  ``ransomware:<id>`` when the detection never had an alert (its ``detected`` row was lost), under
+  ``ransomware:<id>~<deleted alert id>`` when the analyst deleted it while the attack went on (lab, 2026-12-04: the
+  second run of the Gunra encrypted the host and every update fell on the deleted alert); later updates of the
+  detection follow that alert. The other updates of a detection without a visible alert stay in the data lake
+  (logged). ``ransomware_suspect`` never becomes an alert (searchable event only). A redelivered event (same agent
   ``event_id``) changes nothing: the alert keeps the ids it applied (``summary.ransomware.events``). The ``rg_*``
   columns are parsed and bounded (16 processes, 16 files, 16 rollback steps) and the detection context
   (``process_guid``, ``lineage``…) of the attack's main process is kept like any detection's.
@@ -96,14 +100,17 @@
   no alert is created.
 
 The gateway calls :func:`ingest` in the transaction that records the batch, after the rows are durable
-in ClickHouse. A redelivered batch, or the same agent alert in two batches, never creates a second
-alert: ``(tenant, device, source, external_id)`` is unique and the insert does nothing on conflict.
+in ClickHouse. After the inserts, :func:`openedr.auto_cases.correlate` groups the device's recent alerts without a
+case into the cases of their attack (automatic cases, with the reason of each link). A redelivered batch, or the
+same agent alert in two batches, never creates a second alert: ``(tenant, device, source, external_id)`` is unique
+and the insert does nothing on conflict.
 
 Logical delete (openedr/deletion.py): the ingest neither resurrects nor feeds a deleted alert. A redelivery of a
 deleted alert's external id does nothing (it stays deleted); a new occurrence has its own external id and so its own,
 visible alert; the upserted windows (tamper) give a new occurrence its own alert instead of updating the deleted one
-(:func:`_past_deleted`). A RansomGuard update (``ransomware_extended``…) of a deleted detection reaches no alert (the
-lookup hides it): it stays in the data lake, as for a detection without its alert.
+(:func:`_past_deleted`). A RansomGuard ``ransomware_extended`` of a deleted detection opens the detection's next
+alert (``ransomware:<id>~<deleted alert id>``, :func:`_ransom_continues`); its other updates go to that alert when it
+exists and stay in the data lake otherwise.
 """
 
 import hashlib
@@ -122,7 +129,7 @@ from sqlalchemy import Integer, String, and_, case, cast, func, literal_column, 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from openedr import audit, detection_exceptions
+from openedr import audit, auto_cases, detection_exceptions
 from openedr import behavior as behavior_rules
 from openedr.metrics import ALERTS_CREATED
 from openedr.models import (
@@ -172,6 +179,9 @@ SENSOR_TAMPER_BLOCKED = "SENSOR-TAMPER-BLOCKED"
 # are the console category "Adulteração do agente" (alert_category).
 SENSOR_TAMPER_PREFIX = "SENSOR-TAMPER-"
 SENSOR_SILENCED = "SENSOR-SILENCED"
+# Agent contract §25.3: the gateway's name stopped resolving and the agent connected through the last good address,
+# a device-health signal that usually means the resolver was tampered with (§25.4 RULE-LINUX-RESOLVER-TAMPER).
+SENSOR_GATEWAY_DNS_FALLBACK = "SENSOR-GATEWAY-DNS-FALLBACK"
 AGENT_TAMPER = "agent_tamper"
 AGENT_TAMPER_POLICIES = frozenset(
     {
@@ -180,6 +190,7 @@ AGENT_TAMPER_POLICIES = frozenset(
         SENSOR_DOWN,
         SENSOR_SELF_HEALED,
         SENSOR_SELF_HEAL_FAILED,
+        SENSOR_GATEWAY_DNS_FALLBACK,
     }
 )
 ALERT_CATEGORIES = (AGENT_TAMPER,)
@@ -316,6 +327,8 @@ GUID_RE = re.compile(r"(?:[0-9a-f]{1,16}|win):[0-9]{1,10}:[0-9]{1,20}")
 SHA256_RE = re.compile(r"[0-9A-Fa-f]{64}")
 # RansomGuard (agent contract docs/contratos/ransomguard.md): the alert of a detection and the events that update it.
 RANSOM_DETECTED = "ransomware_detected"
+# Agente: execução de binário de ransomware confirmado negada (lista de bloqueados, ``process_anomaly``).
+RANSOM_EXEC_BLOCKED = "OpenEDR.Ransom.ExecBlocked"
 RANSOM_SUSPECT = "ransomware_suspect"
 RANSOM_UPDATES = ("ransomware_extended", "ransomware_suppressed", "ransomware_cleared", "ransomware_response")
 RANSOM_KINDS = (RANSOM_SUSPECT, RANSOM_DETECTED, *RANSOM_UPDATES)
@@ -905,15 +918,32 @@ SELF_HEAL_RESULT_LABEL = {
     "no_payload": "sem pacote retido",
     "interrupted": "reparo interrompido",
 }
+# Agent 17_sensor_wire/anti_tamper.rs TamperOp: every token it sends (an unknown one shows as "operação").
 TAMPER_OPERATIONS = {
     "write": "escrita",
     "unlink": "remoção",
     "rename": "renomeação",
     "setattr": "troca de atributos",
+    "create": "criação",
     "kill": "sinal fatal",
+    "mount": "montagem por cima",
+    "prctl": "prctl",
+    "bpf": "operação eBPF",
+    "ptrace": "depuração (ptrace)",
+    "taint": "processo contaminado",
+    "config": "configuração",
+    "rlimit": "troca de limites (setrlimit)",
 }
+# Agent §25.5: an ld.so.preload write a package manager made under the exemption (``acao=permitida``).
+TAMPER_PERMITTED_REASONS = {"gerenciador_de_pacotes": "gerenciador de pacotes"}
+# Agent contract §25.5: the kernel also denies writes to /etc/ld.so.preload (not an agent file: the rootkit's door).
+LD_SO_PRELOAD = "/etc/ld.so.preload"
+# Agent contract §25.5: a library injected into the agent's own process (read from /proc/self/maps).
+INJECTED_LIBRARY = "biblioteca_injetada"
+INJECTED_LIBRARY_TITLE = "Biblioteca injetada no processo do agente (rootkit de userland)"
 _COUNT_24H = re.compile(r"\bcontagem_24h=([0-9]{1,4})/([0-9]{1,4})\b")
 _TAMPER_TARGET = re.compile(r"\balvo=([^\s;]{1,240})")
+_PARENT_EXE = re.compile(r"\bpai_exe=([^\s;]{1,240})")
 _SAFE_TARGET = re.compile(r"[\x21-\x7e]{1,240}")
 
 
@@ -977,18 +1007,26 @@ def _sensor_tamper_blocked(c: dict[str, str], row: FeedRow) -> dict[str, Any]:
     kv = _kv(details)
     observed = int(row.observed_at.timestamp())
     denied = kv.get("acao") == "negada"
+    permitted = kv.get("acao") == "permitida"
     operation = kv.get("operacao", "")
     operation = operation if operation in TAMPER_OPERATIONS else ""
     target_match = _TAMPER_TARGET.search(details)
     target = target_match.group(1) if target_match and _SAFE_TARGET.fullmatch(target_match.group(1)) else ""
     comm = kv.get("comm", "")
+    # §25.2: exe, cmdline and parent come from the exec the engine saw (``pai_exe=`` in the details).
+    parent_match = _PARENT_EXE.search(details)
+    parent_exe = _first(c.get("parent_exe"), parent_match.group(1) if parent_match else "")
+    parent_exe = parent_exe if _SAFE_TARGET.fullmatch(parent_exe or "-") and parent_exe != "-" else ""
     summary: dict[str, str] = {
         "subject": _clip(c.get("subject")),
         "details": _clip(details),
         "exe": _clip(c.get("exe")),
+        "cmdline": _clip(c.get("cmdline")),
+        "parent_exe": _clip(parent_exe),
         "pid": _clip(c.get("pid")),
         "rule_id": SENSOR_TAMPER_BLOCKED,
-        "tamper_action": "denied" if denied else "audited",
+        "tamper_action": "denied" if denied else "permitted" if permitted else "audited",
+        "tamper_reason": kv.get("motivo", "") if permitted else "",
         "tamper_operation": operation,
         "tamper_target": _clip(target),
         "tamper_signal": kv.get("sinal", ""),
@@ -997,20 +1035,31 @@ def _sensor_tamper_blocked(c: dict[str, str], row: FeedRow) -> dict[str, Any]:
         "actor_comm": comm,
         "suppressed": kv.get("suprimidos", ""),
     }
-    key = hashlib.sha256(f"{operation}|{target}|{comm}".encode()).hexdigest()[:24]
+    # a permitted use never folds into a denial of the same operation, target and process (nor the other way)
+    key = hashlib.sha256(f"{'permitida|' if permitted else ''}{operation}|{target}|{comm}".encode()).hexdigest()[:24]
     what = TAMPER_OPERATIONS.get(operation, "operação")
-    title = (
-        f"Adulteração do agente bloqueada: {what}"
-        if denied
-        else f"Tentativa de adulteração do agente (auditoria): {what}"
-    )
+    if permitted:
+        why = TAMPER_PERMITTED_REASONS.get(kv.get("motivo", ""), "exceção")
+        title = f"Exceção da autoproteção usada ({why}): {what}" + (f" em {target}" if target else "")
+    elif target == LD_SO_PRELOAD:
+        title = (
+            f"Pré-carregamento de biblioteca bloqueado: {what} em {LD_SO_PRELOAD}"
+            if denied
+            else f"Pré-carregamento de biblioteca (auditoria): {what} em {LD_SO_PRELOAD}"
+        )
+    else:
+        title = (
+            f"Adulteração do agente bloqueada: {what}"
+            if denied
+            else f"Tentativa de adulteração do agente (auditoria): {what}"
+        )
     if comm:
         title += f" por {comm}"
     return {
         "source": "detection",
         "external_id": _clip(f"{SENSOR_TAMPER_BLOCKED}:{key}:{observed // SELF_PROTECTION_WINDOW_S}", 160),
         "group_key": SENSOR_TAMPER_BLOCKED,
-        "severity": "high" if denied else "medium",
+        "severity": "high" if denied else "low" if permitted else "medium",
         "title": _clip(title, 300),
         "policy_id": SENSOR_TAMPER_BLOCKED,
         "mitre": ["T1562.001"],
@@ -1058,6 +1107,8 @@ def _sensor_tamper_intent(policy: str, c: dict[str, str], row: FeedRow) -> dict[
     who = _requester_label(fields)
     comp = fields["component"]
     title = f"Adulteração do agente: {what}" + (f" ({comp})" if comp else "") + (f" por {who}" if who else "")
+    if fields["tamper_operation"] == INJECTED_LIBRARY:
+        title = INJECTED_LIBRARY_TITLE + (f" ({comp})" if comp else "")
     severity = "critical" if _severity(c.get("severity")) == "critical" else "high"
     death = fields["tamper_operation"] if policy == SENSOR_TAMPER_STOP and fields["tamper_via"] == "systemd" else ""
     if death in UNIT_DEATH_LABEL:
@@ -1070,6 +1121,8 @@ def _sensor_tamper_intent(policy: str, c: dict[str, str], row: FeedRow) -> dict[
         **{k: v for k, v in origin(c).items() if v},
         "rule_id": _clip(policy, ORIGIN_LIMIT),
         **fields,
+        # §25.5: repeats of the same actor on the same target folded by the agent into this alert
+        "repetitions": kv.get("repeticoes", "") if kv.get("repeticoes", "").isdigit() else "",
         **{k: _clip_key(k, (c.get(k) or "").strip()) for k in CONTEXT_KEYS},
         "context": context(c, c.get("sha256") or ""),
     }
@@ -1366,25 +1419,130 @@ def _apply_ransom_update(rg: dict[str, Any], c: dict[str, str], row: FeedRow) ->
     return out
 
 
+def _ransom_alert_of(
+    db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, detection_id: int
+) -> tuple[Alert | None, str, bool]:
+    """The visible alert of a RansomGuard detection (locked), following the alerts opened after a delete
+    (``ransomware:<id>~<deleted alert id>``, at most ``DELETED_HOPS``). Also returns the external id a NEW alert of
+    the detection takes (the base one, or the successor of the last deleted alert) and whether one was deleted."""
+    base = ransom_external_id(detection_id)
+    external_id, deleted = base, False
+    for _ in range(DELETED_HOPS + 1):
+        alert = db.execute(
+            select(Alert)
+            .where(
+                Alert.tenant_id == tenant_id,
+                Alert.device_id == device_id,
+                Alert.source == "av",
+                Alert.external_id == external_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if alert is not None:
+            return alert, external_id, deleted
+        gone = db.execute(
+            select(Alert.id)
+            .where(
+                Alert.tenant_id == tenant_id,
+                Alert.device_id == device_id,
+                Alert.source == "av",
+                Alert.external_id == external_id,
+                Alert.deleted_at.is_not(None),
+            )
+            .execution_options(**INCLUDE_DELETED)
+        ).first()
+        if gone is None:
+            return None, external_id, deleted
+        external_id, deleted = f"{_clip(base, 140)}~{gone.id.hex[:12]}", True
+    log.warning("detection %d: %d deleted alerts in a row, no new alert", detection_id, DELETED_HOPS)
+    return None, "", deleted
+
+
+def _ransom_continues(
+    db: Session,
+    tenant_id: uuid.UUID,
+    device_id: uuid.UUID,
+    row: FeedRow,
+    detection_id: int,
+    external_id: str,
+    deleted: bool,
+) -> bool:
+    """A ``ransomware_extended`` of a detection without a visible alert: the attack goes on, so it gets its own
+    HIGH alert (the files and new processes of the row; the ones of the original detection are in the data lake).
+    True when it was created."""
+    if not external_id:
+        return False
+    c = row.columns
+    detail = ransom_detail(c)
+    contained = (c.get("result") or "").strip().lower() == "contain"
+    why = "o alerta anterior foi excluído" if deleted else "sem o alerta da detecção"
+    title = f"Ransomware: o ataque continua na detecção {detection_id} ({why})"
+    summary: dict[str, Any] = {
+        k: _clip_key(k, c.get(k)) for k in ("kind", "threat_name", "threat_type", "path", "result", "trigger", "pid")
+    }
+    summary.update(
+        rg_detection_id=detail["detection_id"],
+        rg_mode=detail["mode"],
+        rg_algorithms=",".join(detail["algorithms"]),
+        rg_files_total=str(detail["files_total"]),
+        rg_remote_clients=",".join(detail["remote_clients"]),
+        rg_reason=detail["reason"],
+        rg_state="contained" if contained else "audit",
+        rg_continues="after_delete" if deleted else "without_alert",
+        contained="true" if contained else "false",
+        **{k: _clip_key(k, (c.get(k) or "").strip()) for k in CONTEXT_KEYS},
+    )
+    entry = {"kind": c.get("kind", ""), "at": iso(row.observed_at), "event_id": row.event_id}
+    summary["ransomware"] = {
+        **detail,
+        "state": "contained" if contained else "audit",
+        "detected_at": iso(row.observed_at),
+        "updates": [entry],
+        "responses": [],
+        "events": [row.event_id],
+    }
+    group = detail["group"]
+    values = {
+        "tenant_id": tenant_id,
+        "device_id": device_id,
+        "source": "av",
+        "external_id": external_id,
+        "group_key": _clip(f"ransomware:{group}" if group else f"ransomware:{detection_id}", 200),
+        "severity": "high",
+        "severity_rank": SEVERITY_RANK["high"],
+        "title": _clip(title, 300),
+        "policy_id": "openedr.ransomguard",
+        "mitre": ["T1486"],
+        "summary": summary,
+        "event_id": row.event_id,
+        "observed_at": row.observed_at,
+        "first_seen": row.observed_at,
+        "last_seen": row.observed_at,
+        "raw": {k: _clip(v, 2048) for k, v in list(c.items())[:64]},
+    }
+    created = db.execute(
+        pg_insert(Alert).values(**values).on_conflict_do_nothing(constraint="uq_alert_external").returning(Alert.id)
+    ).first()
+    if created is None:
+        return False
+    log.warning("detection %d goes on without a visible alert (%s): alert %s opened", detection_id, why, created.id)
+    ALERTS_CREATED.inc()
+    return True
+
+
 def ransom_update(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, row: FeedRow) -> bool:
-    """Apply a ``ransomware_extended|suppressed|cleared|response`` row to the alert of its detection. Never creates
-    an alert; the same event twice changes nothing. True when the alert changed."""
+    """Apply a ``ransomware_extended|suppressed|cleared|response`` row to the alert of its detection (or, for an
+    ``extended`` of a detection without a visible alert, open one: :func:`_ransom_continues`); the same event twice
+    changes nothing. True when an alert changed or was created."""
     c = row.columns
     detection_id = ransom_detection_id(c)
     if detection_id is None:
         log.warning("%s without a valid rg_detection_id: ignored (event %s)", c.get("kind"), row.event_id)
         return False
-    alert = db.execute(
-        select(Alert)
-        .where(
-            Alert.tenant_id == tenant_id,
-            Alert.device_id == device_id,
-            Alert.source == "av",
-            Alert.external_id == ransom_external_id(detection_id),
-        )
-        .with_for_update()
-    ).scalar_one_or_none()
+    alert, successor, deleted = _ransom_alert_of(db, tenant_id, device_id, detection_id)
     if alert is None:
+        if c.get("kind") == "ransomware_extended":
+            return _ransom_continues(db, tenant_id, device_id, row, detection_id, successor, deleted)
         log.info("%s for detection %d without its alert: kept in the data lake only", c.get("kind"), detection_id)
         return False
     summary = dict(alert.summary or {})
@@ -1472,6 +1630,11 @@ def _from_av(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
         # A file that could not be quarantined is still on disk.
         severity = "high" if c.get("succeeded") == "true" else "critical"
         title = f"Malware: {threat or 'ameaça'}" + ("" if c.get("succeeded") == "true" else " (não removido)")
+    elif threat == RANSOM_EXEC_BLOCKED:
+        # RansomGuard: o binário de um ransomware confirmado tentou rodar de novo (lista de bloqueados do agente).
+        severity = "high"
+        blocked = c.get("result") == "blocked" and c.get("succeeded") == "true"
+        title = "Execução de ransomware bloqueada" if blocked else "Execução de ransomware detectada (não bloqueada)"
     else:
         severity = _severity(c.get("severity"))
         severity = severity if severity != "unknown" else "medium"
@@ -1930,6 +2093,8 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
     if not values:
         for row in sorted(updates, key=lambda r: r.observed_at):
             ransom_update(db, tenant_id, device_id, row)
+        if updates:
+            auto_cases.correlate(db, tenant_id, device_id)  # an update may have opened the detection's next alert
         return 0
     for v in values:
         v.update(tenant_id=tenant_id, device_id=device_id)
@@ -1953,6 +2118,8 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
         ransom_update(db, tenant_id, device_id, row)
     # The stops confirmed in this batch also explain what was already stored in their window (a late batch).
     _label_stored_after_update(db, tenant_id, device_id, anchors, utc_now())
+    # The alerts of one attack in one case, with the reason of each link (openedr/auto_cases.py).
+    auto_cases.correlate(db, tenant_id, device_id)
     if created:
         ALERTS_CREATED.inc(created)
     return created

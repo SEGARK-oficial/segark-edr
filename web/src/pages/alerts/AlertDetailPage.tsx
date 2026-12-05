@@ -66,6 +66,8 @@ import { liveResponseBlocker } from '../devices/liveResponseAccess';
 import { isProtectedRule } from '../../api/detectionExceptions';
 import { CreateExceptionDialog } from './DetectionExceptions';
 import { CommandLine } from '../../components/CommandLine';
+import { rootCauseApi } from '../../api/rootCause';
+import { RootCauseCard } from '../investigation/RootCause';
 
 /** Shown first in "O que aconteceu"; the other summary fields follow. */
 const LEAD_FIELDS = new Set(['exe', 'cmdline', 'user', 'parent_exe', 'sha256', 'path', 'threat_name']);
@@ -362,6 +364,7 @@ export function AlertDetailPage() {
                       />
                     </details>
                   </Card>
+                  {ctx ? <RootCauseCard load={(signal) => rootCauseApi.alert(a.id, signal)} deps={[a.id]} /> : null}
                   <BehaviorChainCard alert={a} />
                   <AgentTamperCard alert={a} />
                   {a.ransomware ? <RansomwareCard alert={a} onActed={alert.reload} /> : null}

@@ -527,6 +527,30 @@ class InvestigationCaseEvent(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(default=dict)
 
 
+class CaseCorrelation(Base):
+    """What a case correlates on (openedr/auto_cases.py, migration 0068): the keys of its detections (process, lineage,
+    login session, foreign image, hash, remote address), the devices and the time span. ``auto``: the platform opened
+    the case; a case an analyst opened gets a row when a detection is linked to it, so a later detection of the same
+    process or session joins it too (never by time proximity alone)."""
+
+    __tablename__ = "case_correlation"
+    __table_args__ = (
+        Index("ix_case_correlation_keys", "keys", postgresql_using="gin"),
+        Index("ix_case_correlation_recent", "tenant_id", "last_alert_at"),
+    )
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("investigation_case.id", ondelete="CASCADE"), primary_key=True
+    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    auto: Mapped[bool] = mapped_column(Boolean, default=False)
+    keys: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    devices: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    alert_count: Mapped[int] = mapped_column(Integer, default=0)
+    first_alert_at: Mapped[datetime]
+    last_alert_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
 class CaseAttachment(Base):
     __tablename__ = "case_attachment"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
@@ -1228,6 +1252,12 @@ class Alert(Base):
         # The trash and the purge (openedr/deletion.py, migration 0061).
         Index("ix_alert_deleted", "deleted_at", postgresql_where=text("deleted_at IS NOT NULL")),
         Index("ix_alert_left_case", "left_case_id", postgresql_where=text("left_case_id IS NOT NULL")),
+        Index(
+            "ix_alert_uncased_recent",
+            "device_id",
+            "created_at",
+            postgresql_where=text("case_id IS NULL AND deleted_at IS NULL"),
+        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"), index=True)
@@ -1256,6 +1286,9 @@ class Alert(Base):
     updated_at: Mapped[datetime] = mapped_column(default=utc_now)
     closed_at: Mapped[datetime | None]
     closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    # An analyst took it out of a case (DELETE /cases/{id}/alerts/{alert}, migration 0068): the automatic correlation
+    # never links it again (openedr/auto_cases.py); linking it by hand still works.
+    case_unlinked_at: Mapped[datetime | None]
     # Logical delete (migration 0061): hidden from every ORM read (module docstring). A redelivery of the same
     # external id stays deduplicated by ``uq_alert_external`` and stays deleted.
     deleted_at: Mapped[datetime | None]

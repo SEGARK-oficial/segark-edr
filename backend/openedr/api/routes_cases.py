@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from openedr import audit, deletion
+from openedr import audit, auto_cases, deletion
 from openedr.api.paging import decode_cursor, encode_cursor, parse_time
 from openedr.api.security import Principal, require_role
 from openedr.db import get_db
@@ -21,6 +21,7 @@ from openedr.models import (
     ActionEvent,
     Alert,
     CaseAttachment,
+    CaseCorrelation,
     Device,
     InvestigationCase,
     InvestigationCaseEvent,
@@ -123,8 +124,10 @@ def record_event(
     return event
 
 
-def case_view(case: InvestigationCase, name: str | None) -> dict[str, Any]:
+def case_view(case: InvestigationCase, name: str | None, auto: bool = False) -> dict[str, Any]:
     return {
+        # Opened by the automatic correlation (openedr/auto_cases.py), not by an analyst.
+        "auto": auto,
         "id": str(case.id),
         "title": case.title,
         "status": case.status,
@@ -141,7 +144,8 @@ def case_view(case: InvestigationCase, name: str | None) -> dict[str, Any]:
 
 def case_response(db: Session, case: InvestigationCase) -> dict[str, Any]:
     user = db.get(User, case.assignee_id) if case.assignee_id else None
-    return case_view(case, display_name(user) if user and user.tenant_id == case.tenant_id else None)
+    name = display_name(user) if user and user.tenant_id == case.tenant_id else None
+    return case_view(case, name, auto_cases.is_auto(db, case.id))
 
 
 @router.get("/cases")
@@ -154,8 +158,9 @@ def list_cases(
 ) -> dict[str, Any]:
     c = InvestigationCase
     base = (
-        select(c, User)
+        select(c, User, CaseCorrelation.auto)
         .outerjoin(User, and_(User.id == c.assignee_id, User.tenant_id == c.tenant_id))
+        .outerjoin(CaseCorrelation, CaseCorrelation.case_id == c.id)
         .where(c.tenant_id == principal.tenant_id)
     )
     if status != "all":
@@ -173,7 +178,7 @@ def list_cases(
         base = base.where(or_(c.updated_at < at, and_(c.updated_at == at, c.id < last_id)))
     rows = db.execute(base.order_by(c.updated_at.desc(), c.id.desc()).limit(51)).all()
     return {
-        "items": [case_view(case, display_name(user) if user else None) for case, user in rows[:50]],
+        "items": [case_view(case, display_name(user) if user else None, bool(auto)) for case, user, auto in rows[:50]],
         "next_cursor": encode_cursor(iso(rows[49][0].updated_at), str(rows[49][0].id)) if len(rows) > 50 else None,
     }
 
@@ -260,6 +265,7 @@ def link_alert(db: Session, principal: Principal, request: Request, case: Invest
         raise ApiError(409, "alert_already_linked", "this detection already belongs to a case")
     alert.case_id = case.id
     alert.left_case_id = None  # it has a case again: a restore of the one it left does not take it back
+    auto_cases.remember(db, case, alert)  # later alerts of the same process or session join this case too
     record_event(
         db,
         principal,
@@ -414,6 +420,8 @@ def remove_alert(
     if alert.case_id != case.id:
         raise ApiError(409, "alert_not_linked", "this detection is not linked to this case")
     alert.case_id = None
+    alert.case_unlinked_at = utc_now()  # the automatic correlation never links it again (openedr/auto_cases.py)
+    auto_cases.forget(db, case, alert.id)
     record_event(
         db,
         principal,
@@ -615,7 +623,7 @@ def assign_case(
         case.assignee_id = user.id
         record_event(db, principal, request, case, "assigned", {"assignee": display_name(user)})
     db.commit()
-    return case_view(case, display_name(user))
+    return case_view(case, display_name(user), auto_cases.is_auto(db, case.id))
 
 
 @router.put("/cases/{case_id}/priority")
