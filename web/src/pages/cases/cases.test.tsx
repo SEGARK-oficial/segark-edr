@@ -33,6 +33,70 @@ function caseDetail(overrides: Record<string, unknown> = {}) {
 }
 
 describe('Casos', () => {
+  it('an automatic case says why each detection is in it and shows the root cause', async () => {
+    installFetch([
+      ...sessionRoutes('analyst'),
+      [
+        'GET',
+        '/api/cases/c1',
+        () =>
+          json(
+            200,
+            caseDetail({
+              auto: true,
+              events: [
+                {
+                  id: 2,
+                  kind: 'auto_linked',
+                  at: '2026-12-04T21:27:02Z',
+                  actor: 'SEGARK (correlação automática)',
+                  detail: {
+                    alerts: [
+                      { id: 'a1', title: 'Manipulacao via ld.so.preload', reasons: ['abriu o caso'] },
+                      { id: 'a2', title: 'Adulteração do agente', reasons: ['mesmo processo ou linhagem', 'mesma sessão de login'] },
+                    ],
+                    total: 3,
+                  },
+                },
+                {
+                  id: 1,
+                  kind: 'created',
+                  at: '2026-12-04T21:27:02Z',
+                  actor: 'SEGARK (correlação automática)',
+                  detail: { auto: true, alert_id: 'a1', title: 'Manipulacao via ld.so.preload' },
+                },
+              ],
+            }),
+          ),
+      ],
+      ['GET', '/api/alerts', () => json(200, { items: [], next_cursor: null })],
+      [
+        'GET',
+        '/api/cases/c1/origin',
+        () =>
+          json(200, {
+            alert_id: 'a1',
+            device_id: 'd1',
+            hostname: 'ubuntu24',
+            entry: { kind: 'remote_login', service: 'ssh', address: '195.178.110.228', user: 'root', at: '2026-12-04T21:25:18Z' },
+            files: [],
+            downloads: [],
+            chain: [{ at: '2026-12-04T21:25:18Z', kind: 'login', text: 'Login SSH como root de 195.178.110.228' }],
+            summary: 'Entrada por SSH como root a partir de 195.178.110.228 depois de 7 falhas de login (força bruta).',
+            gaps: [],
+          }),
+      ],
+    ]);
+    renderApp('/cases/c1');
+    expect(await screen.findByText('Caso aberto automaticamente')).toBeInTheDocument();
+    expect(screen.getAllByText('Automático').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Adulteração do agente — mesmo processo ou linhagem, mesma sessão de login/)).toBeInTheDocument();
+    expect(screen.getByText(/e mais 1/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Entrada por SSH como root a partir de 195.178.110.228 depois de 7 falhas de login (força bruta).'),
+    ).toBeInTheDocument();
+  });
+
   it('a detection linked by mistake is removed from an open case, after a confirmation', async () => {
     const user = userEvent.setup();
     let linked = [alertFixture(1)];

@@ -367,7 +367,8 @@ def test_level_one_sends_minimized_signed_metadata(api, gw, org, intel_env):
     assert rec["ml"] == ML and rec["file_type"] == "elf" and rec["prevalence"] == 1
     assert rec["path_pattern"] == "/home/<user>/Downloads/<file>"
     assert rec["first_seen"] % 86400 == 0
-    blob = json.dumps(intel_env.batches)
+    # the random batch_id may contain any digits (it once held "4444"): only the other fields can leak
+    blob = json.dumps([{k: v for k, v in b.items() if k != "batch_id"} for b in intel_env.batches])
     for secret in ("srv-finance-01", "joao", "10.9.9.9", "4444", str(org["tenant"]), org["device"]["device_id"]):
         assert secret not in blob, secret
     assert set(rec) == {

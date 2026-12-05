@@ -577,13 +577,16 @@ class SelfProtection(_Strict):
     """Contract §15.1: ``{"v":1,"uninstall_requires_token":false}`` (``sensor_wire::maintenance``), plus the
     optional K5 keys (agent docs/contratos/autorreparo-autoprotecao.md §3): ``integrity_self_heal`` (bool),
     ``integrity_self_heal_max_per_24h`` (0..4) and ``mode`` (``off``/``audit``/``enforce``). Absent = the agent's
-    default (true, 1, audit); ``exclude_none`` keeps a §15.1-only section as it was."""
+    default (true, 1, audit); ``exclude_none`` keeps a §15.1-only section as it was. Agent contract §25.5 (schema
+    3): ``preload_guard`` (``off``/``audit``/``enforce``, absent = enforce), the kernel guard of /etc/ld.so.preload,
+    which denies only when it and ``mode`` are both ``enforce``."""
 
     v: Literal[1]
     uninstall_requires_token: bool = False
     integrity_self_heal: bool | None = None
     integrity_self_heal_max_per_24h: int | None = Field(default=None, ge=0, le=SELF_HEAL_MAX_PER_24H)
     mode: Literal["off", "audit", "enforce"] | None = None
+    preload_guard: Literal["off", "audit", "enforce"] | None = None
 
     @field_validator("v", mode="before")
     @classmethod

@@ -35,6 +35,8 @@ chunk: strict schema).
 announces ``<selfHeal policySchema="2">`` (agent K5, docs/contratos/autorreparo-autoprotecao.md §3) gets the whole
 section, with ``integrity_self_heal``, ``integrity_self_heal_max_per_24h`` and ``mode``. An older agent never
 receives those keys (strict schema: it would refuse the chunk and its uninstall would then demand a token).
+``preload_guard`` (agent contract §25.5, the kernel guard of /etc/ld.so.preload) goes only to agents that announce
+``policySchema="3"``; a schema-2 agent gets the K5 section without it.
 
 ``ransomguard`` (agent contract ``docs/contratos/ransomguard.md`` §1) comes from the threat protection policy (block
 with rollback in the secure defaults, migration 0042) and reaches only agents that announce it, like every kind
@@ -735,6 +737,8 @@ def antimalware_ref(
 
 # Agent K5: the ``self_protection`` chunk schema an agent announces in ``<selfHeal policySchema>`` (absent = 1).
 SELF_PROTECTION_SCHEMA_K5 = 2
+# Agent contract §25.5: ``preload_guard`` (the kernel guard of /etc/ld.so.preload) from schema 3.
+SELF_PROTECTION_SCHEMA_PRELOAD = 3
 
 
 def self_protection_schema(device: Device) -> int:
@@ -745,18 +749,19 @@ def self_protection_schema(device: Device) -> int:
 
 
 def _self_protection_k5_ref(
-    db: Session, resolved: dict[str, Resolved], cache: ChunkCache | None
+    db: Session, resolved: dict[str, Resolved], cache: ChunkCache | None, schema: int = SELF_PROTECTION_SCHEMA_K5
 ) -> tuple[str, str, int] | None:
-    """The whole ``self_protection`` section of the effective threat protection policy (K5 chunk). None without a
-    threat protection policy."""
+    """The ``self_protection`` section of the effective threat protection policy for an agent of ``schema`` (K5
+    chunk; the §25.5 keys only from schema 3). None without a threat protection policy."""
     r = resolved.get("threat_protection")
-    key = ("self_protection:k5", None if r is None else (str(r.policy_id), r.version))
+    schema = min(schema, SELF_PROTECTION_SCHEMA_PRELOAD)
+    key = (f"self_protection:k5:{schema}", None if r is None else (str(r.policy_id), r.version))
     if cache is not None and key in cache:
         cached = cache[key]
         return cached[0] if cached else None
     ref = None
     if r is not None:
-        blob = canonical_bytes(normalise("self_protection", self_protection_full(r.content)))
+        blob = canonical_bytes(normalise("self_protection", self_protection_full(r.content, schema)))
         digest = hashlib.sha256(blob).hexdigest()
         db.execute(
             pg_insert(PolicyChunk)
@@ -824,8 +829,9 @@ def compile_device(
         ring_ref = _updating_ring_ref(db, device, resolved, rings, cache)
         if ring_ref is not None:
             refs = [r for r in refs if r[0] != "updating"] + [ring_ref]
-    if "self_protection" in kinds and self_protection_schema(device) >= SELF_PROTECTION_SCHEMA_K5:
-        k5_ref = _self_protection_k5_ref(db, resolved, cache)
+    sp_schema = self_protection_schema(device)
+    if "self_protection" in kinds and sp_schema >= SELF_PROTECTION_SCHEMA_K5:
+        k5_ref = _self_protection_k5_ref(db, resolved, cache, sp_schema)
         if k5_ref is not None:
             refs = [r for r in refs if r[0] != "self_protection"] + [k5_ref]
     announced, ml_kinds = scan_options_announced(device), ml_kinds_announced(device)

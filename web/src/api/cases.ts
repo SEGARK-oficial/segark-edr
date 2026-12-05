@@ -23,6 +23,8 @@ export interface InvestigationCase {
   closed_at: string | null;
   classification: Classification | null;
   resolution: string | null;
+  /** Opened by the automatic correlation (backend openedr/auto_cases.py), not by an analyst. */
+  auto?: boolean;
 }
 
 export interface CaseEvent {

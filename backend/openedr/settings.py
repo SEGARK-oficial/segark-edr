@@ -123,6 +123,9 @@ class Settings(BaseSettings):
     # than this raises SENSOR-SILENCED (servers: high; workstations/laptops, where sleep is normal: the
     # workstation severity). Per-tenant overrides live in the tenant row (PUT /api/settings/sensor-silence).
     silence_job_enabled: bool = True  # off only in the test suite (tests/test.env), which drives the job itself
+    # Casos automáticos (openedr/auto_cases.py): a ingestão agrupa os alertas correlacionados em casos. Off só na
+    # suíte de testes (tests/test.env), que liga onde exercita a correlação.
+    auto_cases_enabled: bool = True
     silence_server_after_s: int = Field(600, ge=120, le=604800)
     silence_workstation_after_s: int = Field(3600, ge=120, le=604800)
     silence_workstation_severity: str = Field("medium", pattern="^(critical|high|medium|low)$")

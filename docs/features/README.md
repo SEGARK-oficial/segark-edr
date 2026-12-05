@@ -27,6 +27,7 @@ One file per feature of the platform.
 - [RansomGuard: chunk `ransomguard`, alertas `ransomware_*`, rollback e liberação (contrato ransomguard do agente)](ransomguard.md)
 - [Sensor silenciado: dead-man's switch `SENSOR-SILENCED`, parada não autorizada e `SENSOR-TAMPER-*` (adulteração do agente)](sensor-silenciado.md)
 - [Motor comportamental em modo sombra: chunk `behavior`, observações `behavior_observation` (nunca alerta), `behavior_chain`, contagem por regra](motor-comportamental.md)
+- [Casos automáticos e causa raiz: alertas correlacionados por processo, sessão, executável, hash e endereço num caso só, com o motivo de cada vínculo; entrada, origem do executável e cadeia até a detecção](casos-automaticos.md)
 - [História do incidente: árvore de processos em vários níveis, arquivos/rede/DNS por processo (guid × pid+janela), detecções e observações, prevalência](historia-do-incidente.md)
 - [Processos detalhados: conta, grupo, integridade e hash de cada processo no Live Discover, no data lake e na história](processos-detalhados.md)
 - [Inventário de processos: a árvore até a raiz (PID 1, System), o pai sem registro e o inventário do agente](inventario-de-processos.md)
