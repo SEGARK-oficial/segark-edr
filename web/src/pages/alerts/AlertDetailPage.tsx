@@ -90,6 +90,9 @@ const SUMMARY_FIELDS: [keyof NonNullable<AlertDetail['summary']>, string, Device
   ['failures', 'Falhas na janela'],
   ['window_seconds', 'Janela em segundos'],
   ['details', 'Detalhes'],
+  // The same rule on the children of this process, folded into this alert (openedr/alerts.py `_fold_chains`).
+  ['occurrences', 'Ocorrências'],
+  ['chain_repeats', 'Também na mesma cadeia de processos'],
   ['container_id', 'Contêiner', 'linux'],
   // SENSOR-ALERTS-DROPPED (contract §12.4): the sensor's own health alert.
   ['dropped', 'Alertas descartados'],

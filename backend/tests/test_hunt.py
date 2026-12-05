@@ -1117,3 +1117,17 @@ def test_csv_cells_with_leading_spaces_are_neutralised():
     assert _csv_cell(" =HYPERLINK(1)") == "' =HYPERLINK(1)"
     assert _csv_cell("\t+1") == "'\t+1"
     assert _csv_cell("ok =1") == "ok =1"
+
+
+def test_variable_defaults_reach_the_console_as_text():
+    """The console edits a default as text: a number in the library (``1000``) broke the query page."""
+    for query in hunt.system_library():
+        for var in query["variables"]:
+            assert var["default"] is None or isinstance(var["default"], str), (query["ref"], var["name"])
+    generic = hunt.system_query("system:dl_process_generic_linux")
+    assert generic is not None
+    assert {v["name"]: v["default"] for v in generic["variables"]}["Ignore when > N Duplicates"] == "1000"
+    assert hunt.VariableDef(name="N", type="int", default=5).default == "5"
+    assert hunt.VariableDef(name="L", type="list_string", default=["a", "b"]).default == "a, b"
+    assert hunt.VariableDef(name="B", default=True).default == "true"
+    assert hunt.VariableDef(name="E").default is None

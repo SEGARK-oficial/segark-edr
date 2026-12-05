@@ -10,8 +10,15 @@ import { useAsync } from '../../hooks/useAsync';
 import { shortId } from '../../lib/format';
 import { DeviceRef } from '../../components/DeviceRef';
 import { CardTable } from '../../components/CardTable';
+import { previewClick } from './previewClick';
 
-export function CaseDetections({ caseId, open, onChanged }: { caseId: string; open: boolean; onChanged: () => void }) {
+export function CaseDetections({ caseId, open, onChanged, onOpen }: {
+  caseId: string;
+  open: boolean;
+  onChanged: () => void;
+  /** Opens the detection beside the case, with the page's detections to step through. */
+  onOpen?: (id: string, ids: string[]) => void;
+}) {
   const notify = useNotify();
   const [query, setQuery] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -41,7 +48,12 @@ export function CaseDetections({ caseId, open, onChanged }: { caseId: string; op
                 <thead><tr><th scope="col">Detecção</th><th scope="col">Dispositivo</th><th scope="col">Severidade</th><th scope="col">Status</th><th scope="col">Última ocorrência</th>{open ? <th scope="col"><span className="sr-only">Ações</span></th> : null}</tr></thead>
                 <tbody>{data.items.map((alert) => (
                   <tr key={alert.id}>
-                    <td><ContextLink to={`/alerts/${encodeURIComponent(alert.id)}`}>{alert.title || 'Detecção'}</ContextLink></td>
+                    <td>
+                      <ContextLink
+                        to={`/alerts/${encodeURIComponent(alert.id)}`}
+                        onClick={onOpen ? previewClick((id) => onOpen(id, data.items.map((a) => a.id)), alert.id) : undefined}
+                      >{alert.title || 'Detecção'}</ContextLink>
+                    </td>
                     <td><DeviceRef deviceId={alert.device_id} hostname={alert.hostname} deleted={alert.device_deleted} fallback={shortId(alert.device_id)} /></td>
                     <td><SeverityBadge severity={alert.severity} /></td>
                     <td><AlertStatusBadge status={alert.status} /></td>

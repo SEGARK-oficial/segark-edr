@@ -545,6 +545,8 @@ class CaseCorrelation(Base):
     auto: Mapped[bool] = mapped_column(Boolean, default=False)
     keys: Mapped[list[str]] = mapped_column(JSONB, default=list)
     devices: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # alert ids linked by time proximity only (migration 0069): in the case, but their keys never pull others in
+    weak: Mapped[list[str]] = mapped_column(JSONB, default=list)
     alert_count: Mapped[int] = mapped_column(Integer, default=0)
     first_alert_at: Mapped[datetime]
     last_alert_at: Mapped[datetime]

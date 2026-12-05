@@ -729,6 +729,19 @@ class VariableDef(BaseModel):
             raise ValueError(f"type must be one of {', '.join(VARIABLE_TYPES)}")
         return value
 
+    @field_validator("default", mode="before")
+    @classmethod
+    def _default(cls, value: Any) -> str | None:
+        """The console edits the default as text: a number (``1000``) or a list from a file or an old saved query
+        becomes the text the form would hold, so the page never receives a value it cannot edit."""
+        if value is None or isinstance(value, str):
+            return value
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, (list, tuple)):
+            return ", ".join(str(v) for v in value)
+        return str(value)
+
 
 class VariableValue(BaseModel):
     """A variable as a run sends it: ``{"name", "type", "value"}``."""

@@ -16,7 +16,7 @@
         {"name": "Process Name", "type": "string", "label": "Nome do processo", "default": "%", "description": "Padrão LIKE sobre o nome do executável.", "required": false},
         {"name": "Parent Process Name", "type": "string", "label": "Nome do processo pai", "default": "%", "description": "Padrão LIKE sobre o nome do pai.", "required": false},
         {"name": "User Name", "type": "string", "label": "Usuário", "default": "%", "description": "Padrão LIKE sobre a conta.", "required": false},
-        {"name": "Ignore when > N Duplicates", "type": "int", "label": "Ignorar quando repetir mais de N vezes", "default": 1000, "description": "Esconde o que é rotina: grupos com mais execuções que isto.", "required": false}
+        {"name": "Ignore when > N Duplicates", "type": "int", "label": "Ignorar quando repetir mais de N vezes", "default": "1000", "description": "Esconde o que é rotina: grupos com mais execuções que isto.", "required": false}
       ]
     },
     {
@@ -34,7 +34,7 @@
         {"name": "Process Name", "type": "string", "label": "Nome do processo", "default": "%", "description": "Padrão LIKE sobre o nome do executável (ex.: powershell.exe).", "required": false},
         {"name": "Parent Process Name", "type": "string", "label": "Nome do processo pai", "default": "%", "description": "Padrão LIKE sobre o nome do pai.", "required": false},
         {"name": "User Name", "type": "string", "label": "Usuário", "default": "%", "description": "Padrão LIKE sobre a conta (DOMÍNIO\\nome).", "required": false},
-        {"name": "Ignore when > N Duplicates", "type": "int", "label": "Ignorar quando repetir mais de N vezes", "default": 1000, "description": "Esconde o que é rotina: grupos com mais execuções que isto.", "required": false}
+        {"name": "Ignore when > N Duplicates", "type": "int", "label": "Ignorar quando repetir mais de N vezes", "default": "1000", "description": "Esconde o que é rotina: grupos com mais execuções que isto.", "required": false}
       ]
     },
     {
@@ -93,7 +93,7 @@
       "sql": "SELECT\n    process_path,\n    any(process_sha256) AS sha256,\n    uniqExact(device_id) AS devices,\n    arraySort(groupUniqArray(20)(device_name)) AS Device_List,\n    count() AS executions,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen,\n    any(process_command_line) AS example_command_line\nFROM process\nWHERE action IN ('exec', 'start')\n  AND process_path != ''\n  AND device_name ILIKE '$$Device$$'\nGROUP BY process_path\nHAVING devices <= $$Max Devices$$\nORDER BY devices ASC, executions ASC\n",
       "variables": [
         {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
-        {"name": "Max Devices", "type": "int", "label": "Máximo de dispositivos", "default": 2, "description": "Mostra binários vistos em até este número de dispositivos.", "required": false}
+        {"name": "Max Devices", "type": "int", "label": "Máximo de dispositivos", "default": "2", "description": "Mostra binários vistos em até este número de dispositivos.", "required": false}
       ]
     },
     {
@@ -135,7 +135,7 @@
       "sql": "SELECT\n    query,\n    uniqExact(device_id) AS devices,\n    arraySort(groupUniqArray(20)(device_name)) AS Device_List,\n    sum(greatest(count, 1)) AS queries,\n    groupUniqArray(10)(process_name) AS processes,\n    min(time) AS FirstSeen,\n    max(time) AS LastSeen\nFROM dns\nWHERE query != ''\n  AND device_name ILIKE '$$Device$$'\nGROUP BY query\nHAVING devices <= $$Max Devices$$\nORDER BY devices ASC, queries ASC\n",
       "variables": [
         {"name": "Device", "type": "string", "label": "Nome do dispositivo", "default": "%", "description": "Padrão LIKE sobre o hostname.", "required": false},
-        {"name": "Max Devices", "type": "int", "label": "Máximo de dispositivos", "default": 1, "description": "Mostra nomes consultados por até este número de dispositivos.", "required": false}
+        {"name": "Max Devices", "type": "int", "label": "Máximo de dispositivos", "default": "1", "description": "Mostra nomes consultados por até este número de dispositivos.", "required": false}
       ]
     },
     {

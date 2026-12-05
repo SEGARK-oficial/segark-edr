@@ -1948,3 +1948,8 @@ textarea[aria-invalid='true'] {
     background: transparent;
   }
 }
+
+/* A detection opened beside the case (CasesPage `?det=`): on a wide window the case keeps clear of the panel. */
+@media (min-width: 1500px) {
+  .case-workspace.has-side-panel { margin-right: 32rem; }
+}

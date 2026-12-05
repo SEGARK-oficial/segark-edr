@@ -238,7 +238,7 @@ def _set_state(ident: DeviceIdentity, state: str, now: datetime) -> bool:
     return True
 
 
-Verdict = Literal["ok", "cloned_copy", "recover"]
+Verdict = Literal["ok", "cloned_copy", "recover", "rollback"]
 
 
 def observe(
@@ -258,7 +258,9 @@ def observe(
     * ``ok``: carry on (refresh, or the 401 of an unauthorized caller);
     * ``cloned_copy``: this caller is the copy of a cloned image (answer ``410 cloned``);
     * ``recover``: unauthorized caller with the baseline while a different fingerprint was seen within the
-      window: the original whose session a copy took; it gets a fresh session (the copy then gets the 410)."""
+      window: the original whose session a copy took; it gets a fresh session (the copy then gets the 410);
+    * ``rollback``: unauthorized caller with the baseline and no copy seen: this very host gone back in time (a
+      VM snapshot or a backup restored with an older credential). The gateway decides (``rolled_back``)."""
     pop = proof.pop
     if authorized:
         ident.last_pop_at = now
@@ -286,7 +288,7 @@ def observe(
             if changed_recently:
                 _cloned(db, device, ident, now, ip)
                 return "recover"
-            return "ok"
+            return "rollback"
         if (
             changed_recently
             and ident.changed_seen_at is not None
@@ -321,6 +323,35 @@ def observe(
         {"fingerprint": pop.fingerprint, "baseline_fingerprint": ident.baseline_fingerprint or ""},
     )
     return "ok"
+
+
+def rolled_back(
+    db: Session,
+    device: Device,
+    stale_generation: int,
+    latest_generation: int,
+    quiet_since: datetime | None,
+    ip: str | None,
+) -> None:
+    """The host came back from a snapshot or backup: its older credential, the device key and the baseline, while the
+    newest credential went quiet. Audited and a platform alert (a restore can also undo a cleanup on the host)."""
+    detail = {
+        "stale_generation": str(stale_generation),
+        "latest_generation": str(latest_generation),
+        "newest_quiet_since": iso(quiet_since) or "",
+    }
+    audit.record(
+        db,
+        action=alerts.IDENTITY_ROLLBACK,
+        actor_type="device",
+        actor_id=str(device.id),
+        tenant_id=device.tenant_id,
+        target_type="device",
+        target_id=str(device.id),
+        ip=ip,
+        detail=detail,
+    )
+    alerts.identity_alert(db, device, alerts.IDENTITY_ROLLBACK, f"{stale_generation}-{latest_generation}", detail)
 
 
 def _cloned(db: Session, device: Device, ident: DeviceIdentity, now: datetime, ip: str | None) -> None:

@@ -97,6 +97,46 @@ describe('Casos', () => {
     ).toBeInTheDocument();
   });
 
+  it('a detection opens beside the case, steps to the next one and closes without leaving the case', async () => {
+    const user = userEvent.setup();
+    const detail = (n: number) => ({ ...alertFixture(n), notes: [], history: [], raw: {} });
+    installFetch([
+      ...sessionRoutes('analyst'),
+      ['GET', '/api/cases/c1', () => json(200, caseDetail({ alert_total: 2 }))],
+      ['GET', '/api/alerts', () => json(200, { items: [alertFixture(1), alertFixture(2)], next_cursor: null })],
+      ['GET', '/api/alerts/a1', () => json(200, detail(1))],
+      ['GET', '/api/alerts/a2', () => json(200, detail(2))],
+    ]);
+    const { router } = renderApp('/cases/c1?tab=detections');
+    const table = await screen.findByRole('table', { name: 'Detecções vinculadas' });
+    await user.click(within(table).getByRole('link', { name: 'Alerta 1' }));
+    const panel = await screen.findByRole('complementary', { name: 'Alerta 1' });
+    expect(router.state.location.pathname).toBe('/cases/c1');
+    expect(router.state.location.search).toContain('det=a1');
+    expect(within(panel).getByRole('link', { name: 'Abrir página inteira' })).toHaveAttribute('href', '/alerts/a1');
+
+    await user.click(within(panel).getByRole('button', { name: 'Próxima detecção (j)' }));
+    expect(await screen.findByRole('complementary', { name: 'Alerta 2' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(screen.queryByRole('complementary', { name: 'Alerta 2' })).not.toBeInTheDocument());
+    expect(router.state.location.pathname).toBe('/cases/c1');
+    expect(screen.getByRole('table', { name: 'Detecções vinculadas' })).toBeInTheDocument();
+  });
+
+  it('the timeline opens a linked detection beside the case too', async () => {
+    const user = userEvent.setup();
+    installFetch([
+      ...sessionRoutes('analyst'),
+      ['GET', '/api/cases/c1', () => json(200, caseDetail())],
+      ['GET', '/api/alerts/a9', () => json(200, { ...alertFixture(9), notes: [], history: [], raw: {} })],
+    ]);
+    const { router } = renderApp('/cases/c1');
+    await user.click(await screen.findByRole('link', { name: 'Alerta 9' }));
+    expect(await screen.findByRole('complementary', { name: 'Alerta 9' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/cases/c1');
+  });
+
   it('a detection linked by mistake is removed from an open case, after a confirmation', async () => {
     const user = userEvent.setup();
     let linked = [alertFixture(1)];

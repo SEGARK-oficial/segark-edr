@@ -542,8 +542,10 @@ export interface AlertSummary {
   suppressed_name?: string | null;
   /** 'true' when the agent stopped because the host was shutting down or rebooting (estado_sistema=desligando). */
   host_shutdown?: string | null;
-  /** How many times the same tamper action was seen in its window (anti-tamper alerts). */
+  /** How many times the same tamper action was seen in its window (anti-tamper alerts), or the same rule on the
+   *  processes of one chain (bash → sudo → sh), each named in `chain_repeats` (one per line). */
   occurrences?: string | null;
+  chain_repeats?: string | null;
   /** verified | invalid | key_mismatch | no_registered_key | absent (the device's Ed25519 signature, §18.6). */
   device_signature?: string | null;
   tamper_category?: string | null;

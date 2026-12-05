@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     pkg_denied_per_minute: int = Field(20, ge=1, le=10000)
     # Two fingerprints of one device seen alternating within this window = two live copies (clone).
     identity_clone_window_s: int = Field(86400, ge=600, le=30 * 86400)
+    # A host restored from a snapshot/backup presents an older bearer of its own with a valid proof and the baseline
+    # fingerprint: it gets a fresh session when nobody has used the newest one for this long (0 = never, the 401).
+    identity_rollback_quiet_s: int = Field(600, ge=0, le=7 * 86400)
     agent_status_interval_s: int = 900  # agentd default (`intervals.status_secs`)
     agent_presence_factor: float = 2.5
     # Contract §10.3: "present" (Live Response) = push stream open or a command poll this recent. The agent

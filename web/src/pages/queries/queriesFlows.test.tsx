@@ -229,6 +229,19 @@ describe('Consultas: execução, erros e limites', () => {
     expect(builtinQuery('builtin:prevalence_constructor')).toBeNull();
   });
 
+  it('opens a query whose default came as a number (the system library sent 1000) and runs with it', async () => {
+    const numeric = { ...lake, variables: [lake.variables[0], { ...lake.variables[1], default: 1000 as unknown as string }] };
+    const { mock } = await runIt([
+      ['GET', '/api/hunt/library', () => json(200, { ...LIBRARY, queries: [numeric, live] })],
+      ['POST', '/api/hunt/runs', () => json(202, { id: 'r1', status: 'queued' })],
+      ['GET', '/api/hunt/runs/r1', () => json(200, run())],
+    ]);
+    expect(screen.queryByText(/Não foi possível abrir esta página/)).toBeNull();
+    await waitFor(() => expect(mock.calls.some((c) => c.method === 'POST' && c.url.includes('/api/hunt/runs'))).toBe(true));
+    const body = mock.calls.find((c) => c.method === 'POST' && c.url.includes('/api/hunt/runs'))?.body as { variables: { name: string; value: unknown }[] };
+    expect(String(body.variables.find((v) => v.name === 'Port')?.value)).toBe('1000');
+  });
+
   it('marks the line of a 422 sql_invalid on the run and sends to the SQL tab', async () => {
     await runIt([
       ['POST', '/api/hunt/runs', () => json(422, { error: { code: 'sql_invalid', message: 'tabela crua', detail: { line: 1, column: 20, token: 'process' } } })],

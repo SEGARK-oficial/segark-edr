@@ -206,7 +206,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[dict[str, Any]]:
 
 app = FastAPI(
     title="SEGARK EDR agent-gateway",
-    version="1.0.2",
+    version="1.0.3",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -651,7 +651,7 @@ def _refresh(device_id_raw: str, authorization: str | None, body: bytes, ip: str
             # A historical credential of this very device with a proof of possession: a copy of a cloned image
             # (or the original whose session a copy took). Only a valid proof by the registered key counts,
             # and the answer stays the uniform 401 unless the clone verdict says otherwise.
-            mode = _identity_on_denied(db, device, ident, req, now, ip)
+            mode = _identity_on_denied(db, device, ident, req, now, ip, current)
         if mode is None:
             SESSION_REFRESH.labels("none", "denied").inc()
             audit.record(
@@ -666,12 +666,23 @@ def _refresh(device_id_raw: str, authorization: str | None, body: bytes, ip: str
             db.commit()
             raise ApiError(401, "unauthorized", "invalid credentials")
         require_usable_device(db, device)
-        if mode != "identity_recovery":
+        if mode not in ("identity_recovery", "snapshot_rollback"):
             _check_proof(db, device, ident, req, mode, now, ip)
         generation = latest_generation(db, device.id) + 1
         revoke_sessions(db, device.id, "rotated" if mode in ("bearer", "bearer_retry") else "reauthenticated")
         new_bearer, ttl = issue_session(db, device, generation)
         _touch(device)
+        if mode == "snapshot_rollback":
+            audit.record(
+                db,
+                action="device.session_rollback_recovery",
+                actor_type="device",
+                actor_id=str(device.id),
+                tenant_id=device.tenant_id,
+                target_type="device",
+                target_id=str(device.id),
+                ip=ip,
+            )
         if mode == "identity_recovery":
             audit.record(
                 db,
@@ -760,11 +771,22 @@ def _tenant_requires_pop(db: Session, device: Device) -> bool:
     return bool(db.execute(select(Tenant.require_pop).where(Tenant.id == device.tenant_id)).scalar_one_or_none())
 
 
+# A credential the operator or the platform took away never comes back by a restore (only rotation/re-auth/expiry).
+ROLLBACK_REVOKE_REASONS = (None, "rotated", "reauthenticated")
+
+
 def _identity_on_denied(
-    db: Session, device: Device, ident: DeviceIdentity | None, req: SessionBody, now: datetime, ip: str | None
+    db: Session,
+    device: Device,
+    ident: DeviceIdentity | None,
+    req: SessionBody,
+    now: datetime,
+    ip: str | None,
+    stale: DeviceSession,
 ) -> str | None:
     """A refused credential that is one of this device's own, with a proof: the clone verdict. ``410 cloned`` to
-    the copy, ``identity_recovery`` for the original whose session a copy took, None for the uniform 401."""
+    the copy, ``identity_recovery`` for the original whose session a copy took, ``snapshot_rollback`` for the host
+    restored from a snapshot (``_rollback_allowed``), None for the uniform 401."""
     if ident is None or ident.public_key is None:
         return None
     s = get_settings()
@@ -779,7 +801,30 @@ def _identity_on_denied(
         db.commit()
         SESSION_REFRESH.labels("none", "cloned").inc()
         raise device_gone(device_identity.CLONED)
+    if verdict == "rollback":
+        return "snapshot_rollback" if _rollback_allowed(db, device, stale, now, ip) else None
     return "identity_recovery" if verdict == "recover" else None
+
+
+def _rollback_allowed(db: Session, device: Device, stale: DeviceSession, now: datetime, ip: str | None) -> bool:
+    """docs/features/device-identity.md "Snapshot restored": the stale bearer lost its place to rotation (never to the
+    operator), and nobody has used the newest bearer, nor the device talked, for ``identity_rollback_quiet_s``. A
+    newest holder still talking is another live host with the same hardware: the 401 stays."""
+    quiet = get_settings().identity_rollback_quiet_s
+    if quiet <= 0 or stale.revoke_reason not in ROLLBACK_REVOKE_REASONS:
+        return False
+    latest = latest_generation(db, device.id)
+    newest = db.execute(
+        select(DeviceSession).where(DeviceSession.device_id == device.id, DeviceSession.generation == latest)
+    ).scalar_one_or_none()
+    if newest is None or newest.id == stale.id:
+        return False
+    seen = [t for t in (device.last_seen_at, newest.last_used_at, newest.created_at) if t is not None]
+    last = max(to_utc(t) for t in seen)
+    if (now - last).total_seconds() < quiet:
+        return False
+    device_identity.rolled_back(db, device, stale.generation, latest, last, ip)
+    return True
 
 
 @app.post("/devices/{device_id}/session")
