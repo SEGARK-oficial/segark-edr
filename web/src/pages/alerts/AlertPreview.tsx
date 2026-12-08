@@ -23,6 +23,7 @@ import { liveResponseHref, processTreeHref } from '../../lib/routes';
 import { mitreName } from '../../lib/mitre';
 import { alertOs, fieldApplies, type DeviceOs } from '../../lib/deviceOs';
 import { AgentTamperCard, AuthorizationBadge, CategoryBadge } from './AgentTamperCard';
+import { PolicyCategoryBadge, PolicyEventCard } from './PolicyEventCard';
 
 /** Pivots from a detection to the investigation and response tools the role allows. */
 export function DetectionPivots({ alert }: { alert: AlertDetail }) {
@@ -244,6 +245,7 @@ export function AlertPreview({
                 <Confidence value={d.summary?.behavior?.confidence} />
                 <AlertStatusBadge status={d.status} />
                 <CategoryBadge alert={d} />
+                <PolicyCategoryBadge alert={d} />
                 <AuthorizationBadge value={d.summary?.authorized} check={d.summary?.authorization_check} shutdown={d.summary?.host_shutdown} />
                 <span className="muted">{label(ALERT_SOURCE_LABEL, d.source)}</span>
               </div>
@@ -296,6 +298,7 @@ export function AlertPreview({
               />
               {hasContext(d.context) ? <AlertStoryCard key={d.id} alert={d} ctx={d.context} os={alertOs(d)} /> : null}
               <AgentTamperCard alert={d} />
+              <PolicyEventCard alert={d} />
               <DetectionPivots alert={d} />
               <HostResponse alert={d} />
               <QuickTriage

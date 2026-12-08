@@ -11,13 +11,26 @@
 import { api, seg } from './client';
 import type { ItemsList } from './types';
 
-export type PolicyType = 'threat_protection' | 'data_collection' | 'exclusions' | 'isolation' | 'file_integrity';
+export type PolicyType =
+  | 'threat_protection'
+  | 'data_collection'
+  | 'exclusions'
+  | 'isolation'
+  | 'file_integrity'
+  /** Host controls (docs/features/politicas-de-controle.md): chunks `device_control`, `firewall_rules`,
+   * `disk_encryption`. */
+  | 'device_control'
+  | 'firewall'
+  | 'disk_encryption';
 export const POLICY_TYPES: readonly PolicyType[] = [
   'threat_protection',
   'data_collection',
   'exclusions',
   'isolation',
   'file_integrity',
+  'device_control',
+  'firewall',
+  'disk_encryption',
 ];
 
 /** Servers or workstations: which devices a policy is for (the agent's `isServer`). */
@@ -45,7 +58,15 @@ export type FieldType =
   | 'isolation_rules'
   | 'fim_rules'
   | 'telemetry_tables'
-  | 'scheduled_queries';
+  | 'scheduled_queries'
+  /** device_control `exceptions[]` (contract politicas-de-controle §2). */
+  | 'device_exceptions'
+  /** device_control `defaults`: category → access. */
+  | 'device_category_defaults'
+  /** firewall_rules `rules[]`. */
+  | 'firewall_rules_list'
+  /** language → text (`pt-BR`, `en`, `es`). */
+  | 'localized_messages';
 
 export interface FieldOption {
   value: string;
@@ -108,6 +129,11 @@ export interface FieldMeta {
   allow_alert?: boolean;
   /** Systems that apply this setting (absent: both). */
   platforms?: Platform[];
+  /** device_category_defaults / device_exceptions: the categories offered (absent: the console's list of the
+   * agent contract). `v2`: only agents that announce the v2 schema apply it; `read_only`: the level exists. */
+  categories?: { value: string; label: string; v2?: boolean; read_only?: boolean }[];
+  /** localized_messages: the languages offered (absent: pt-BR, en, es). */
+  languages?: FieldOption[];
 }
 
 /** One rule of the `fim_rules` field (chunk `fim`, agent `sensor_wire::fim`); the server stores every field. */
@@ -272,6 +298,9 @@ export interface PolicySummary {
   /** Of those, Linux hosts that receive RansomGuard in audit instead of this policy's block: their agent does not
    * announce the safe engine (`ransomguardSafe="2"`, contract ransomguard.md §1.1). */
   ransomguard_downgraded?: number;
+  /** device_control / disk_encryption: devices that lose something with the reduced v1 (their agent does not
+   * announce the v2 and the content uses a v2 item; contract politicas-de-controle §1 and §7.4). */
+  reduced_version_devices?: number;
   target_counts?: { all: boolean; groups: number; devices: number; tags: number };
   /** Advisory fields of the published content that differ from the recommended values. */
   deviations: number;
@@ -430,7 +459,18 @@ export interface EffectivePolicies {
 }
 
 export interface PolicyImpact {
-  devices: { total: number; linux: number; windows: number; offline: number; no_policy_chunks: number; ransomguard_audit: number };
+  devices: {
+    total: number;
+    linux: number;
+    windows: number;
+    offline: number;
+    no_policy_chunks: number;
+    ransomguard_audit: number;
+    /** device_control / disk_encryption: devices whose agent does not announce the v2 schema and receive the
+     * reduced v1 (contract politicas-de-controle §1). Absent from APIs without the downgrade. */
+    device_control_v1?: number;
+    disk_encryption_v1?: number;
+  };
 }
 
 export const policiesApi = {

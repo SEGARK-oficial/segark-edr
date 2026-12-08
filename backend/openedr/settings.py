@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # --- management API -----------------------------------------------------------------
     console_jwt_secret: str | None = None
     mfa_key: str | None = None  # OPENEDR_MFA_KEY: encrypts TOTP secrets at rest (API only)
+    # OPENEDR_RECOVERY_KEK: a chave da instalação (32 bytes em base64) que cifra a chave de dados de cada tenant da
+    # guarda das senhas de recuperação do BitLocker (openedr/recovery_keys.py). Gateway e API. Sem ela, a guarda
+    # responde 503 (o agente tenta de novo e não cifra sem guarda confirmada).
+    recovery_kek: SecretStr | None = None
     # OPENEDR_REVOCATION_AUTHZ_KEY: Ed25519 seed (64 hex) that signs each supplier-key revocation the API
     # creates; the signer verifies with the public key (revocation_authz.py). Unset: revocations answer 503.
     revocation_authz_key: SecretStr | None = None

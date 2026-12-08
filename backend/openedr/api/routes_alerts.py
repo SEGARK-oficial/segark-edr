@@ -11,7 +11,14 @@ from sqlalchemy import ColumnElement, Select, String, and_, case, cast, func, li
 from sqlalchemy.orm import Session
 
 from openedr import audit, deletion, reputation
-from openedr.alerts import AGENT_TAMPER, AGENT_TAMPER_POLICIES, ALERT_CATEGORIES, ORIGIN_KEYS, SENSOR_TAMPER_PREFIX
+from openedr.alerts import (
+    AGENT_TAMPER,
+    AGENT_TAMPER_POLICIES,
+    ALERT_CATEGORIES,
+    CONTROL_POLICY_IDS,
+    ORIGIN_KEYS,
+    SENSOR_TAMPER_PREFIX,
+)
 from openedr.alerts import alert_category as category_of
 from openedr.api.paging import decode_cursor, encode_cursor, parse_time
 from openedr.api.security import Principal, current_principal, require_role
@@ -33,7 +40,9 @@ from openedr.timeutil import iso, utc_now
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 OPEN_STATUSES = (AlertStatus.NEW.value, AlertStatus.IN_PROGRESS.value)
-ALERT_SOURCES = ("detection", "av", "platform")
+ALERT_SOURCES = ("detection", "av", "platform", "policy")
+# Alertas das políticas de controle: alert.details = {module, event} (docs/features/politicas-de-controle.md §4).
+POLICY_MODULES = ("device_control", "disk_encryption", "firewall")
 DETAIL_ONLY = ("context", "ransomware")
 
 
@@ -43,7 +52,16 @@ def category_expr() -> ColumnElement[Any]:
         Alert.policy_id.in_(sorted(AGENT_TAMPER_POLICIES)),
         Alert.policy_id.like(f"{SENSOR_TAMPER_PREFIX}%"),
     )
-    return case((tamper, literal(AGENT_TAMPER)), else_=None)
+    control = [(Alert.policy_id.in_(sorted(ids)), literal(category)) for category, ids in CONTROL_POLICY_IDS.items()]
+    return case((tamper, literal(AGENT_TAMPER)), *control, else_=None)
+
+
+def policy_details(summary: dict[str, Any] | None) -> dict[str, Any] | None:
+    """``{module, event}`` de um alerta das políticas de controle (fonte ``policy`` ou o firewall da plataforma)."""
+    if not isinstance(summary, dict) or summary.get("module") not in POLICY_MODULES:
+        return None
+    event = summary.get("event")
+    return {"module": summary["module"], "event": event if isinstance(event, dict) else {}}
 
 
 def alert_view(
@@ -88,6 +106,7 @@ def alert_view(
         # The parsed detection context (lineage up to 32 nodes) and the RansomGuard detail (processes, files,
         # rollback steps) are served by the detail only.
         "summary": None if a.summary is None else {k: v for k, v in a.summary.items() if k not in DETAIL_ONLY},
+        "details": policy_details(a.summary),
         "event_id": a.event_id,
     }
 

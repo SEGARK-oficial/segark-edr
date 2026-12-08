@@ -17,7 +17,7 @@ docker build -t openedr/backend:dev ../backend
 cp .env.example .env && chmod 600 .env
 
 # Signer image, secrets and signing keys
-SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.0.3     # or pin by digest (see "Signer image")
+SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.1.0     # or pin by digest (see "Signer image")
 docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
 docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
 (umask 077; docker run --rm --network none "$SIGNER_IMAGE" gen-keys > signer-keys.offline)
@@ -169,6 +169,9 @@ an administrator resets a lost authenticator with `POST /api/users/{id}/reset-mf
 again; for four eyes that administrator now counts as the issuer of the account's credential).
 `OPENEDR_MFA_KEY` encrypts the TOTP secrets: back it up with the other secrets; losing it means every
 user enrols again.
+`OPENEDR_RECOVERY_KEK` (32 bytes, base64; gateway and API) wraps each tenant's data key of the BitLocker
+recovery-password escrow (docs/features/politicas-de-controle.md §5): back it up too. Losing it loses every escrowed
+recovery password; unset, the escrow answers 503 and Windows agents encrypt nothing that needs a new escrow.
 
 ## Tenant security settings
 
@@ -380,7 +383,7 @@ volume or network behind. A forced segment switch was measured 61 s after the pr
 ## Signer image
 
 The signer is distributed as a prebuilt, signed container image, not built from this repository:
-`SIGNER_IMAGE` (default `ghcr.io/segark-oficial/segark-edr-signer:1.0.3` in `docker-compose.yml`).
+`SIGNER_IMAGE` (default `ghcr.io/segark-oficial/segark-edr-signer:1.1.0` in `docker-compose.yml`).
 In production pin it **by digest** in `.env` (`SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer@sha256:…`)
 and upgrade it together with the backend of the same release: an older signer refuses manifests with
 a chunk kind it does not know (`docs/COMPATIBILITY.md`). The `signer` and `signer-keyrings` services

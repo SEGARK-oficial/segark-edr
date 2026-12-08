@@ -16,6 +16,8 @@ import { useAsync } from '../../hooks/useAsync';
 import { NavigationGuard } from '../../components/NavigationGuard';
 import { allFields, clone, countDeviations, deepEqual, validateContent, weakenings } from './content';
 import { FieldRow } from './fields';
+import { controlContentIssues } from './controlContent';
+import { DowngradeNotice } from './controlFields';
 import { plural } from '../../lib/format';
 
 type PlatformFilter = 'all' | Platform;
@@ -63,7 +65,7 @@ export function PolicyForm({
     return () => dirtyChanged.current?.(false);
   }, [dirty]);
   const deviations = countDeviations(meta, content);
-  const issues = validateContent(meta, content, catalog.data);
+  const issues = [...validateContent(meta, content, catalog.data), ...controlContentIssues(meta, content)];
   const atRecommended = deepEqual(content, meta.recommended);
   const weaker = weakenings(meta, initial, content);
   const canSave = dirty && !!note.trim() && issues.length === 0 && !busy;
@@ -183,6 +185,7 @@ export function PolicyForm({
           {policy.archived ? 'Política arquivada: somente leitura.' : 'Somente leitura: apenas administradores alteram políticas.'}
         </p>
       ) : null}
+      <DowngradeNotice meta={meta} content={content} />
       {sections.map((section) => (
         <Card
           key={section.id}
@@ -287,6 +290,7 @@ function PolicyImpactDialog({
             ['Linux', d.linux], ['Windows', d.windows], ['Offline', d.offline],
             ['Sem suporte anunciado para a política', d.no_policy_chunks],
             ['RansomGuard em auditoria por compatibilidade', d.ransomguard_audit || null],
+            ['Recebem a versão reduzida (sem o esquema v2)', (d.device_control_v1 ?? d.disk_encryption_v1) || null],
           ]} />}
         </Loadable>
         <InlineError error={error} />

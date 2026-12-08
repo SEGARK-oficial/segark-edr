@@ -20,6 +20,9 @@ from tests.conftest import _OWNER_URL
 # Content sections added after 0012 (0015: cloud reputation; 0019: agent updating; 0024: self-protection; the
 # RansomGuard section and the behavioural engine section, which normalisation adds and an absent one compiles to the
 # off chunk).
+# Tipos de política posteriores às revisões testadas aqui (0070: políticas de controle).
+TYPES_BEFORE_0070 = tuple(t for t in T.TYPE_ORDER if t not in T.CONTROL_TYPES)
+BASE_PAIRS_BEFORE_0070 = tuple(p for p in BASE_PAIRS if p[0] not in T.CONTROL_TYPES)
 LATER_SECTIONS = {"threat_protection": ("reputation", "updating", "self_protection", "ransomguard", "behavior")}
 
 
@@ -207,7 +210,7 @@ def test_migration_0012_converts_old_policies_and_downgrades(scratch):
                 t=tenant,
             )
             # file_integrity came later (migration 0030); its base policy is created lazily
-            assert sorted(b["type"] for b in bases) == sorted(t for t in T.TYPE_ORDER if t != "file_integrity")
+            assert sorted(b["type"] for b in bases) == sorted(t for t in TYPES_BEFORE_0070 if t != "file_integrity")
             for b in bases:
                 assert b["published_version"] == 1 and b["state"] == "published"
                 assert b["content"] == _as_of_0012(b["type"], _old_recommended(b["type"]))
@@ -386,7 +389,7 @@ def test_migration_0042_splits_servers_and_workstations_secures_bases_and_downgr
                 text("INSERT INTO tenant (id, slug, name, created_at) VALUES (:id, :s, :s, now())"),
                 {"id": tenant, "s": slug},
             )
-            for t in T.TYPE_ORDER:
+            for t in TYPES_BEFORE_0070:
                 pid = _policy_0041(conn, tenant, f"Política base — {T.TYPE_LABEL[t]}", t, is_base=True)
                 _insert_version(conn, pid, tenant, 1, _old_recommended(t), "published")
         _device_0041(conn, mixed, "web-1", "linux", "web")
@@ -416,7 +419,7 @@ def test_migration_0042_splits_servers_and_workstations_secures_bases_and_downgr
     with engine.connect() as conn:
         rows = _rows(conn, "SELECT * FROM policy WHERE tenant_id = :t", t=linux_only)
         bases = {(p["type"], p["device_type"]): p for p in rows if p["is_base"]}
-        assert sorted(bases) == sorted(BASE_PAIRS)
+        assert sorted(bases) == sorted(BASE_PAIRS_BEFORE_0070)
         server_tp = bases[("threat_protection", "server")]
         assert server_tp["name"] == "Política base — Proteção contra ameaças (Servidores)"
         assert server_tp["published_version"] == 2
@@ -464,7 +467,7 @@ def test_migration_0042_splits_servers_and_workstations_secures_bases_and_downgr
     command.downgrade(cfg, "0041")
     with engine.connect() as conn:
         rows = _rows(conn, "SELECT * FROM policy WHERE tenant_id = :t", t=linux_only)
-        assert len(rows) == len(T.TYPE_ORDER)
+        assert len(rows) == len(TYPES_BEFORE_0070)
         tp = next(p for p in rows if p["type"] == "threat_protection")
         assert tp["name"] == "Política base — Proteção contra ameaças" and tp["published_version"] == 1
         [v1] = _rows(conn, "SELECT * FROM policy_version WHERE policy_id = :p", p=tp["id"])

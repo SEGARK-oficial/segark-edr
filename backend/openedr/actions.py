@@ -289,6 +289,21 @@ class UpdateNowPayload(_Strict):
     hold the version back (content is checked anyway)."""
 
 
+# Ações do BitLocker (contrato do agente §26.3 item 7; assinador signer/src/actions.rs ``validate_disk_encryption``):
+# ``{volumeId?, reason?}``, cada um um token de letras, dígitos e ``{}-:_`` (``volumeId`` 1 a 64 bytes, ``reason`` 1 a
+# 32). ``ResetStartupPin`` exige o volume. Só Windows (WINDOWS_ONLY_KINDS).
+DISK_ACTION_CHARS = r"^[A-Za-z0-9{}:_-]+$"
+
+
+class DiskEncryptionActionPayload(_Strict):
+    volume_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=DISK_ACTION_CHARS)
+    reason: str | None = Field(default=None, min_length=1, max_length=32, pattern=DISK_ACTION_CHARS)
+
+
+class ResetStartupPinPayload(DiskEncryptionActionPayload):
+    volume_id: str = Field(min_length=1, max_length=64, pattern=DISK_ACTION_CHARS)
+
+
 class LiveTerminalPayload(_Strict):
     """``TerminalPayload`` of action_runtime.rs. Built only by the terminal-sessions API (a relay URL
     and a session JWT the platform minted), never typed by an operator: see INTERNAL_ONLY."""
@@ -692,6 +707,12 @@ CATALOG: dict[tuple[str, str], tuple[type[BaseModel], str, bool]] = {
     ("CORE", "UploadSafestoreFile"): (UploadSafestoreRequest, "responder", False),
     ("CORE", "CollectDiagnostics"): (CollectDiagnosticsRequest, "responder", False),
     ("CORE", "DownloadFile"): (DownloadFilePayload, "responder", False),
+    # BitLocker (docs/features/politicas-de-controle.md §5): girar a senha de recuperação (a revelação também a
+    # enfileira, routes_recovery_keys), religar a proteção suspensa, pedir ao usuário outro PIN de inicialização (o PIN
+    # nunca passa pela plataforma). Nenhuma abre segredo nem tira proteção: responder, sem segundo operador.
+    ("CORE", "RotateRecoveryKey"): (DiskEncryptionActionPayload, "responder", False),
+    ("CORE", "ResumeProtection"): (DiskEncryptionActionPayload, "responder", False),
+    ("CORE", "ResetStartupPin"): (ResetStartupPinPayload, "responder", False),
 }
 # Created only by the platform itself (POST /api/devices/{id}/terminal-sessions), never through the
 # generic action endpoint: the payload carries a relay URL and a session token minted by the API.
@@ -725,8 +746,11 @@ WINDOWS_KINDS = frozenset(
         ("AV", "QuarantineRestore"),
         ("AV", "QuarantineDelete"),
         ("AV", "ScanNow"),
+        *(("CORE", k) for k in ("RotateRecoveryKey", "ResumeProtection", "ResetStartupPin")),
     }
 )
+# Só o agente Windows as conhece (BitLocker); o sensor Linux recusaria o kind.
+WINDOWS_ONLY_KINDS = frozenset(("CORE", k) for k in ("RotateRecoveryKey", "ResumeProtection", "ResetStartupPin"))
 PLATFORMS = ("linux", "windows")
 
 
@@ -766,7 +790,7 @@ def supported_on(os_name: str | None, app_id: str, kind: str, capabilities: dict
         return (app_id, kind) in WINDOWS_KINDS
     if (app_id, kind) == ("ISOLATION", "ContainerIsolation"):
         return container_isolation.capability_in(os_name, capabilities)
-    return (app_id, kind) in CATALOG
+    return (app_id, kind) in CATALOG and (app_id, kind) not in WINDOWS_ONLY_KINDS
 
 
 def require_supported(os_name: str | None, app_id: str, kind: str, capabilities: dict[str, Any] | None = None) -> None:
@@ -776,6 +800,8 @@ def require_supported(os_name: str | None, app_id: str, kind: str, capabilities:
             "container_isolation_unsupported",
             "container isolation requires a Linux agent that announces containerIsolation",
         )
+    if (app_id, kind) in WINDOWS_ONLY_KINDS and (os_name or "linux") != "windows":
+        raise ApiError(400, "windows_only", f"{app_id}/{kind} is supported on Windows devices only")
     if not supported_on(os_name, app_id, kind, capabilities):
         raise ApiError(400, "unsupported_on_windows", f"{app_id}/{kind} is not supported on Windows devices")
 

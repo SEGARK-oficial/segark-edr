@@ -232,9 +232,10 @@ def _chunk(device: dict[str, Any], kind: str = "ransomguard") -> dict[str, Any] 
         return None if ref is None else json.loads(db.get(PolicyChunk, ref["sha256"]).content)
 
 
-def test_ransomguard_is_the_last_kind_the_platform_produces():
-    # ...followed only by the behavioural engine (test_behavior.py)
-    assert SUPPORTED_KINDS[-2] == "ransomguard" and SUPPORTED_KINDS[-3] == "fim"
+def test_ransomguard_comes_between_fim_and_behavior():
+    # ...seguido do motor comportamental e das políticas de controle (test_behavior.py)
+    i = SUPPORTED_KINDS.index("ransomguard")
+    assert SUPPORTED_KINDS[i - 1] == "fim" and SUPPORTED_KINDS[i + 1] == "behavior"
 
 
 def test_only_agents_that_announce_the_kind_get_the_chunk(api, gw):

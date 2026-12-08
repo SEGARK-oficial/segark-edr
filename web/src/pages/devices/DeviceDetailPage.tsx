@@ -50,13 +50,14 @@ import {
   LiveResponseButton,
 } from './DeviceTabs';
 import { DeviceFimTab } from './DeviceFimTab';
+import { DeviceHostControlsTab } from './DeviceHostControlsTab';
 import { ContainersIsolatedBadge, DeviceContainersTab } from './ContainerIsolation';
 import { DeviceContainersCard } from './DeviceContainersCard';
 import { DeviceUsersTab, LastUser } from './DeviceUsers';
 import { DeviceBehaviorCard } from './DeviceBehaviorCard';
 import { SilencedNotice } from './SilencedNotice';
 
-type TabKey = 'overview' | 'detections' | 'events' | 'processes' | 'users' | 'containers' | 'integrity' | 'policies' | 'actions' | 'files' | 'diagnostics' | 'admin';
+type TabKey = 'overview' | 'detections' | 'events' | 'processes' | 'users' | 'containers' | 'integrity' | 'policies' | 'controls' | 'actions' | 'files' | 'diagnostics' | 'admin';
 
 export function DeviceDetailPage() {
   const { id = '' } = useParams();
@@ -144,6 +145,9 @@ export function DeviceDetailPage() {
                 ]
               : []),
             { key: 'policies', label: 'Políticas' },
+            // USB/devices, firewall and disk encryption as the agent reports them (every role; the recovery passwords
+            // inside are responder+, revealing one is admin).
+            { key: 'controls', label: 'Controles do host' },
             // Operational and admin tools: one quieter group after the investigation tabs (their links are the same).
             // Windows Server FIM (agent crate 24): the tab also explains a workstation's "not applicable".
             ...(caps.fim ? [{ key: 'integrity' as const, label: 'Integridade (FIM)', group: 'Operação' }] : []),
@@ -326,6 +330,7 @@ export function DeviceDetailPage() {
                     <DevicePolicyCard deviceId={d.id} />
                   </>
                 ) : null}
+                {tab === 'controls' ? <DeviceHostControlsTab device={d} /> : null}
                 {tab === 'files' ? <CollectedFilesCard deviceId={d.id} version={actionsVersion} /> : null}
                 {tab === 'actions' ? <DeviceActionsCard deviceId={d.id} version={actionsVersion} /> : null}
               </Tabs>

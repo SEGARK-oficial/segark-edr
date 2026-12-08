@@ -429,8 +429,16 @@ export interface ProcessGap {
 export type Severity =
   "critical" | "high" | "medium" | "low" | "informational" | "unknown";
 export type AlertStatus = "new" | "in_progress" | "resolved" | "false_positive";
-export type AlertSource = "detection" | "av" | "platform";
-export type AlertCategory = "agent_tamper";
+export type AlertSource = "detection" | "av" | "platform" | "policy";
+export type AlertCategory = "agent_tamper" | "device_control" | "disk_encryption" | "firewall";
+
+/** `details` of a host-control alert (docs/features/politicas-de-controle.md §4): the event's columns as they came
+ * and the module that produced it. */
+export interface AlertPolicyDetails {
+  module?: string | null;
+  event?: Record<string, unknown> | null;
+  [key: string]: unknown;
+}
 
 export interface AlertSummary {
   source_ip?: string;
@@ -703,6 +711,8 @@ export interface Alert {
   closed_at?: string | null;
   summary: AlertSummary | null;
   event_id: string | null;
+  /** Host-control alerts (source `policy`); absent from the others and from older APIs. */
+  details?: AlertPolicyDetails | null;
 }
 
 /** The contract does not describe notes and history entries: rendered field by field. */

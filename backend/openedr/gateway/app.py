@@ -43,6 +43,7 @@ from openedr import (
     file_transfers,
     loss_history,
     presence,
+    recovery_keys,
     release_rings,
     seats,
     terminal,
@@ -89,6 +90,7 @@ from openedr.gateway.identity import (
     revoke_sessions,
 )
 from openedr.gateway.install import router as install_router
+from openedr.gateway.recovery_keys import router as recovery_keys_router
 from openedr.gateway.reputation import router as reputation_router
 from openedr.gateway.status_xml import StatusXmlError, parse_status, parse_update
 from openedr.http import ApiError, client_ip, install_common, metrics_response, read_body_limited, request_ip_var
@@ -133,6 +135,8 @@ from openedr.policy.compiler import (
     behavior_v2_announced,
     behavior_v3_announced,
     compile_device,
+    device_control_versions_announced,
+    disk_encryption_versions_announced,
     ml_kinds_announced,
     ransomguard_gated,
     scan_options_announced,
@@ -163,6 +167,7 @@ METRIC_FEEDS = {
     "av_events",
     "av_scans",
     "fim_events",
+    "device_control",
     "_invalid",
 }  # agent refuses more than 1000 items / 256 KiB per poll
 APP_ID_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
@@ -206,7 +211,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[dict[str, Any]]:
 
 app = FastAPI(
     title="SEGARK EDR agent-gateway",
-    version="1.0.3",
+    version="1.1.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -215,6 +220,7 @@ app = FastAPI(
 install_common(app, "gateway")
 app.include_router(install_router)  # thin installer: /install/... (docs/features/installer.md)
 app.include_router(reputation_router)  # cloud reputation lookup (contract §7.3, docs/features/reputation.md)
+app.include_router(recovery_keys_router)  # guarda das senhas do BitLocker (contrato §26, openedr/recovery_keys.py)
 
 
 def _db() -> Session:
@@ -926,6 +932,8 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
             behavior_v2_announced(device),
             behavior_v3_announced(device),
             ml_kinds_announced(device),
+            device_control_versions_announced(device),
+            disk_encryption_versions_announced(device),
         )
         # Contract C4: the platform follows what the agent reports (Windows: "Windows ..." / isServer / osVersion).
         if report.operating_system:
@@ -987,6 +995,11 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
         if skew is not None:
             snapshot[CLOCK] = {"skewSeconds": str(skew)}
         device.status_snapshot = snapshot
+        # Políticas de controle (docs/features/politicas-de-controle.md §4): o firewall que entra num problema (erro,
+        # status velho, conflitos) vira alerta da plataforma; não há feed de firewall na v1.
+        alerts.firewall_status_alerts(db, device, before, snapshot)
+        # Guarda do BitLocker (contrato §26.3 item 4): o protetor que some do recoveryKeyIds vira "substituído".
+        recovery_keys.supersede_from_status(db, device, snapshot)
         # The agent rejoined by itself (signed expiresAt): the console follows, audited.
         previous_isolation = device.isolation_state
         synced = sync_isolation_from_status(db, device, snapshot.get("isolation"))
@@ -1030,6 +1043,8 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
         # Ou um agente que passou a ler o chunk behavior v2 (modo por regra; comportamental.md §1.2) ou v3 (permissão
         # de resposta e trava; §1.3), ou que deixou de ler (rebaixamento de versão do agente).
         # Ou um agente que passou a anunciar o modo do ML pela política (<policy antimalwareMl>, agent PR #112).
+        # Ou um agente que passou a ler (ou deixou de ler) a v2 das políticas de dispositivos ou de criptografia
+        # (<capabilities deviceControlPolicyVersions>, <policy diskEncryptionPolicyVersions>).
         current = (
             announced_kinds(device),
             release_rings.updating_schema(device),
@@ -1038,6 +1053,8 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
             behavior_v2_announced(device),
             behavior_v3_announced(device),
             ml_kinds_announced(device),
+            device_control_versions_announced(device),
+            disk_encryption_versions_announced(device),
         )
         if current != previous_kinds:
             compile_device(db, device)

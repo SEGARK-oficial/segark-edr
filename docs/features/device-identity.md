@@ -74,7 +74,7 @@ should confirm it was planned. The agent probes the refresh every 10 min while i
 (`intervals.reenroll_probe_secs`), so a restored host is back within the quiet window plus one probe.
 
 Limit: a golden image copied after enrollment carries the key, so only the fingerprints tell the copies apart,
-and whoever holds the key can forge them. The verdict catches accidental clones; it is not a security boundary.
+and whoever holds the key can forge them. Prepare images with `prepare-image` instead ([golden-image.md](golden-image.md)). The verdict catches accidental clones; it is not a security boundary.
 A hardware swap followed by a revert within the window looks like two copies (rebaseline after it).
 
 ## Console

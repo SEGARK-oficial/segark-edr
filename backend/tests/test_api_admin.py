@@ -1,5 +1,6 @@
 """Administration flows: tenants, users, enrollment tokens, device lifecycle, CLI."""
 
+import base64
 import uuid
 
 from openedr import cli
@@ -135,7 +136,9 @@ def test_cli_secrets_config_and_audit(capsys):
         "OPENEDR_INTEL_SIGNING_KEY",
         "OPENEDR_INTEL_SIGNING_PUBLIC_KEY",
         "OPENEDR_INTEL_TENANT_HMAC_KEY",
+        "OPENEDR_RECOVERY_KEK",
     }
+    assert len(base64.b64decode(values["OPENEDR_RECOVERY_KEK"], validate=True)) == 32
     assert revocation_authz_public(values["OPENEDR_INTEL_SIGNING_KEY"]) == values["OPENEDR_INTEL_SIGNING_PUBLIC_KEY"]
     # Supplier-key revocations: the signer's public key is the API seed's
     from openedr import revocation_authz

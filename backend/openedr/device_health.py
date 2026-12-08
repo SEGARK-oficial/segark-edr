@@ -215,6 +215,10 @@ def evaluate(
     checks.append(tls_pins_check(device))  # agent contract §17.4 (informational: never degrades the device)
     checks.append(crashes_check(device))  # agent docs/contratos/crash-reporting.md (panics of earlier runs)
     checks.append(clock_check(device))  # Windows e2e: a host clock the agent's signed-action checks refuse
+    # Políticas de controle (docs/features/politicas-de-controle.md §3), Windows e Linux.
+    checks.append(device_control_check(device))
+    checks.append(firewall_check(device))
+    checks.append(disk_encryption_check(device))
     if device.os == "windows":
         checks.append(windows_runtime_check(device))
         checks.append(isolation_check(device))
@@ -1603,6 +1607,7 @@ def state_expr(
         anti_tamper_warning_expr(),
         crashes_warning_expr(),
         clock_warning_expr(),
+        control_warning_expr(),
         runtime_warning,
         isolation_warning,
         fim_warning,
@@ -1630,3 +1635,162 @@ def state_expr(
 def rank_expr(state: ColumnElement[str]) -> ColumnElement[int]:
     """Worst first, for ORDER BY."""
     return case(*((state == s, r) for s, r in STATE_RANK.items()), else_=9)
+
+
+# ------------------------------------------------------------------------------ políticas de controle
+# docs/features/politicas-de-controle.md §3: ``<deviceControl>``, ``<firewallPolicy>`` e ``<diskEncryption>`` chegam
+# convertidos (booleanos e números; ``status_xml.parse_control_element``). Só avisos: ausente, ``unavailable`` (o
+# Linux sem o recurso sempre manda) ou modo ``off`` = OFF (não conta).
+
+
+def _as_text(value: Any) -> str | None:
+    """O valor como o ``->>`` do PostgreSQL o lê (o gêmeo SQL compara textos)."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+# Um texto de erro presente: nem vazio, nem "false"/"0" (um atributo que o agente zera).
+_NO_ERROR = ("", "false", "0")
+
+
+def _has_error(value: Any) -> bool:
+    text = _as_text(value)
+    return text is not None and text not in _NO_ERROR
+
+
+def _control_off(raw: dict[str, Any]) -> bool:
+    return _as_text(raw.get("state")) == "unavailable" or _as_text(raw.get("mode")) == "off"
+
+
+def device_control_check(device: Device) -> Check:
+    """Serviço parado ou adulterado (``stale``/``tamper``) e política recusada (``policyError``)."""
+    raw = (device.status_snapshot or {}).get("deviceControl")
+    if device.last_status_at is None or not isinstance(raw, dict):
+        return Check("device_control", OFF, ["device_control_unreported"])
+    metrics = {
+        "deviceControlMode": _as_text(raw.get("mode")),
+        "deviceControlRev": _as_text(raw.get("rev")),
+        "deviceControlPlatform": _as_text(raw.get("platform")) or device.os,
+    }
+    if _control_off(raw):
+        return Check("device_control", OFF, ["device_control_off"], metrics)
+    issues: list[tuple[str, str]] = []
+    if _as_text(raw.get("stale")) == "true":
+        issues.append((WARNING, "device_control_stale"))
+    if _has_error(raw.get("tamper")):
+        issues.append((WARNING, "device_control_tamper"))
+    if _has_error(raw.get("policyError")):
+        issues.append((WARNING, "device_control_policy_error"))
+    return _check("device_control", issues, "device_control_active", metrics)
+
+
+def firewall_check(device: Device) -> Check:
+    """Política com erro (``state=error`` no Linux, ``hasError`` no Windows), status velho e conflitos."""
+    raw = (device.status_snapshot or {}).get("firewallPolicy")
+    if device.last_status_at is None or not isinstance(raw, dict):
+        return Check("firewall", OFF, ["firewall_unreported"])
+    metrics = {
+        "firewallState": _as_text(raw.get("state")),
+        "firewallMode": _as_text(raw.get("mode")),
+        "firewallRev": _as_text(raw.get("rev")),
+    }
+    if _control_off(raw) or _as_text(raw.get("state")) == "off":
+        return Check("firewall", OFF, ["firewall_off"], metrics)
+    issues: list[tuple[str, str]] = []
+    if _as_text(raw.get("state")) == "error" or _as_text(raw.get("hasError")) == "true":
+        issues.append((WARNING, "firewall_error"))
+    if _as_text(raw.get("state")) == "stale":
+        issues.append((WARNING, "firewall_stale"))
+    if _has_error(raw.get("conflicts")):
+        issues.append((WARNING, "firewall_conflicts"))
+    return _check("firewall", issues, "firewall_applied", metrics)
+
+
+def _escrow_pending(raw: dict[str, Any]) -> bool:
+    volumes = raw.get("volumes")
+    return isinstance(volumes, list) and any(
+        isinstance(v, dict)
+        and v.get("escrowed") is False
+        and isinstance(v.get("recoveryKeyIds"), str)
+        and v["recoveryKeyIds"] != ""
+        for v in volumes
+    )
+
+
+def disk_encryption_check(device: Device) -> Check:
+    """Política recusada (``policyError``), erro do host (``error``), verificação da guarda com erro e volume com
+    senha de recuperação que a plataforma ainda não confirmou ter guardado (``escrowed="false"``)."""
+    raw = (device.status_snapshot or {}).get("diskEncryption")
+    if device.last_status_at is None or not isinstance(raw, dict):
+        return Check("disk_encryption", OFF, ["disk_encryption_unreported"])
+    metrics = {
+        "diskEncryptionMode": _as_text(raw.get("mode")),
+        "diskEncryptionState": _as_text(raw.get("state")),
+        "diskEncryptionCompliant": raw.get("compliant") if isinstance(raw.get("compliant"), bool) else None,
+    }
+    if _control_off(raw):
+        return Check("disk_encryption", OFF, ["disk_encryption_off"], metrics)
+    issues: list[tuple[str, str]] = []
+    if _has_error(raw.get("policyError")):
+        issues.append((WARNING, "disk_encryption_policy_error"))
+    if _has_error(raw.get("error")):
+        issues.append((WARNING, "disk_encryption_error"))
+    if _as_text(raw.get("escrowVerify")) == "error":
+        issues.append((WARNING, "disk_encryption_escrow_verify_error"))
+    if _escrow_pending(raw):
+        issues.append((WARNING, "disk_encryption_escrow_pending"))
+    return _check("disk_encryption", issues, "disk_encryption_reported", metrics)
+
+
+def _error_text(element: str, attr: str) -> ColumnElement[bool]:
+    value = _text(element, attr)
+    return and_(value.isnot(None), value.notin_(_NO_ERROR))
+
+
+def _control_on(element: str) -> ColumnElement[bool]:
+    return and_(
+        Device.last_status_at.isnot(None),
+        _has(element),
+        _text(element, "state").is_distinct_from("unavailable"),
+        _text(element, "mode").is_distinct_from("off"),
+    )
+
+
+def control_warning_expr() -> ColumnElement[bool]:
+    """SQL twin of the ``warning`` outcomes of :func:`device_control_check`, :func:`firewall_check` and
+    :func:`disk_encryption_check`."""
+    escrow_pending = func.jsonb_path_exists(
+        Device.status_snapshot,
+        cast('$.diskEncryption.volumes[*] ? (@.escrowed == false && @.recoveryKeyIds != "")', JSONPATH),
+    )
+    return or_(
+        and_(
+            _control_on("deviceControl"),
+            or_(
+                _text("deviceControl", "stale") == "true",
+                _error_text("deviceControl", "tamper"),
+                _error_text("deviceControl", "policyError"),
+            ),
+        ),
+        and_(
+            _control_on("firewallPolicy"),
+            _text("firewallPolicy", "state").is_distinct_from("off"),
+            or_(
+                _text("firewallPolicy", "state").in_(("error", "stale")),
+                _text("firewallPolicy", "hasError") == "true",
+                _error_text("firewallPolicy", "conflicts"),
+            ),
+        ),
+        and_(
+            _control_on("diskEncryption"),
+            or_(
+                _error_text("diskEncryption", "policyError"),
+                _error_text("diskEncryption", "error"),
+                _text("diskEncryption", "escrowVerify") == "error",
+                func.coalesce(escrow_pending, False),
+            ),
+        ),
+    )

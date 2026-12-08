@@ -53,6 +53,8 @@ NATURAL_KEYS: dict[str, str | tuple[str, ...]] = {
     "av_events": "event_id",
     "av_scans": "event_id",
     "fim_events": ("record_id", "observed_ns"),
+    # Linux: o feed device_control (docs/features/politicas-de-controle.md §4) numera cada evento por produtor.
+    "device_control": ("producer", "seq"),
     **{
         table: "eid"
         for table in (

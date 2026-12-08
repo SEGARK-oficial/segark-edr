@@ -6,6 +6,38 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
+### Added
+
+- Golden images (Linux): [docs/features/golden-image.md](docs/features/golden-image.md) (operator guide on docs.segark.com). The agent's
+  `prepare-image` seals the image, the image never enrolls (not even when booted for maintenance) and each copy
+  enrolls on first boot as a new device. The page says which credential to leave on the image (an enrollment token,
+  never the install link's single-use grant) and the limits (non-persistent VDI, Windows).
+- Control policies (backend), [docs/features/politicas-de-controle.md](docs/features/politicas-de-controle.md): three
+  new policy types, `device_control` (removable storage, Bluetooth, printers and the other device categories, with
+  exceptions), `firewall` (the native firewall's rules and defaults) and `disk_encryption` (BitLocker on Windows,
+  LUKS posture on Linux), each signed as the agent's chunk of the same name. Agents that do not announce the v2 of
+  `device_control`/`disk_encryption` get the v1, and the policy list and impact count the devices that lose
+  something with it. The hosts report each control in their status (health warnings when off, failing or stale).
+  Device-control requests, blocks and read-only denials and the disk-encryption tamper events become alerts (new
+  source `policy`, categories `device_control`, `disk_encryption`, `firewall`; blocks deduplicated per device and
+  hour, never opening a case); every event stays searchable in the data lake (ClickHouse migration `0018`).
+  Migrations `0070` to `0072`.
+- BitLocker recovery-password escrow: the Windows agent stores each recovery password on the platform before it
+  encrypts a volume (`POST /devices/{id}/recovery-keys`), encrypted per tenant under `OPENEDR_RECOVERY_KEK` (new
+  secret from `openedr gen-secrets`, gateway and API; unset, the escrow answers 503). Responders list them (and
+  search by the 8-character key ID of the Windows recovery screen); an administrator with MFA, a fresh code and a
+  reason reveals one, audited, and the platform queues the signed `RotateRecoveryKey` action. New Windows actions
+  `RotateRecoveryKey`, `ResumeProtection` and `ResetStartupPin`.
+
+### Build
+
+- Signer image `ghcr.io/segark-oficial/segark-edr-signer:1.1.0` (`linux/amd64` and `linux/arm64`): signs the agent's
+  `device_control`, `firewall_rules` and `disk_encryption` chunks and the BitLocker actions; it must be running before
+  the platform sends them.
+- Verified with agent `3.3.0-dev.823` (`docs/COMPATIBILITY.md`).
+
 ## [1.0.3] - 2026-12-05
 
 ### Changed
@@ -181,6 +213,7 @@ First public release of the SEGARK EDR platform source, under the Elastic Licens
 - Versioned REST API `/api/v1` for SOAR and SIEM with service accounts, scopes and rate limits.
 - SEGARK license key with seats and usage reports; free tier up to 50 endpoints.
 
+[1.1.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.1.0
 [1.0.3]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.3
 [1.0.2]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.2
 [1.0.1]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.1

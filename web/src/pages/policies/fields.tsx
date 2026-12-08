@@ -27,6 +27,7 @@ import {
   withoutPaths,
 } from './content';
 import { DIRECTION_LABEL, REQUIREMENT_FALLBACK } from './policyLabels';
+import { DeviceCategoryDefaults, DeviceExceptions, FirewallRulesList, LocalizedMessages } from './controlFields';
 import { ScheduledQueriesEditor } from './ScheduledQueriesEditor';
 
 export interface FieldRowProps {
@@ -54,6 +55,10 @@ const COMPOSITE = new Set<FieldMeta['type']>([
   'fim_rules',
   'telemetry_tables',
   'scheduled_queries',
+  'device_exceptions',
+  'device_category_defaults',
+  'firewall_rules_list',
+  'localized_messages',
 ]);
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -193,6 +198,18 @@ export function FieldRow({
           catalog={catalog}
         />
       );
+      break;
+    case 'device_exceptions':
+      control = <DeviceExceptions field={field} value={value} set={set} disabled={disabled} />;
+      break;
+    case 'device_category_defaults':
+      control = <DeviceCategoryDefaults field={field} value={value} set={set} disabled={disabled} />;
+      break;
+    case 'firewall_rules_list':
+      control = <FirewallRulesList field={field} value={value} set={set} disabled={disabled} />;
+      break;
+    case 'localized_messages':
+      control = <LocalizedMessages field={field} value={value} set={set} disabled={disabled} />;
       break;
     default:
       control = <span className="muted">{formatValue(value)}</span>;

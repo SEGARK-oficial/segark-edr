@@ -6,6 +6,7 @@ One file per feature of the platform.
 - [Exclusão lógica de detecções, casos e dispositivos: restauração, retenção de 90 dias, remoção definitiva, dois administradores](exclusao.md)
 - [Settings hub and tenant security settings: secure defaults, scope, weakening with a reason](settings.md)
 - [Thin installer: one command on the host](installer.md)
+- [Golden images (Linux): the image never enrolls, each copy does](golden-image.md)
 - [Agent releases: CI import, channels, selection, full installer](agent-releases.md)
 - [Automatic updates: Ed25519 per-arch catalogs, AV content, device update status, platform keys](updates.md)
 - [Release rings and controlled downgrade (W4.5, contract §16)](release-rings.md)

@@ -21,8 +21,9 @@ STATUS_NS = "urn:agent-sensor:mcs:computerstatus:1"
 ROOT_TAG = f"{{{STATUS_NS}}}computerStatus"
 MAX_TEXT = 512
 MAX_LIST = 64
-# A Linux agent sends up to ~16 extension elements (K5 added selfHeal and antiTamper): room for more.
-MAX_EXTENSIONS = 24
+# A Linux agent sends up to ~16 extension elements (K5 added selfHeal and antiTamper), the control policies three
+# more (deviceControl, firewallPolicy, diskEncryption): room for more.
+MAX_EXTENSIONS = 32
 MAX_ATTRS = 32
 # ``<behavior>`` carries ~60 attributes (agent contract comportamental.md §4, additive since v1: v2/L2, the
 # ``behavior-rules`` channel, the v3 response gate, the Windows ETW sources), so the first 32 would drop everything
@@ -52,6 +53,10 @@ KNOWN_EXTENSIONS = (
     "behavior",
     "containerIsolation",
     "telemetryLoss",
+    # Políticas de controle (docs/features/politicas-de-controle.md §3).
+    "deviceControl",
+    "firewallPolicy",
+    "diskEncryption",
 )
 # Snapshot keys the platform derives itself (``sensor_window.WINDOW``, ``device_health.CLOCK``,
 # ``loss_history.STATE``): an element with
@@ -264,6 +269,14 @@ def parse_status(body: bytes) -> StatusReport:
     report.container_isolation = parse_container_isolation(_child(root, "containerIsolation"))
     if report.container_isolation is not None:
         report.extensions["containerIsolation"] = report.container_isolation.snapshot()
+    # Políticas de controle (docs/features/politicas-de-controle.md §3): atributos convertidos e filhos em listas.
+    for name in CONTROL_ELEMENTS:
+        report.extensions.pop(name, None)
+        if len(report.extensions) >= MAX_EXTENSIONS:
+            continue
+        control = parse_control_element(_child(root, name))
+        if control is not None:
+            report.extensions[name] = control
     # Telemetry losses (agent contract telemetria-perdas §4–§9): the counters in the snapshot, the gaps on the report.
     report.extensions.pop("telemetryLoss", None)
     report.telemetry_loss = parse_telemetry_loss(_child(root, "telemetryLoss"))
@@ -1409,3 +1422,59 @@ def parse_telemetry_loss(el: Element | None) -> TelemetryLossReport | None:
         limits=tuple(limits),
         gaps=tuple(gaps),
     )
+
+
+# ----------------------------------------------------------------------------- políticas de controle
+# docs/features/politicas-de-controle.md §3: ``<deviceControl>`` (Windows e Linux), ``<firewallPolicy>`` (com
+# ``<hit>``) e ``<diskEncryption>`` (com ``<volume>``). Regra única de conversão: o nome do atributo fica (camelCase),
+# ``"true"``/``"false"`` viram booleano, inteiros viram número (menos os identificadores, que ficam texto), o resto
+# fica texto e atributo desconhecido é mantido (limitado); os filhos viram listas.
+
+CONTROL_ELEMENTS = ("deviceControl", "firewallPolicy", "diskEncryption")
+# elemento -> (filho, chave da lista no snapshot, máximo de filhos)
+CONTROL_CHILDREN = {"firewallPolicy": ("hit", "hits", 64), "diskEncryption": ("volume", "volumes", 64)}
+# Identificadores que só parecem números às vezes (uma revisão "42", um id de regra "22") e listas: sempre texto.
+CONTROL_TEXT_ATTRS = frozenset({"rev", "id", "rule", "mount", "recoveryKeyIds", "unsupportedRules", "conflicts"})
+# Os ids dos protetores (até 64 caracteres cada, vírgula): a plataforma marca como substituída a senha que some
+# daqui, então o atributo nunca é cortado: comprido demais, sai (= desconhecido, nada é substituído).
+RECOVERY_KEY_IDS_MAX = 4096
+CONTROL_INT = re.compile(r"-?[0-9]{1,18}")
+
+
+def _control_value(name: str, value: str) -> Any:
+    if value in ("true", "false"):
+        return value == "true"
+    if name not in CONTROL_TEXT_ATTRS and CONTROL_INT.fullmatch(value):
+        return int(value)
+    return value
+
+
+def _control_attrs(el: Element) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, raw in list(el.attrib.items())[:MAX_ATTRS]:
+        name, value = _local(key)[:64], str(raw).strip()
+        if name == "recoveryKeyIds":
+            if len(value) > RECOVERY_KEY_IDS_MAX:
+                continue
+        else:
+            value = value[:MAX_TEXT]
+        out[name] = _control_value(name, value)
+    return out
+
+
+def parse_control_element(el: Element | None) -> dict[str, Any] | None:
+    """Um elemento das políticas de controle para o snapshot (None quando ausente). ``conflicts`` fica texto: o
+    Windows manda uma lista de tokens e o Linux ``"0"`` (``device_health`` lê os dois)."""
+    if el is None:
+        return None
+    name = _local(el.tag)
+    out = _control_attrs(el)
+    child = CONTROL_CHILDREN.get(name)
+    if child is not None:
+        tag, key, limit = child
+        items = [_control_attrs(c) for c in el if _local(c.tag) == tag]
+        if items:
+            out[key] = items[:limit]
+            if len(items) > limit:
+                out[f"{key}Truncated"] = True
+    return out

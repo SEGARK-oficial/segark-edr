@@ -23,14 +23,17 @@ export class ApiError extends Error {
   readonly serverMessage: string;
   /** The structured `error.detail` of the response, when it sent one (e.g. where a SQL went wrong). */
   readonly detail: unknown;
+  /** Seconds of the response's `Retry-After` (429/503), when it sent one. */
+  readonly retryAfter: number | null;
 
-  constructor(status: number, code: string, serverMessage: string, detail?: unknown) {
+  constructor(status: number, code: string, serverMessage: string, detail?: unknown, retryAfter: number | null = null) {
     super(serverMessage ? `${status} ${code}: ${serverMessage}` : `${status} ${code}`);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.serverMessage = serverMessage;
     this.detail = detail;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -68,7 +71,8 @@ export async function decodeError(res: Response): Promise<ApiError> {
       // Malformed JSON: keep the generic code.
     }
   }
-  return new ApiError(res.status, code, message, structured);
+  const retry = Number(res.headers.get('retry-after') ?? '');
+  return new ApiError(res.status, code, message, structured, Number.isFinite(retry) && retry > 0 ? retry : null);
 }
 
 export type QueryValue = string | number | boolean | null | undefined | readonly (string | number)[];

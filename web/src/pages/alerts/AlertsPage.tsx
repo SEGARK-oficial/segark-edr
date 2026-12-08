@@ -61,6 +61,7 @@ import { AlertPreview } from './AlertPreview';
 import { AssignDialog } from './AssignDetection';
 import { LinkCaseDialog } from '../cases/CaseDialogs';
 import { AuthorizationBadge, CategoryBadge } from './AgentTamperCard';
+import { PolicyCategoryBadge } from './PolicyEventCard';
 import { scanTargetText } from './DetectionContext';
 import { ResolutionPresets } from './resolution';
 
@@ -782,6 +783,7 @@ export function AlertsPage() {
                                   {a.title || '(sem título)'}
                                 </ContextLink>
                                 <CategoryBadge alert={a} />
+                                <PolicyCategoryBadge alert={a} />
                                 <AuthorizationBadge value={a.summary?.authorized} check={a.summary?.authorization_check} shutdown={a.summary?.host_shutdown} />
                                 {Number(a.summary?.occurrences ?? 1) > 1 ? (
                                   <span className="occurrences" title="A mesma ação vista mais vezes na mesma janela">

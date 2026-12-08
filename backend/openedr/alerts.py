@@ -147,7 +147,9 @@ from openedr.timeutil import iso, to_utc, utc_now
 
 log = logging.getLogger(__name__)
 
-ALERT_FEEDS = {"detections", "av_events"}
+# security_policy_events e device_control: só as linhas das políticas de controle que viram alerta
+# (_from_policy_event; docs/features/politicas-de-controle.md §4).
+ALERT_FEEDS = {"detections", "av_events", "security_policy_events", "device_control"}
 CIRCUIT_OPEN = "reputation_circuit_open"
 AV_ALERT_KINDS = {"clean", "process_anomaly", CIRCUIT_OPEN}
 # Motor comportamental em sombra: never an alert (see the module docstring).
@@ -193,7 +195,8 @@ AGENT_TAMPER_POLICIES = frozenset(
         SENSOR_GATEWAY_DNS_FALLBACK,
     }
 )
-ALERT_CATEGORIES = (AGENT_TAMPER,)
+# Políticas de controle (docs/features/politicas-de-controle.md §4): por policy_id conhecido (CONTROL_POLICY_IDS).
+ALERT_CATEGORIES = (AGENT_TAMPER, "device_control", "disk_encryption", "firewall")
 # Who asked for / did it (agent contract §18.6 ``requester_*`` columns; ``user`` only from the legacy ``requestedBy``).
 REQUESTER_KEYS = ("uid", "user", "loginuid", "session", "tty", "pid", "comm", "exe", "cmdline", "source", "age_ms")
 # §18.1 ``details`` tokens of the same fields (Portuguese).
@@ -261,10 +264,14 @@ SIGNATURE_STATES = ("verified", "invalid", "key_mismatch", "no_registered_key", 
 
 
 def alert_category(policy_id: str | None) -> str | None:
-    """The console category of an alert (``agent_tamper`` = "Adulteração do agente"), None for the others."""
+    """The console category of an alert (``agent_tamper`` = "Adulteração do agente"; ``device_control``,
+    ``disk_encryption`` e ``firewall`` = as políticas de controle), None for the others."""
     policy = policy_id or ""
     if policy in AGENT_TAMPER_POLICIES or policy.startswith(SENSOR_TAMPER_PREFIX):
         return AGENT_TAMPER
+    for category, ids in CONTROL_POLICY_IDS.items():
+        if policy in ids:
+            return category
     return None
 
 
@@ -1697,6 +1704,8 @@ def candidates(rows: list[FeedRow]) -> list[dict[str, Any]]:
             alert = _ransom_alert(row.columns, row)
         elif row.feed == "av_events":
             alert = _from_av(row.columns, row)
+        elif row.feed in ("security_policy_events", "device_control"):
+            alert = _from_policy_event(row)
         else:
             continue
         if alert is None:
@@ -2439,3 +2448,179 @@ def intel_reputation_alert(
     if created is not None:
         ALERTS_CREATED.inc()
     return created is not None
+
+
+# ------------------------------------------------------------------------------ políticas de controle
+# docs/features/politicas-de-controle.md §4. Windows: feed ``security_policy_events`` com ``module`` =
+# ``device_control`` | ``disk_encryption`` (``action`` = o evento); Linux: feed ``device_control`` (``event_type``).
+# Fonte ``policy``, ``policy_id`` = ``<módulo>.<evento>``; o resto (would_*, connected, allowed_by_exception…) fica só
+# no data lake. Os ``low`` de controle de dispositivo deduplicam por dispositivo + instância + revisão em 1 h.
+POLICY_SOURCE = "policy"
+DEVICE_CONTROL = "device_control"
+DISK_ENCRYPTION = "disk_encryption"
+FIREWALL = "firewall"
+POLICY_EVENT_SEVERITY = {
+    DEVICE_CONTROL: {"access_requested": "medium", "blocked": "low", "write_denied": "low"},
+    DISK_ENCRYPTION: {
+        "decryption_started": "high",
+        "protection_disabled": "high",
+        "protector_removed_externally": "high",
+        "unknown_recovery_password": "critical",
+        "escrow_missing_on_platform": "medium",
+    },
+}
+POLICY_EVENT_TITLE = {
+    "device_control.access_requested": "Pedido de liberação de dispositivo",
+    "device_control.blocked": "Dispositivo bloqueado",
+    "device_control.write_denied": "Escrita negada em dispositivo somente leitura",
+    "disk_encryption.decryption_started": "Descriptografia de disco iniciada fora do agente",
+    "disk_encryption.protection_disabled": "Proteção da criptografia de disco desligada",
+    "disk_encryption.protector_removed_externally": "Protetor da criptografia de disco removido fora do agente",
+    "disk_encryption.unknown_recovery_password": "Senha de recuperação desconhecida num volume gerido",
+    "disk_encryption.escrow_missing_on_platform": "Senha de recuperação não estava guardada na plataforma",
+}
+# Alertas da plataforma derivados do status do firewall (não há feed de firewall na v1): firewall_status_alerts.
+FIREWALL_ALERTS = {
+    "firewall.error": "Política de firewall com erro no dispositivo",
+    "firewall.stale": "Política de firewall sem atualização no dispositivo",
+    "firewall.conflicts": "Política de firewall em conflito com regras locais",
+}
+CONTROL_POLICY_IDS = {
+    DEVICE_CONTROL: frozenset(f"{DEVICE_CONTROL}.{a}" for a in POLICY_EVENT_SEVERITY[DEVICE_CONTROL]),
+    DISK_ENCRYPTION: frozenset(f"{DISK_ENCRYPTION}.{a}" for a in POLICY_EVENT_SEVERITY[DISK_ENCRYPTION]),
+    FIREWALL: frozenset(FIREWALL_ALERTS),
+}
+POLICY_DEDUP_WINDOW_S = 3600
+# O evento como veio vai no alerta (alert.details.event), limitado.
+POLICY_EVENT_MAX_COLUMNS = 48
+POLICY_EVENT_VALUE_LIMIT = 512
+# Linux (feed device_control) -> o nome da coluna do Windows, para o card da console ler um só vocabulário.
+_LINUX_DEVICE_COLUMNS = {
+    "category": "device_category",
+    "vendor_id": "device_vid",
+    "product_id": "device_pid",
+    "serial": "device_serial",
+    "instance_id": "device_instance_id",
+    "name": "device_name",
+    "exception_id": "device_exception",
+    "layer": "device_layer",
+    "policy_rev": "device_policy_rev",
+}
+
+
+def policy_module_action(row: FeedRow) -> tuple[str, str] | None:
+    """(módulo, evento) de uma linha das políticas de controle, ou None."""
+    c = row.columns
+    if row.feed == "security_policy_events" and c.get("module") in (DEVICE_CONTROL, DISK_ENCRYPTION):
+        return c["module"], (c.get("action") or "").strip()
+    if row.feed == DEVICE_CONTROL:
+        return DEVICE_CONTROL, (c.get("event_type") or "").strip()
+    return None
+
+
+def _from_policy_event(row: FeedRow) -> dict[str, Any] | None:
+    found = policy_module_action(row)
+    if found is None:
+        return None
+    module, action = found
+    severity = POLICY_EVENT_SEVERITY[module].get(action)
+    if severity is None:
+        return None  # só data lake
+    c = row.columns
+    event = {k: _clip(v, POLICY_EVENT_VALUE_LIMIT) for k, v in list(c.items())[:POLICY_EVENT_MAX_COLUMNS]}
+    if row.feed == DEVICE_CONTROL:
+        for linux, windows in _LINUX_DEVICE_COLUMNS.items():
+            if c.get(linux) and windows not in event:
+                event[windows] = _clip(c[linux], POLICY_EVENT_VALUE_LIMIT)
+        event.setdefault("module", DEVICE_CONTROL)
+        event.setdefault("action", action)
+    policy_id = f"{module}.{action}"
+    if module == DEVICE_CONTROL:
+        what = event.get("device_name") or event.get("device_category") or ""
+        instance = event.get("device_instance_id") or ":".join(
+            event.get(k, "") for k in ("device_vid", "device_pid", "device_serial")
+        )
+    else:
+        what = event.get("disk_mount") or event.get("disk_volume_id") or ""
+        instance = event.get("disk_volume_id") or ""
+    title = POLICY_EVENT_TITLE[policy_id] + (f": {_title_text(what)}" if _title_text(what) else "")
+    if severity == "low":
+        bucket = int(row.observed_at.timestamp()) // POLICY_DEDUP_WINDOW_S
+        rev = event.get("device_policy_rev", "")
+        external_id = _clip(f"{policy_id}:{instance}:{rev}:{bucket}", 160)
+    else:
+        external_id = _clip(f"{policy_id}:{row.event_id}", 160)
+    return {
+        "source": POLICY_SOURCE,
+        "external_id": external_id,
+        "group_key": _clip(f"policy:{policy_id}:{instance}", 200),
+        "severity": severity,
+        "title": _clip(title, 300),
+        "policy_id": policy_id,
+        "mitre": [],
+        "summary": {"module": module, "action": action, "event": event},
+    }
+
+
+def firewall_problems(snapshot: Any) -> set[str]:
+    """Os alertas de firewall que o ``<firewallPolicy>`` do status pede (o mesmo critério de
+    ``device_health.firewall_check``): erro, status velho e conflitos."""
+    fw = snapshot.get("firewallPolicy") if isinstance(snapshot, dict) else None
+    if not isinstance(fw, dict) or fw.get("state") in ("unavailable", "off") or fw.get("mode") == "off":
+        return set()
+    out = set()
+    if fw.get("state") == "error" or fw.get("hasError") is True:
+        out.add("firewall.error")
+    if fw.get("state") == "stale":
+        out.add("firewall.stale")
+    conflicts = fw.get("conflicts")
+    if conflicts not in (None, "", "0", 0, False):
+        out.add("firewall.conflicts")
+    return out
+
+
+def firewall_status_alerts(db: Session, device: Device, previous: Any, current: Any) -> int:
+    """Alertas ``platform`` medium quando o firewall do dispositivo ENTRA num problema (erro, status velho,
+    conflitos); o mesmo problema nos status seguintes não repete. Devolve quantos foram criados."""
+    new = firewall_problems(current) - firewall_problems(previous)
+    if not new:
+        return 0
+    fw = current.get("firewallPolicy") or {}
+    now = utc_now()
+    created = 0
+    for policy_id in sorted(new):
+        row = db.execute(
+            pg_insert(Alert)
+            .values(
+                tenant_id=device.tenant_id,
+                device_id=device.id,
+                source=PLATFORM_SOURCE,
+                external_id=_clip(f"{policy_id}:{fw.get('rev') or ''}:{int(now.timestamp() * 1000)}", 160),
+                group_key=f"policy:{policy_id}",
+                severity="medium",
+                severity_rank=SEVERITY_RANK["medium"],
+                title=FIREWALL_ALERTS[policy_id],
+                policy_id=policy_id,
+                mitre=[],
+                summary={
+                    "module": FIREWALL,
+                    "action": policy_id.split(".", 1)[1],
+                    "event": {
+                        k: _clip(str(v), POLICY_EVENT_VALUE_LIMIT)
+                        for k, v in fw.items()
+                        if k in ("state", "mode", "rev", "conflicts", "lastError", "hasError", "unsupportedRules")
+                    },
+                },
+                raw={},
+                event_id="",
+                observed_at=now,
+                first_seen=now,
+                last_seen=now,
+            )
+            .on_conflict_do_nothing(constraint="uq_alert_external")
+            .returning(Alert.id)
+        ).first()
+        if row is not None:
+            created += 1
+            ALERTS_CREATED.inc()
+    return created

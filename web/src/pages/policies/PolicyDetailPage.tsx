@@ -84,6 +84,12 @@ function AppliesSummary({ policy: p, onTargets }: { policy: PolicyDetail; onTarg
             atualizar o agente (recebem auditar, só alerta, sem rollback).
           </span>
         ) : null}
+        {p.reduced_version_devices ? (
+          <span className="state state-warning" role="status">
+            Versão reduzida (sem os itens da v2) em {plural(p.reduced_version_devices, 'dispositivo', 'dispositivos')}:
+            o agente deles não anuncia a versão 2 da política.
+          </span>
+        ) : null}
         {!p.is_base && p.targets.length === 0 && !p.archived ? (
           <button type="button" className="link-button" onClick={onTargets}>
             Escolher grupos ou hosts

@@ -176,6 +176,46 @@
   width: 9rem;
 }
 
+/* Host-control policies (controlFields.tsx). */
+.pol-ctl-id {
+  width: 8rem;
+}
+
+.pol-ctl-hex {
+  width: 4.5rem;
+}
+
+.pol-ctl-class {
+  width: 7.5rem;
+}
+
+.pol-ctl-device {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.pol-ctl-cats summary {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pol-ctl-cats .check {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.pol-row-problems td {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pol-row-problems ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
 .pol-no-effect {
   margin: 0;
   font-size: var(--fs-xs);

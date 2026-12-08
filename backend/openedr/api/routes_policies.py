@@ -42,6 +42,7 @@ from openedr.policy.compiler import (
     announced_kinds,
     blocklist_chunk,
     compile_tenant,
+    control_reduced,
     desired_chunks,
     effective_breakdown,
     load_blocklist,
@@ -72,7 +73,16 @@ from openedr.timeutil import iso, utc_now
 
 router = APIRouter(prefix="/api", tags=["policies"])
 
-PolicyTypeName = Literal["threat_protection", "data_collection", "exclusions", "isolation", "file_integrity"]
+PolicyTypeName = Literal[
+    "threat_protection",
+    "data_collection",
+    "exclusions",
+    "isolation",
+    "file_integrity",
+    "device_control",
+    "firewall",
+    "disk_encryption",
+]
 DeviceTypeName = Literal["server", "workstation"]
 MAX_TARGETS = 256
 
@@ -366,11 +376,12 @@ def _summaries(db: Session, tenant_id: uuid.UUID, policies: list[Policy]) -> lis
     )
     counts = effective_breakdown(db, tenant_id)
     names = _usernames(db, {p.updated_by for p in policies} | {p.created_by for p in policies})
-    zero = {"total": 0, "linux": 0, "windows": 0, "ransomguard_downgraded": 0}
+    zero = {"total": 0, "linux": 0, "windows": 0, "ransomguard_downgraded": 0, "control_reduced": 0}
     out = []
     for p in policies:
         devices = dict(zero) if p.archived_at is not None else dict(counts.get(p.id, zero))
         downgraded = devices.pop("ransomguard_downgraded", 0)
+        reduced = devices.pop("control_reduced", 0)
         policy_targets = (
             [{"type": "all", "value": "", "label": ALL_LABEL[p.device_type]}] if p.is_base else targets.get(p.id, [])
         )
@@ -396,6 +407,9 @@ def _summaries(db: Session, tenant_id: uuid.UUID, policies: list[Policy]) -> lis
                 # Linux hosts that receive RansomGuard in audit instead of this policy's block: their agent does not
                 # announce the safe engine (compiler.ransomguard_downgraded; contract ransomguard.md §1.1).
                 "ransomguard_downgraded": downgraded,
+                # Políticas de dispositivos e de criptografia: dispositivos que recebem a v1 reduzida porque o agente
+                # não anuncia a v2 (compiler.control_reduced; docs/features/politicas-de-controle.md §1).
+                "reduced_version_devices": reduced,
                 "deviations": deviations(p.type, published.get(p.id)),
                 "created_by": _ref(names, p.created_by),
                 "created_at": iso(p.created_at),
@@ -870,7 +884,17 @@ def policy_impact(
         item.device_id: item
         for item in db.scalars(select(DevicePresence).where(DevicePresence.tenant_id == principal.tenant_id))
     }
-    counts = {"total": 0, "linux": 0, "windows": 0, "offline": 0, "no_policy_chunks": 0, "ransomguard_audit": 0}
+    counts = {
+        "total": 0,
+        "linux": 0,
+        "windows": 0,
+        "offline": 0,
+        "no_policy_chunks": 0,
+        "ransomguard_audit": 0,
+        # "N dispositivos recebem a versão reduzida" (politicas-de-controle.md §1): os alvos que recebem a v1.
+        "device_control_v1": 0,
+        "disk_encryption_v1": 0,
+    }
     expected = set(TYPE_CHUNKS[policy.type])
     for device in active_devices(db, principal.tenant_id):
         resolved = resolve_loaded(loaded, device)
@@ -885,6 +909,8 @@ def policy_impact(
             counts["no_policy_chunks"] += 1
         if policy.type == "threat_protection" and ransomguard_downgraded(device, resolved):
             counts["ransomguard_audit"] += 1
+        if policy.type in ("device_control", "disk_encryption") and control_reduced(device, resolved).get(policy.type):
+            counts[f"{policy.type}_v1"] += 1
     return {"devices": counts}
 
 
