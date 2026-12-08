@@ -65,7 +65,7 @@ def test_facets_count_every_dimension_and_only_this_tenant(api, soc):
         "unknown": 0,
     }
     assert _counts(f["status"]) == {"new": 6, "in_progress": 0, "resolved": 0, "false_positive": 0}
-    assert _counts(f["source"]) == {"detection": 5, "av": 1, "platform": 0}
+    assert _counts(f["source"]) == {"detection": 5, "av": 1, "platform": 0, "policy": 0}
     assert _counts(f["mitre"]) == {"T1059": 2, "T1071": 1, "T1053": 2, "T1548": 1}  # T9999 belongs to tenant B
     assert {d["label"]: d["count"] for d in f["device"]} == {"web-01": 4, "db-01": 2}
     assert _counts(f["policy"]) == {"PROD-Reverse shell": 2, "PROD-Cron persistence": 2, "PROD-Sudo abuse": 1}
@@ -77,7 +77,7 @@ def test_facets_are_disjunctive_and_follow_the_list_filters(api, soc):
     body = _facets(api, soc["viewer"], status="", severity="high")
     # Severity keeps every value (it is the filtered dimension); the others are narrowed to "high".
     assert _counts(body["facets"]["severity"])["critical"] == 1 and body["total"] == 3
-    assert _counts(body["facets"]["source"]) == {"detection": 2, "av": 1, "platform": 0}
+    assert _counts(body["facets"]["source"]) == {"detection": 2, "av": 1, "platform": 0, "policy": 0}
     assert _counts(body["facets"]["mitre"]) == {"T1059": 1, "T1053": 1}
 
     device = soc["db"]["device_id"]

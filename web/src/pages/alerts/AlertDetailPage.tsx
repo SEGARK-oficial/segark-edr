@@ -35,6 +35,7 @@ import { SendForAnalysis } from '../intel/IntelSharingPage';
 import { ResolutionPresets } from './resolution';
 import { AffectedAssetsCard, AlertStoryCard, CONTEXT_SHOWN_KEYS, TargetCard, hasContext } from './DetectionContext';
 import { RansomwareCard } from './RansomwareCard';
+import { PolicyCategoryBadge, PolicyEventCard } from './PolicyEventCard';
 import { QuarantineFileCard } from './QuarantineFileCard';
 import { AgentTamperCard, AuthorizationBadge, CategoryBadge } from './AgentTamperCard';
 import { shortId, stringify } from '../../lib/format';
@@ -205,6 +206,7 @@ export function AlertDetailPage() {
                     <Confidence value={s.behavior?.confidence} />
                     <AlertStatusBadge status={a.status} />
                     <CategoryBadge alert={a} />
+                    <PolicyCategoryBadge alert={a} />
                     <AuthorizationBadge value={a.summary?.authorized} check={a.summary?.authorization_check} shutdown={a.summary?.host_shutdown} />
                     <span>{label(ALERT_SOURCE_LABEL, a.source)}</span>
                     <span>
@@ -370,6 +372,7 @@ export function AlertDetailPage() {
                   {ctx ? <RootCauseCard load={(signal) => rootCauseApi.alert(a.id, signal)} deps={[a.id]} /> : null}
                   <BehaviorChainCard alert={a} />
                   <AgentTamperCard alert={a} />
+                  <PolicyEventCard alert={a} />
                   {a.ransomware ? <RansomwareCard alert={a} onActed={alert.reload} /> : null}
                   <QuarantineFileCard alert={a} />
                   {ctx ? (

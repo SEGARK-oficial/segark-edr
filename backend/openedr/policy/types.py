@@ -17,7 +17,11 @@
 * ``exclusions``: ``allowlists`` -> ``allowlists``;
 * ``isolation``: ``isolation_exceptions`` -> ``isolation_exceptions``;
 * ``file_integrity``: ``fim`` -> ``fim`` (Windows Server File Integrity Monitoring, crate 24 of the Windows agent;
-  compiled only for Windows servers that announce it, ``compiler.WINDOWS_SERVER_ONLY_KINDS``).
+  compiled only for Windows servers that announce it, ``compiler.WINDOWS_SERVER_ONLY_KINDS``);
+* políticas de controle (docs/features/politicas-de-controle.md), Windows e Linux, desligadas nos valores
+  recomendados: ``device_control``: ``device_control`` -> ``device_control`` (v2 guardada; o compilador manda a v1 a
+  quem não anuncia a v2), ``firewall``: ``firewall_rules`` -> ``firewall_rules`` e ``disk_encryption``:
+  ``disk_encryption`` -> ``disk_encryption`` (v2 guardada, idem).
 
 Content is stored fully explicit: :func:`normalise_content` overlays what the caller sends on the
 recommended values (dicts merge, lists and scalars replace; ``null`` removes an optional limit) and
@@ -40,17 +44,47 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from openedr.policy import behavior, fim, pack, ransomguard, windows_scan_exclusions
+from openedr.policy import (
+    behavior,
+    device_control,
+    disk_encryption,
+    fim,
+    firewall,
+    pack,
+    ransomguard,
+    windows_scan_exclusions,
+)
 from openedr.policy.schemas import KNOWN_FLAGS, SELF_HEAL_MAX_PER_24H, UPDATING_DAYS, PolicyContentError, normalise
 
-PolicyType = Literal["threat_protection", "data_collection", "exclusions", "isolation", "file_integrity"]
-TYPE_ORDER: tuple[str, ...] = ("threat_protection", "data_collection", "exclusions", "isolation", "file_integrity")
+PolicyType = Literal[
+    "threat_protection",
+    "data_collection",
+    "exclusions",
+    "isolation",
+    "file_integrity",
+    "device_control",
+    "firewall",
+    "disk_encryption",
+]
+TYPE_ORDER: tuple[str, ...] = (
+    "threat_protection",
+    "data_collection",
+    "exclusions",
+    "isolation",
+    "file_integrity",
+    "device_control",
+    "firewall",
+    "disk_encryption",
+)
 TYPE_LABEL = {
     "threat_protection": "Proteção contra ameaças",
     "data_collection": "Coleta de dados e investigação",
     "exclusions": "Exclusões",
     "isolation": "Isolamento",
     "file_integrity": "Integridade de arquivos (FIM)",
+    "device_control": "Controle de dispositivos",
+    "firewall": "Firewall do host",
+    "disk_encryption": "Criptografia de disco",
 }
 TYPE_DESCRIPTION = {
     "threat_protection": "Varredura em tempo real, resposta automática do sensor, varredura agendada, PUA, "
@@ -60,6 +94,12 @@ TYPE_DESCRIPTION = {
     "isolation": "Destinos de rede que continuam acessíveis quando o dispositivo é isolado.",
     "file_integrity": "Servidores Windows: mudanças em arquivos, pastas e chaves do registro monitorados, com quem "
     "e qual processo mudou quando o agente sabe.",
+    "device_control": "Acesso a pendrives, discos externos, unidades ópticas, celulares, Bluetooth e outros "
+    "periféricos, por categoria, com exceções por identidade do hardware.",
+    "firewall": "Padrões de entrada e saída e regras de rede impostas pelo agente (firewall nativo no Windows, "
+    "nftables no Linux).",
+    "disk_encryption": "BitLocker no Windows (com a guarda da senha de recuperação na plataforma) e conformidade "
+    "LUKS no Linux.",
 }
 # Server and workstation policies: each policy is for one kind of device (``compiler.device_type_of``).
 DEVICE_TYPES: tuple[str, ...] = ("server", "workstation")
@@ -72,6 +112,9 @@ TYPE_DEVICE_TYPES: dict[str, tuple[str, ...]] = {
     "exclusions": DEVICE_TYPES,
     "isolation": DEVICE_TYPES,
     "file_integrity": ("server",),
+    "device_control": DEVICE_TYPES,
+    "firewall": DEVICE_TYPES,
+    "disk_encryption": DEVICE_TYPES,
 }
 TYPE_CHUNKS = {
     "threat_protection": (
@@ -88,6 +131,9 @@ TYPE_CHUNKS = {
     "exclusions": ("allowlists",),
     "isolation": ("isolation_exceptions",),
     "file_integrity": ("fim",),
+    "device_control": ("device_control",),
+    "firewall": ("firewall_rules",),
+    "disk_encryption": ("disk_encryption",),
 }
 CONTENT_KEYS = {
     "threat_protection": (
@@ -103,6 +149,9 @@ CONTENT_KEYS = {
     "exclusions": ("allowlists",),
     "isolation": ("isolation_exceptions",),
     "file_integrity": ("fim",),
+    "device_control": ("device_control",),
+    "firewall": ("firewall_rules",),
+    "disk_encryption": ("disk_encryption",),
 }
 TYPE_FLAGS = {
     "threat_protection": (
@@ -340,7 +389,14 @@ RECOMMENDED: dict[str, dict[str, Any]] = {
             "limits": dict(fim.DEFAULT_LIMITS),
         }
     },
+    # Políticas de controle: desligadas (impor exige conhecer o parque: comece por audit num grupo piloto). Guardadas na
+    # versão mais nova do esquema; o compilador rebaixa a quem não anuncia (compiler.device_control_ref/disk_...).
+    "device_control": {"device_control": device_control.default()},
+    "firewall": {"firewall_rules": firewall.default()},
+    "disk_encryption": {"disk_encryption": disk_encryption.default()},
 }
+# Políticas de controle (docs/features/politicas-de-controle.md): uma seção cada, que é o chunk do agente.
+CONTROL_TYPES = ("device_control", "firewall", "disk_encryption")
 # Optional numeric limits: absent = the agent's own configuration.
 NULLABLE_PATHS = {("collection", "daily_upload_limit_mb"), ("collection", "journal_size_limit_mb")}
 
@@ -1401,6 +1457,9 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
             }
         ],
         "file_integrity": _fim_sections(),
+        "device_control": _device_control_sections(),
+        "firewall": _firewall_sections(),
+        "disk_encryption": _disk_encryption_sections(),
     }
 
 
@@ -1492,6 +1551,331 @@ def _fim_sections() -> list[dict[str, Any]]:
     ]
 
 
+# ------------------------------------------------------------------------------ políticas de controle
+# docs/features/politicas-de-controle.md §2: tipos compostos novos dos formulários (device_exceptions,
+# device_category_defaults, firewall_rules_list, localized_messages); os nomes dos campos são os do chunk do agente.
+
+_RISK_DEVICE = (
+    "Muda o acesso a periféricos nos dispositivos (pode bloquear pendrives e celulares em uso ou liberar o que estava "
+    "bloqueado): fica na auditoria e, se a empresa exigir um segundo administrador, publicar espera a aprovação dele."
+)
+_RISK_FIREWALL = (
+    "Muda o que a rede dos dispositivos aceita (uma regra errada derruba serviços; o canal do agente com a "
+    "plataforma nunca é bloqueado): fica na auditoria e, se a empresa exigir um segundo administrador, publicar "
+    "espera a aprovação dele."
+)
+_RISK_DISK = (
+    "Liga ou muda a criptografia dos discos (o agente só cifra depois de guardar a senha de recuperação na "
+    "plataforma): fica na auditoria e, se a empresa exigir um segundo administrador, publicar espera a aprovação dele."
+)
+DEVICE_CATEGORY_LABEL = {
+    "removable_storage": "Armazenamento removível (pendrive, cartão SD, disco USB)",
+    "optical": "Unidades ópticas e de disquete",
+    "portable_devices": "Dispositivos portáteis (celulares e câmeras, MTP/PTP)",
+    "bluetooth": "Adaptadores e periféricos Bluetooth",
+    "wireless_network": "Adaptadores de rede sem fio adicionais e modems USB",
+    "bluetooth_file_transfer": "Bluetooth: troca de arquivos e rede pessoal (OBEX, PAN)",
+    "usb_other": "Outras interfaces USB (nunca teclado, mouse ou hub)",
+    "printer": "Impressoras locais (USB)",
+    "imaging": "Captura de imagem (scanner, webcam)",
+    "encrypted_removable_storage": "Armazenamento removível criptografado (BitLocker To Go / LUKS)",
+}
+DEVICE_ACCESS_OPTIONS = [
+    {"value": "allow", "label": "Permitir"},
+    {"value": "read_only", "label": "Somente leitura"},
+    {"value": "block", "label": "Bloquear"},
+]
+_DC_NO_V2 = (
+    "Só agentes que anunciam a versão 2 da política de dispositivos recebem: os demais recebem a versão 1, sem "
+    "as categorias novas, sem as exceções por padrão de série, classe USB, endereço Bluetooth ou validade, e sem os "
+    "textos por idioma (a política pode ficar mais restritiva neles)."
+)
+_DE_NO_V2 = (
+    "Só agentes Windows que anunciam a versão 2 da política de criptografia recebem esta opção; os demais aplicam a "
+    "versão 1, sem ela."
+)
+LANGUAGES = [
+    {"value": "pt-BR", "label": "Português"},
+    {"value": "en", "label": "Inglês"},
+    {"value": "es", "label": "Espanhol"},
+]
+
+
+def _device_categories(defaults: bool) -> list[dict[str, Any]]:
+    """As categorias do campo (``v2``: só agentes que anunciam a v2 aplicam; ``read_only``: o nível existe). Nos
+    padrões entra também ``encrypted_removable_storage`` (v2), que não é categoria de exceção."""
+    keys = [*device_control.CATEGORIES, *(("encrypted_removable_storage",) if defaults else ())]
+    return [
+        {
+            "value": c,
+            "label": DEVICE_CATEGORY_LABEL[c],
+            "v2": c not in device_control.CATEGORIES_V1,
+            "read_only": c in device_control.READ_ONLY_CATEGORIES or c == "encrypted_removable_storage",
+        }
+        for c in keys
+    ]
+
+
+def _device_control_sections() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": "device_control",
+            "label": "Controle de dispositivos",
+            "help": "O mesmo esquema vale no Windows e no Linux; cada agente informa no status o que consegue impor "
+            "e o que fica só em auditoria. Categoria sem valor = permitir.",
+            "fields": [
+                _f(
+                    ["device_control", "mode"],
+                    "Modo",
+                    "Auditoria só reporta o que seria bloqueado (eventos would_block); Impor bloqueia de verdade. "
+                    "Comece pela auditoria num grupo piloto.",
+                    "enum",
+                    options=[
+                        {"value": "off", "label": "Desligado"},
+                        {"value": "audit", "label": "Auditoria (audit): só reporta"},
+                        {"value": "enforce", "label": "Impor (enforce)"},
+                    ],
+                    risky=True,
+                    risky_note=_RISK_DEVICE,
+                ),
+                _f(
+                    ["device_control", "defaults"],
+                    "Acesso padrão por categoria",
+                    "Somente leitura vale só para armazenamento removível, unidades ópticas e dispositivos portáteis. "
+                    "Teclado, mouse e hubs nunca são controlados.",
+                    "device_category_defaults",
+                    categories=_device_categories(defaults=True),
+                    options=DEVICE_ACCESS_OPTIONS,
+                    risky=True,
+                    risky_note=_RISK_DEVICE,
+                ),
+                _f(
+                    ["device_control", "exceptions"],
+                    "Exceções por dispositivo",
+                    "A exceção mais específica que casa vence (ID de instância ou endereço Bluetooth > VID+PID+série > "
+                    "VID+PID+padrão de série > VID+PID > VID > classe USB); no empate, a mais branda. VID/PID com 4 "
+                    "dígitos hex; série e padrão de série exigem VID e PID; validade em segundos Unix. " + _DC_NO_V2,
+                    "device_exceptions",
+                    max_items=device_control.MAX_EXCEPTIONS,
+                    categories=_device_categories(defaults=False),
+                    options=DEVICE_ACCESS_OPTIONS,
+                    v2_fields=["serial_pattern", "usb_class", "bt_address", "expires_at"],
+                    risky=True,
+                    risky_note=_RISK_DEVICE,
+                ),
+                _f(
+                    ["device_control", "notify_user"],
+                    "Avisar o usuário no bloqueio",
+                    "Windows: notificação na sessão do usuário, com o botão Solicitar liberação. Linux: só o evento.",
+                    "bool",
+                ),
+                _f(
+                    ["device_control", "portable_read_only_fallback"],
+                    "Celulares em somente leitura que o agente não consegue impor",
+                    "Windows: a política nativa de dispositivos portáteis é por classe; quando uma exceção impede o "
+                    "somente leitura, bloquear o dispositivo ou só reportar. " + _DC_NO_V2,
+                    "enum",
+                    options=[{"value": "audit", "label": "Só reportar"}, {"value": "block", "label": "Bloquear"}],
+                ),
+                _f(
+                    ["device_control", "messages"],
+                    "Texto do aviso por idioma",
+                    "Substitui o texto padrão do aviso no idioma do usuário (até 512 caracteres). " + _DC_NO_V2,
+                    "localized_messages",
+                    languages=LANGUAGES,
+                    max_chars=device_control.MAX_MESSAGE,
+                ),
+            ],
+        }
+    ]
+
+
+def _firewall_sections() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": "firewall",
+            "label": "Firewall do host",
+            "help": "O agente garante, independentemente da política, o canal com a plataforma, o loopback e as "
+            "conexões já estabelecidas. O isolamento de rede, quando ativo, prevalece. Regra que o sistema não suporta "
+            "(programa no Linux) é ignorada e reportada.",
+            "fields": [
+                _f(
+                    ["firewall_rules", "mode"],
+                    "Modo",
+                    "Auditoria reporta a divergência e o que seria bloqueado, sem bloquear; Impor aplica as regras.",
+                    "enum",
+                    options=[
+                        {"value": "off", "label": "Desligado"},
+                        {"value": "audit", "label": "Auditoria (audit): só reporta"},
+                        {"value": "enforce", "label": "Impor (enforce)"},
+                    ],
+                    risky=True,
+                    risky_note=_RISK_FIREWALL,
+                ),
+                _f(
+                    ["firewall_rules", "inbound_default"],
+                    "Padrão de entrada",
+                    "Sem regra que case, vale o padrão. Bloquear tudo ignora também as regras que permitem entrada.",
+                    "enum",
+                    options=[
+                        {"value": "allow", "label": "Permitir"},
+                        {"value": "block", "label": "Bloquear"},
+                        {"value": "block_all", "label": "Bloquear tudo (ignora as permissões de entrada)"},
+                    ],
+                    risky=True,
+                    risky_note=_RISK_FIREWALL,
+                ),
+                _f(
+                    ["firewall_rules", "outbound_default"],
+                    "Padrão de saída",
+                    "Sem regra que case, vale o padrão.",
+                    "enum",
+                    options=[{"value": "allow", "label": "Permitir"}, {"value": "block", "label": "Bloquear"}],
+                    risky=True,
+                    risky_note=_RISK_FIREWALL,
+                ),
+                _f(
+                    ["firewall_rules", "rules"],
+                    "Regras",
+                    'Bloquear vence permitir quando as duas casam. Portas ("443" ou "1000-2000") só com TCP ou '
+                    "UDP; endereços IP ou CIDR de rede; programa (caminho absoluto Windows) e perfis valem só no "
+                    "Windows.",
+                    "firewall_rules_list",
+                    max_items=firewall.MAX_RULES,
+                    max_ports=firewall.MAX_PORTS_PER_RULE,
+                    max_addresses=firewall.MAX_ADDRESSES_PER_RULE,
+                    options=[
+                        {"value": "in", "label": "Entrada"},
+                        {"value": "out", "label": "Saída"},
+                    ],
+                    actions=[{"value": "allow", "label": "Permitir"}, {"value": "block", "label": "Bloquear"}],
+                    protocols=[
+                        {"value": p, "label": p.upper() if p != "any" else "Qualquer"} for p in firewall.PROTOCOLS
+                    ],
+                    profiles=[
+                        {"value": "domain", "label": "Domínio"},
+                        {"value": "private", "label": "Privado"},
+                        {"value": "public", "label": "Público"},
+                    ],
+                    risky=True,
+                    risky_note=_RISK_FIREWALL,
+                ),
+            ],
+        }
+    ]
+
+
+def _disk_encryption_sections() -> list[dict[str, Any]]:
+    tpm_pin = {"path": ["disk_encryption", "os_volume", "protector"], "value": "tpm_pin"}
+    return [
+        {
+            "id": "disk_encryption",
+            "label": "Criptografia de disco",
+            "help": "Windows: o agente gere o BitLocker e só cifra um volume depois de a plataforma confirmar que "
+            "guardou a senha de recuperação. Linux: só conformidade LUKS (impor vale como auditoria; o agente não "
+            "cifra disco).",
+            "fields": [
+                _f(
+                    ["disk_encryption", "mode"],
+                    "Modo",
+                    "Auditoria só reporta a conformidade; Impor cifra os volumes exigidos (Windows).",
+                    "enum",
+                    options=[
+                        {"value": "off", "label": "Desligado"},
+                        {"value": "audit", "label": "Auditoria (audit): só reporta"},
+                        {"value": "enforce", "label": "Impor (enforce)"},
+                    ],
+                    risky=True,
+                    risky_note=_RISK_DISK,
+                ),
+                _f(
+                    ["disk_encryption", "os_volume", "require"],
+                    "Exigir o volume do sistema cifrado",
+                    "Windows: BitLocker no volume do sistema. Linux: raiz sobre LUKS.",
+                    "bool",
+                    risky=True,
+                    risky_note=_RISK_DISK,
+                ),
+                _f(
+                    ["disk_encryption", "os_volume", "protector"],
+                    "Protetor de inicialização",
+                    "Só TPM (sem interação no boot) ou TPM + PIN (exige a política do sistema que permite PIN).",
+                    "enum",
+                    options=[{"value": "tpm", "label": "Só TPM"}, {"value": "tpm_pin", "label": "TPM + PIN"}],
+                ),
+                _f(
+                    ["disk_encryption", "os_volume", "method"],
+                    "Algoritmo",
+                    "XTS-AES de 128 ou 256 bits.",
+                    "enum",
+                    options=[
+                        {"value": "xts_aes_128", "label": "XTS-AES 128"},
+                        {"value": "xts_aes_256", "label": "XTS-AES 256"},
+                    ],
+                ),
+                _f(
+                    ["disk_encryption", "os_volume", "used_space_only"],
+                    "Cifrar só o espaço usado",
+                    "Mais rápido; recomendado para disco novo.",
+                    "bool",
+                ),
+                _f(
+                    ["disk_encryption", "fixed_data_volumes", "require"],
+                    "Exigir os volumes fixos de dados cifrados",
+                    "Exige também o volume do sistema; o desbloqueio automático precisa ficar ligado.",
+                    "bool",
+                    risky=True,
+                    risky_note=_RISK_DISK,
+                ),
+                _f(
+                    ["disk_encryption", "fixed_data_volumes", "auto_unlock"],
+                    "Desbloqueio automático dos volumes de dados",
+                    "Desbloqueia os volumes de dados quando o do sistema está desbloqueado.",
+                    "bool",
+                ),
+                _f(
+                    ["disk_encryption", "recovery", "rotate_after_use"],
+                    "Trocar a senha de recuperação depois de revelada",
+                    "Depois que alguém revela a senha na console, o agente cria outra e guarda na plataforma.",
+                    "bool",
+                ),
+                _f(
+                    ["disk_encryption", "recovery", "rotate_days"],
+                    "Troca periódica da senha de recuperação",
+                    "Em dias (30 a 3650); vazio = sem troca periódica.",
+                    "int",
+                    min=disk_encryption.ROTATE_DAYS[0],
+                    max=disk_encryption.ROTATE_DAYS[1],
+                    unit="dias",
+                    nullable=True,
+                ),
+                _f(
+                    ["disk_encryption", "recovery", "escrow_in_audit"],
+                    "Guardar em auditoria as senhas que já existem",
+                    "Só leitura e envio à plataforma; nada é escrito no volume. " + _DE_NO_V2,
+                    "bool",
+                    absent=True,
+                ),
+                _f(
+                    ["disk_encryption", "os_volume", "pin", "enroll"],
+                    "Pedir o PIN de inicialização ao usuário",
+                    "O agente pede o PIN na sessão do usuário; o PIN nunca sai da máquina. " + _DE_NO_V2,
+                    "enum",
+                    options=[{"value": "prompt", "label": "Pedir ao usuário"}, {"value": "off", "label": "Não pedir"}],
+                    depends_on=tpm_pin,
+                ),
+                _f(
+                    ["disk_encryption", "skip_hardware_test"],
+                    "Pular o teste de hardware antes de cifrar",
+                    "O teste reinicia uma vez e evita cifrar uma máquina cujo TPM não desbloqueia.",
+                    "bool",
+                    advisory=True,
+                ),
+            ],
+        }
+    ]
+
+
 def get_path(content: Any, path: list[str] | tuple[str, ...]) -> Any:
     node = content
     for key in path:
@@ -1514,6 +1898,18 @@ _WINDOWS_ONLY_PATHS = {
     ("antimalware", "scheduled", "scan_boot"),
     ("antimalware", "ml", "pe", "mode"),
     ("ransomguard", "backup", "memory_mb"),
+    # Políticas de controle: o aviso ao usuário e o que só o BitLocker tem.
+    ("device_control", "portable_read_only_fallback"),
+    ("device_control", "messages"),
+    ("disk_encryption", "os_volume", "protector"),
+    ("disk_encryption", "os_volume", "method"),
+    ("disk_encryption", "os_volume", "used_space_only"),
+    ("disk_encryption", "os_volume", "pin", "enroll"),
+    ("disk_encryption", "fixed_data_volumes", "auto_unlock"),
+    ("disk_encryption", "recovery", "rotate_after_use"),
+    ("disk_encryption", "recovery", "rotate_days"),
+    ("disk_encryption", "recovery", "escrow_in_audit"),
+    ("disk_encryption", "skip_hardware_test"),
 }
 _LINUX_ONLY_PATHS = {
     ("antimalware", "ml", "elf", "mode"),
@@ -1775,6 +2171,13 @@ def normalise_content(policy_type: str, content: Any) -> dict[str, Any]:
             out["fim"] = normalise("fim", merged["fim"])
         except PolicyContentError as exc:
             raise PolicyContentError(f"fim: {exc}") from exc
+    elif policy_type in CONTROL_TYPES:
+        # Políticas de controle: uma seção, o chunk do agente como está (espelho estrito, schemas.VALIDATORS).
+        (key,) = CONTENT_KEYS[policy_type]
+        try:
+            out[key] = normalise(key, merged[key])
+        except PolicyContentError as exc:
+            raise PolicyContentError(f"{key}: {exc}") from exc
     else:
         out["isolation_exceptions"] = normalise("isolation_exceptions", merged["isolation_exceptions"])
     return out
@@ -1856,6 +2259,9 @@ def chunks_for(policy_type: str, content: dict[str, Any], source: str = "") -> d
         return {"allowlists": content["allowlists"]}
     if policy_type == "file_integrity":
         return {"fim": content["fim"]}
+    if policy_type in CONTROL_TYPES:
+        (key,) = CONTENT_KEYS[policy_type]
+        return {key: content[key]}
     return {"isolation_exceptions": content["isolation_exceptions"]}
 
 
@@ -1963,6 +2369,11 @@ def risky_changes(policy_type: str, before: dict[str, Any] | None, after: dict[s
             if (bool(old) != bool(new)) if field["type"] == "bool" else (old != new):
                 changes.append({"path": field["path"], "label": field["label"], "before": old, "after": new})
             continue
+        if field["type"] in OBJECT_FIELD_TYPES:
+            # Um objeto (padrões por categoria): afrouxar abre ponto cego, apertar pode bloquear o que está em uso.
+            if (old or {}) != (new or {}):
+                changes.append({"path": field["path"], "label": field["label"], "before": old, "after": new})
+            continue
         added = [item for item in _items(new) if item not in _items(old)]
         if added:
             changes.append({"path": field["path"], "label": field["label"], "before": old, "after": added})
@@ -1970,6 +2381,8 @@ def risky_changes(policy_type: str, before: dict[str, Any] | None, after: dict[s
 
 
 AUDIT_DIFF_MAX_ITEMS = 20
+# Campos compostos cujo valor é um objeto (docs/features/politicas-de-controle.md §2).
+OBJECT_FIELD_TYPES = ("device_category_defaults", "localized_messages")
 
 
 def audit_diff(policy_type: str, before: dict[str, Any] | None, after: dict[str, Any]) -> list[dict[str, Any]]:

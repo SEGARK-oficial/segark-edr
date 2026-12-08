@@ -53,6 +53,14 @@ export const RANSOMGUARD_OFF = {
   remote: { enabled: true, block_ip: true, drop_session: true, block_ttl_min: 1440, never_block: [] },
 };
 
+const DC_DEFAULTS = {
+  removable_storage: 'allow',
+  optical: 'allow',
+  portable_devices: 'allow',
+  bluetooth: 'allow',
+  wireless_network: 'allow',
+};
+
 export const RECOMMENDED: Record<PolicyType, PolicyContent> = {
   threat_protection: {
     flags: {
@@ -115,6 +123,22 @@ export const RECOMMENDED: Record<PolicyType, PolicyContent> = {
       exclude: [],
       limits: { max_events_per_sec: 100, hash_max_bytes: 33554432, store_max_records: 100000 },
     },
+  },
+  device_control: {
+    device_control: {
+      v: 2,
+      mode: 'audit',
+      defaults: DC_DEFAULTS,
+      exceptions: [],
+      notify_user: true,
+      portable_read_only_fallback: 'audit',
+    },
+  },
+  firewall: {
+    firewall_rules: { v: 1, mode: 'audit', inbound_default: 'allow', outbound_default: 'allow', rules: [] },
+  },
+  disk_encryption: {
+    disk_encryption: { v: 1, mode: 'off', os_volume: { require: false, protector: 'tpm' } },
   },
 };
 
@@ -446,8 +470,83 @@ export function typesFixture(): PolicyTypesResponse {
       },
     ],
   };
+  const access = [
+    { value: 'allow', label: 'Liberar' },
+    { value: 'read_only', label: 'Somente leitura' },
+    { value: 'block', label: 'Bloquear' },
+  ];
+  const mode = [
+    { value: 'off', label: 'Desligado' },
+    { value: 'audit', label: 'Só auditar' },
+    { value: 'enforce', label: 'Impor' },
+  ];
+  const deviceControl: PolicyTypeMeta = {
+    type: 'device_control',
+    label: 'Controle de dispositivos',
+    description: 'USB e periféricos.',
+    chunks: ['device_control'],
+    recommended: RECOMMENDED.device_control,
+    sections: [
+      {
+        id: 'device_control',
+        label: 'Controle de dispositivos',
+        help: '',
+        fields: [
+          f(['device_control', 'mode'], 'Modo', 'enum', 'audit', { options: mode }),
+          f(['device_control', 'defaults'], 'Padrão por categoria', 'device_category_defaults', DC_DEFAULTS, {
+            // an `audit` level from an older metadata is never offered (the agent has no per-category audit)
+            options: [...access, { value: 'audit', label: 'Só auditar' }],
+          }),
+          f(['device_control', 'exceptions'], 'Exceções por dispositivo', 'device_exceptions', [], { risky: true, max_items: 1024 }),
+          f(['device_control', 'portable_read_only_fallback'], 'Celulares em somente leitura sem imposição', 'enum', 'audit', {
+            options: [
+              { value: 'audit', label: 'Só auditar' },
+              { value: 'block', label: 'Bloquear' },
+            ],
+          }),
+          f(['device_control', 'messages'], 'Mensagem ao usuário', 'localized_messages', null),
+        ],
+      },
+    ],
+  };
+  const firewall: PolicyTypeMeta = {
+    type: 'firewall',
+    label: 'Firewall do host',
+    description: 'Regras do firewall.',
+    chunks: ['firewall_rules'],
+    recommended: RECOMMENDED.firewall,
+    sections: [
+      {
+        id: 'firewall',
+        label: 'Firewall',
+        help: '',
+        fields: [
+          f(['firewall_rules', 'mode'], 'Modo', 'enum', 'audit', { options: mode }),
+          f(['firewall_rules', 'rules'], 'Regras', 'firewall_rules_list', [], { risky: true, max_items: 512 }),
+        ],
+      },
+    ],
+  };
+  const disk: PolicyTypeMeta = {
+    type: 'disk_encryption',
+    label: 'Criptografia de disco',
+    description: 'BitLocker e LUKS.',
+    chunks: ['disk_encryption'],
+    recommended: RECOMMENDED.disk_encryption,
+    sections: [
+      {
+        id: 'disk',
+        label: 'Volume do sistema',
+        help: '',
+        fields: [
+          f(['disk_encryption', 'mode'], 'Modo', 'enum', 'off', { options: mode }),
+          f(['disk_encryption', 'os_volume', 'require'], 'Exigir o volume do sistema cifrado', 'bool', false),
+        ],
+      },
+    ],
+  };
   return {
-    types: [tp, dc, ex, iso, fimType],
+    types: [tp, dc, ex, iso, fimType, deviceControl, firewall, disk],
     requires: { sensor: 'Sensor eBPF', onaccess: 'Serviço on-access', av: 'Motor antivírus' },
   };
 }

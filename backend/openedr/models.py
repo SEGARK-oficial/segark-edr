@@ -822,7 +822,17 @@ class AuditEvent(Base):
 
 # ----------------------------------------------------------------------------- policy (round 2; types: 0012)
 
-POLICY_TYPES = ("threat_protection", "data_collection", "exclusions", "isolation", "file_integrity")
+POLICY_TYPES = (
+    "threat_protection",
+    "data_collection",
+    "exclusions",
+    "isolation",
+    "file_integrity",
+    # Políticas de controle (migração 0070, docs/features/politicas-de-controle.md).
+    "device_control",
+    "firewall",
+    "disk_encryption",
+)
 TARGET_TYPES = ("all", "device", "group", "tag")
 
 
@@ -836,7 +846,8 @@ class Policy(Base):
     __tablename__ = "policy"
     __table_args__ = (
         CheckConstraint(
-            "type in ('threat_protection','data_collection','exclusions','isolation','file_integrity')",
+            "type in ('threat_protection','data_collection','exclusions','isolation','file_integrity',"
+            "'device_control','firewall','disk_encryption')",
             name="ck_policy_type",
         ),
         CheckConstraint("device_type in ('server','workstation')", name="ck_policy_device_type"),
@@ -1236,7 +1247,7 @@ class Alert(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "device_id", "source", "external_id", name="uq_alert_external"),
         # platform: raised by the platform itself (alerts.POSSIBLE_CLONE), migration 0020.
-        CheckConstraint("source in ('detection','av','platform')", name="ck_alert_source"),
+        CheckConstraint("source in ('detection','av','platform','policy')", name="ck_alert_source"),
         CheckConstraint("status in ('new','in_progress','resolved','false_positive')", name="ck_alert_status"),
         CheckConstraint(
             "severity in ('critical','high','medium','low','informational','unknown')", name="ck_alert_severity"
@@ -2301,3 +2312,50 @@ def _hide_deleted(state: ORMExecuteState) -> None:
         with_loader_criteria(Alert, _not_deleted, include_aliases=True),
         with_loader_criteria(InvestigationCase, _not_deleted, include_aliases=True),
     )
+
+
+# --- guarda das senhas de recuperação do BitLocker (contrato do agente §26, openedr/recovery_keys.py; 0072) -------
+
+RECOVERY_KEY_STATES = ("active", "superseded", "revealed")
+
+
+class TenantDataKey(Base):
+    """A chave de dados (DEK) de um tenant, cifrada pela chave da instalação (``OPENEDR_RECOVERY_KEK``)."""
+
+    __tablename__ = "tenant_data_key"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_tenant_data_key_tenant"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    wrapped_key: Mapped[bytes] = mapped_column(LargeBinary)
+    kek_id: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class RecoveryKey(Base):
+    """Uma senha de recuperação guardada (um protetor de senha numérica de um volume). O segredo só existe cifrado
+    em ``ciphertext``; a lista da console nunca o lê. ``key_id``: os 8 primeiros hexadecimais do protetor."""
+
+    __tablename__ = "recovery_key"
+    __table_args__ = (
+        CheckConstraint("state in ('active','superseded','revealed')", name="ck_recovery_key_state"),
+        UniqueConstraint("device_id", "volume_id", "protector_id", name="uq_recovery_key_protector"),
+        Index("ix_recovery_key_key_id", "tenant_id", "key_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"))
+    volume_id: Mapped[str] = mapped_column(String(64))
+    mount: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    protector_id: Mapped[str] = mapped_column(String(64))
+    key_id: Mapped[str] = mapped_column(String(8))
+    kind: Mapped[str] = mapped_column(String(40))
+    dek_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_data_key.id"))
+    nonce: Mapped[bytes] = mapped_column(LargeBinary)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+    state: Mapped[str] = mapped_column(String(16), default="active", server_default="active")
+    created_at: Mapped[datetime | None]  # quando o agente leu a senha (``created_at`` do pedido)
+    escrowed_at: Mapped[datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now)
+    superseded_at: Mapped[datetime | None]
+    revealed_at: Mapped[datetime | None]
+    revealed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))

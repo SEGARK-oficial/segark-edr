@@ -247,6 +247,48 @@ _SECPOLICY = (
     ("module", "String"),
     ("action", "String"),
     ("detail", "String"),
+    # Políticas de controle (ClickHouse 0018; docs/features/politicas-de-controle.md §4).
+    ("severity", "String"),
+    ("device_category", "String"),
+    ("device_vid", "String"),
+    ("device_pid", "String"),
+    ("device_serial", "String"),
+    ("device_instance_id", "String"),
+    ("device_name", "String"),
+    ("device_exception", "String"),
+    ("device_layer", "String"),
+    ("device_access", "String"),
+    ("device_mode", "String"),
+    ("device_policy_rev", "String"),
+    ("device_user", "String"),
+    ("device_process", "String"),
+    ("device_file", "String"),
+    ("device_volume", "String"),
+    ("device_count", "UInt64"),
+    ("disk_volume_id", "String"),
+    ("disk_mount", "String"),
+    ("disk_volume_kind", "String"),
+    ("disk_protector_id", "String"),
+    ("disk_protector_type", "String"),
+    ("disk_mode", "String"),
+    ("disk_policy_rev", "String"),
+)
+# Linux: o feed device_control (agente sensor_wire::usb_control, ClickHouse 0018).
+_DEVICE_CONTROL = (
+    ("event_type", "String"),
+    ("category", "String"),
+    ("vendor_id", "String"),
+    ("product_id", "String"),
+    ("serial", "String"),
+    ("instance_id", "String"),
+    ("name", "String"),
+    ("exception_id", "String"),
+    ("layer", "String"),
+    ("reason", "String"),
+    ("policy_rev", "String"),
+    ("event_ts", "UInt64"),
+    ("seq", "UInt64"),
+    ("producer", "String"),
 )
 
 # Windows Server FIM (agent crate 24, ClickHouse 0007).
@@ -298,6 +340,7 @@ TYPED: dict[str, Table] = {
     "av_events": Table("ev_av", _AV, feed_column=True),
     "av_scans": Table("ev_av", _AV, feed_column=True),
     "fim_events": Table("ev_fim", _FIM),
+    "device_control": Table("ev_device_control", _DEVICE_CONTROL),
 }
 # Tables that carry a `pid` column, for the "related events" pivot.
 PID_TABLES = (

@@ -55,6 +55,7 @@ from openedr.api import (
     routes_platform_keys,
     routes_policies,
     routes_queries,
+    routes_recovery_keys,
     routes_reputation,
     routes_rings,
     routes_saved_searches,
@@ -235,7 +236,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="SEGARK EDR management API",
-    version="1.0.3",
+    version="1.1.0",
     lifespan=_lifespan,
     docs_url=None,
     redoc_url=None,
@@ -295,6 +296,7 @@ protected.include_router(routes_hunt.router)
 protected.include_router(routes_terminal.router)
 protected.include_router(routes_files.router)
 protected.include_router(routes_maintenance.router)
+protected.include_router(routes_recovery_keys.router)
 protected.include_router(routes_detection_exceptions.router)
 protected.include_router(routes_install.router)
 protected.include_router(routes_reputation.router)

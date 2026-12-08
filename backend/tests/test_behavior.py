@@ -426,8 +426,11 @@ def test_the_console_form_describes_the_section():
     assert rules["risky"] is False  # the kill-switch must never wait for a second administrator
 
 
-def test_behavior_is_the_last_kind_the_platform_produces():
-    assert SUPPORTED_KINDS[-1] == "behavior" and SUPPORTED_KINDS[-2] == "ransomguard"
+def test_behavior_comes_right_before_the_control_policies():
+    # Ordem de assinatura do agente: ... ransomguard, behavior, device_control, firewall_rules, disk_encryption.
+    i = SUPPORTED_KINDS.index("behavior")
+    assert SUPPORTED_KINDS[i - 1] == "ransomguard"
+    assert SUPPORTED_KINDS[i + 1 :] == ("device_control", "firewall_rules", "disk_encryption")
 
 
 def test_only_agents_that_announce_the_kind_get_the_chunk(api, gw):

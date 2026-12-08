@@ -81,6 +81,10 @@ NEVER_OPENS = frozenset(
         "SENSOR-DOWN",
         "device.possible_clone",
         "reputation.circuit_open",
+        # Políticas de controle (docs/features/politicas-de-controle.md §4): o pedido de liberação e os low.
+        "device_control.access_requested",
+        "device_control.blocked",
+        "device_control.write_denied",
     }
 )
 # Processes that are the ancestors of everything on the host (or of a whole user session on Windows): never a key,

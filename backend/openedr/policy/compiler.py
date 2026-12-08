@@ -63,6 +63,15 @@ política liga (``antimalware_ref``, só ``true``: falso é a forma antiga); o g
 O modo do ML (agent PR #112) segue a mesma via: ``ml.elf`` só a um Linux e ``ml.pe`` só a um Windows que anunciam o
 tipo em ``<policy antimalwareMl>`` (``ml_kinds_announced``); o chunk compartilhado nunca leva ``ml``.
 
+Políticas de controle (docs/features/politicas-de-controle.md; contratos do agente controle-dispositivos.md,
+firewall-politica.md e criptografia-disco.md): ``device_control``, ``firewall_rules`` e ``disk_encryption``, os três
+últimos tipos da ordem de assinatura do agente (depois de ``behavior``), Windows e Linux, só a quem os anuncia. A
+política guarda a v2 de ``device_control`` e de ``disk_encryption``; um agente que não anuncia ``2`` em
+``<capabilities deviceControlPolicyVersions>`` / ``<policy diskEncryptionPolicyVersions>`` recebe a v1
+(``device_control.for_v1`` / ``disk_encryption.for_v1``; um campo da v2 recusaria o chunk inteiro). Tirar exceções da
+v2 pode deixar a política mais restritiva nesses agentes: ``effective_breakdown`` e a API de impacto contam os
+dispositivos que recebem a versão reduzida (``control_reduced``). O gateway recompila quando o anúncio muda.
+
 ``telemetry_pack`` is built per OS (``pack.build_telemetry_pack``): a Windows device that announces it gets the
 Windows pack (the Windows agent's default pack plus the policy's Windows custom queries), never the Linux one,
 and a Linux device never gets a Windows entry (the Linux agent schedules every entry whatever its platform and
@@ -98,7 +107,7 @@ from openedr.models import (
     PolicyChunk,
     PolicyVersion,
 )
-from openedr.policy import behavior, pack
+from openedr.policy import behavior, device_control, disk_encryption, pack
 from openedr.policy.groups import device_type_of, dynamic_rules, in_group
 from openedr.policy.schemas import (
     AV_CHUNK_MAX_BYTES,
@@ -140,6 +149,11 @@ SUPPORTED_KINDS = (
     # Behavioural engine in shadow mode (agent contract docs/contratos/comportamental.md §1): the 17th kind, last in
     # the agent's signing order (after ransomguard). Only to agents that announce it (the Linux agentd does).
     "behavior",
+    # Políticas de controle (docs/features/politicas-de-controle.md): os três últimos da ordem de assinatura do agente
+    # (depois de behavior), Windows e Linux, só a quem os anuncia; o assinador vendorizado precisa conhecê-los antes.
+    "device_control",
+    "firewall_rules",
+    "disk_encryption",
 )
 # Kinds no Linux agent may receive, whatever it announces.
 WINDOWS_ONLY_KINDS = ("vendor_revocations", "windows_scan_exclusions", "fim")
@@ -644,6 +658,82 @@ def _ransomguard_gated_ref(
     return ref
 
 
+# Políticas de controle: as versões do chunk que o agente anuncia (contrato do agente §19 e §26.3 item 6).
+DEVICE_CONTROL_V2 = "2"
+DISK_ENCRYPTION_V2 = "2"
+
+
+def _versions(raw: Any, v2: str) -> frozenset[int]:
+    """``"1,2"`` -> {1, 2}; ausente ou ilegível = só a v1 (todo agente que anuncia o chunk lê a v1)."""
+    tokens = {t.strip() for t in raw.split(",")} if isinstance(raw, str) and len(raw) <= 64 else set()
+    return frozenset({1} | ({2} if v2 in tokens else set()))
+
+
+def device_control_versions_announced(device: Device) -> frozenset[int]:
+    """As versões do chunk ``device_control`` que o agente lê (``<capabilities deviceControlPolicyVersions>``)."""
+    caps = (device.status_snapshot or {}).get("capabilities")
+    return _versions(caps.get("deviceControlPolicyVersions") if isinstance(caps, dict) else None, DEVICE_CONTROL_V2)
+
+
+def disk_encryption_versions_announced(device: Device) -> frozenset[int]:
+    """As versões do chunk ``disk_encryption`` que o agente lê (``<policy diskEncryptionPolicyVersions>``)."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get("diskEncryptionPolicyVersions") if isinstance(policy, dict) else None
+    return _versions(raw, DISK_ENCRYPTION_V2)
+
+
+# tipo de política -> (chunk, versões anunciadas, rebaixamento para a v1)
+CONTROL_VERSIONED = {
+    "device_control": ("device_control", device_control_versions_announced, device_control.for_v1),
+    "disk_encryption": ("disk_encryption", disk_encryption_versions_announced, disk_encryption.for_v1),
+}
+
+
+def control_reduced(device: Device, resolved: dict[str, "Resolved"]) -> dict[str, bool]:
+    """Por tipo versionado (``device_control``, ``disk_encryption``): o dispositivo anuncia o chunk, não anuncia a v2 e
+    a política efetiva tem algo que só a v2 entende: ele recebe a versão reduzida (a console avisa)."""
+    kinds = announced_kinds(device)
+    out: dict[str, bool] = {}
+    for policy_type, (kind, announced, for_v1) in CONTROL_VERSIONED.items():
+        r = resolved.get(policy_type)
+        section = r.content.get(kind) if r is not None and isinstance(r.content, dict) else None
+        out[policy_type] = (
+            kind in kinds
+            and 2 not in announced(device)
+            and isinstance(section, dict)
+            and section.get("v") == 2
+            and for_v1(section)[1]
+        )
+    return out
+
+
+def _control_v1_ref(
+    db: Session, resolved: dict[str, Resolved], cache: ChunkCache | None, policy_type: str
+) -> tuple[str, str, int] | None:
+    """O chunk v1 da política efetiva de ``policy_type`` (``device_control`` ou ``disk_encryption``), ou None quando o
+    chunk compartilhado já é v1 (ou não há a política)."""
+    kind, _, for_v1 = CONTROL_VERSIONED[policy_type]
+    r = resolved.get(policy_type)
+    key = (f"{kind}:v1", None if r is None else (str(r.policy_id), r.version))
+    if cache is not None and key in cache:
+        cached = cache[key]
+        return cached[0] if cached else None
+    ref = None
+    chunk = _policy_chunks(resolved).get(kind) if r is not None else None
+    if isinstance(chunk, dict) and chunk.get("v") != 1:
+        blob = canonical_bytes(normalise(kind, for_v1(chunk)[0]))
+        digest = hashlib.sha256(blob).hexdigest()
+        db.execute(
+            pg_insert(PolicyChunk)
+            .values(sha256=digest, kind=kind, size=len(blob), content=blob)
+            .on_conflict_do_nothing(index_elements=["sha256"])
+        )
+        ref = (kind, digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref] if ref is not None else []
+    return ref
+
+
 # PR #137 do agente: os membros Windows da varredura agendada e o atributo de ``<capabilities schema="1">`` de cada um.
 SCAN_OPTION_CAPABILITY = {"scan_memory": "scanMemory", "scan_boot": "scanBoot"}
 
@@ -848,6 +938,12 @@ def compile_device(
         down_ref = _behavior_downgraded_ref(db, resolved, cache, behavior_versions_announced(device))
         if down_ref is not None:
             refs = [r for r in refs if r[0] != "behavior"] + [down_ref]
+    for policy_type, (kind, announced, _) in CONTROL_VERSIONED.items():
+        if kind in kinds and 2 not in announced(device):
+            # Nunca um campo da v2 a quem não a anuncia: recusaria o chunk (e a política) inteiro.
+            v1_ref = _control_v1_ref(db, resolved, cache, policy_type)
+            if v1_ref is not None:
+                refs = [r for r in refs if r[0] != kind] + [v1_ref]
     fmt = pack.pack_format_for(device.status_snapshot)
     if device.os == "windows":
         # The Linux pack is never sent to a Windows agent; it gets the one built from the Windows default pack.
@@ -942,17 +1038,24 @@ def effective_breakdown(db: Session, tenant_id: uuid.UUID) -> dict[uuid.UUID, di
     """Per policy, the active devices for which it is the effective one of its type: ``total``, ``linux`` and
     ``windows`` (the console's "Esta política se aplica a ... (X Linux / Y Windows)"), and
     ``ransomguard_downgraded``: of those, the Linux hosts that receive audit instead of the policy's RansomGuard
-    block because their agent lacks the safe engine (``ransomguard_downgraded``)."""
+    block because their agent lacks the safe engine (``ransomguard_downgraded``), and ``control_reduced``: os que
+    recebem a v1 reduzida da política de dispositivos ou de criptografia (``control_reduced``)."""
     loaded = load_policies(db, tenant_id)
     counts: dict[uuid.UUID, dict[str, int]] = {}
     for device in active_devices(db, tenant_id):
         os_name = "windows" if device.os == "windows" else "linux"
         resolved = resolve_loaded(loaded, device)
         downgraded = ransomguard_downgraded(device, resolved)
+        reduced = control_reduced(device, resolved)
         for policy_type, r in resolved.items():
-            c = counts.setdefault(r.policy_id, {"total": 0, "linux": 0, "windows": 0, "ransomguard_downgraded": 0})
+            c = counts.setdefault(
+                r.policy_id,
+                {"total": 0, "linux": 0, "windows": 0, "ransomguard_downgraded": 0, "control_reduced": 0},
+            )
             c["total"] += 1
             c[os_name] += 1
             if downgraded and policy_type == "threat_protection":
                 c["ransomguard_downgraded"] += 1
+            if reduced.get(policy_type):
+                c["control_reduced"] += 1
     return counts

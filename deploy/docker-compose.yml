@@ -125,7 +125,7 @@ services:
   # Prebuilt, signed image (docs/OPERATIONS.md "Signer image"); pin by digest in production.
   signer:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.3}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.1.0}
     command: ["run"]
     # The only container with private keys. No ports, internal network only.
     environment: &signer-env
@@ -167,7 +167,7 @@ services:
   # /home/nonroot is owned by the image user, so the named volume is writable by it.
   signer-keyrings:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.0.3}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.1.0}
     command: ["export-keyrings", "--out", "/home/nonroot"]
     environment: *signer-env
     volumes: ["keyrings:/home/nonroot"]
@@ -190,6 +190,8 @@ services:
       PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus  # one /metrics for every worker (tmpfs: empty at start)
       OPENEDR_CLICKHOUSE_USER: openedr_ingest
       OPENEDR_CLICKHOUSE_PASSWORD: ${OPENEDR_CH_INGEST_PASSWORD:?run openedr gen-secrets}
+      # Guarda das senhas de recuperação do BitLocker (vazia = a guarda responde 503; o agente não cifra sem ela).
+      OPENEDR_RECOVERY_KEK: ${OPENEDR_RECOVERY_KEK:-}
       OPENEDR_PACKAGE_DIR: /data/packages
       # Thin installer (GET /install/...): the same site settings as the API's site bundle.
       OPENEDR_PUBLIC_GATEWAY_URL: ${OPENEDR_PUBLIC_GATEWAY_URL:-}
@@ -238,6 +240,8 @@ services:
       OPENEDR_CLICKHOUSE_PASSWORD: ${OPENEDR_CH_READER_PASSWORD:?run openedr gen-secrets}
       OPENEDR_CONSOLE_JWT_SECRET: ${OPENEDR_CONSOLE_JWT_SECRET:?run openedr gen-secrets}
       OPENEDR_MFA_KEY: ${OPENEDR_MFA_KEY:?run openedr gen-secrets}
+      # A mesma chave do gateway: a revelação das senhas de recuperação do BitLocker (vazia = 503).
+      OPENEDR_RECOVERY_KEK: ${OPENEDR_RECOVERY_KEK:-}
       OPENEDR_MULTI_TENANT: ${OPENEDR_MULTI_TENANT:-false}  # one stack per company (default)
       OPENEDR_FOUR_EYES_INDEPENDENCE_S: ${OPENEDR_FOUR_EYES_INDEPENDENCE_S:-86400}  # docs/SECURITY.md "Four eyes"
       OPENEDR_PACKAGE_DIR: /data/packages

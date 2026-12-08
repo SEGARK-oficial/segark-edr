@@ -237,3 +237,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* "Controles do host" (DeviceHostControlsTab.tsx): the warnings of one section. */
+.host-ctl-warnings {
+  margin: 0;
+  padding-left: 1.1rem;
+}

@@ -38,12 +38,38 @@ export const ALERT_SOURCE_LABEL: Record<string, string> = {
   detection: 'Detecção',
   av: 'Antivírus',
   platform: 'Plataforma',
+  /** Host-control policies (docs/features/politicas-de-controle.md §4). */
+  policy: 'Política de controle',
 };
 
 /** Alert categories (`category` of GET /api/alerts). */
-export const ALERT_CATEGORIES = ['agent_tamper'] as const;
+export const ALERT_CATEGORIES = ['agent_tamper', 'device_control', 'disk_encryption', 'firewall'] as const;
 export const ALERT_CATEGORY_LABEL: Record<string, string> = {
   agent_tamper: 'Adulteração do agente',
+  device_control: 'Controle de dispositivos',
+  disk_encryption: 'Criptografia de disco',
+  firewall: 'Firewall',
+};
+
+/** Events of the host-control policies (`action` / `event_type` of the device_control and disk_encryption feeds). */
+export const POLICY_EVENT_LABEL: Record<string, string> = {
+  access_requested: 'Pedido de liberação do usuário',
+  blocked: 'Dispositivo bloqueado',
+  read_only: 'Dispositivo em somente leitura',
+  write_denied: 'Escrita negada',
+  would_block: 'Seria bloqueado (auditoria)',
+  would_read_only: 'Ficaria em somente leitura (auditoria)',
+  connected: 'Dispositivo conectado',
+  allowed_by_exception: 'Liberado por exceção',
+  decryption_started: 'Descriptografia iniciada',
+  protection_disabled: 'Proteção desligada',
+  protector_removed_externally: 'Protetor removido fora do agente',
+  unknown_recovery_password: 'Senha de recuperação desconhecida criada',
+  escrow_missing_on_platform: 'Senha de recuperação não guardada na plataforma',
+  // firewall (from the device status: platform alerts `firewall.<event>`)
+  error: 'Política de firewall com erro',
+  stale: 'Política de firewall sem atualização',
+  conflicts: 'Conflito com regras locais do firewall',
 };
 
 /** `authorized` of an anti-tamper alert (SENSOR-STOPPING, SENSOR-TAMPER-*). */

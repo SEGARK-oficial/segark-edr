@@ -22,7 +22,16 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from openedr.policy import behavior, fim, pack, ransomguard, windows_scan_exclusions
+from openedr.policy import (
+    behavior,
+    device_control,
+    disk_encryption,
+    fim,
+    firewall,
+    pack,
+    ransomguard,
+    windows_scan_exclusions,
+)
 
 KNOWN_FLAGS: dict[str, str] = {
     "windows.quarantine.auto": "Windows: quarantine verified malware asynchronously after a bound rescan",
@@ -626,6 +635,12 @@ VALIDATORS: dict[str, type[BaseModel]] = {
     "ransomguard": ransomguard.RansomGuard,
     # agent contract docs/contratos/comportamental.md §1 (17th kind, last in the signing order, after ransomguard)
     "behavior": behavior.Behavior,
+    # Políticas de controle (docs/features/politicas-de-controle.md): os três últimos tipos da ordem de assinatura do
+    # agente, depois de behavior (contratos do agente controle-dispositivos.md, firewall-politica.md e
+    # criptografia-disco.md §1).
+    "device_control": device_control.DeviceControl,
+    "firewall_rules": firewall.FirewallRules,
+    "disk_encryption": disk_encryption.DiskEncryption,
 }
 # Per-kind caps tighter than agentd's general chunk limit.
 KIND_MAX_BYTES = {
@@ -639,6 +654,9 @@ KIND_MAX_BYTES = {
     "fim": fim.MAX_BYTES,
     "ransomguard": ransomguard.MAX_BYTES,
     "behavior": behavior.MAX_BYTES,
+    "device_control": device_control.MAX_BYTES,
+    "firewall_rules": firewall.MAX_BYTES,
+    "disk_encryption": disk_encryption.MAX_BYTES,
 }
 
 

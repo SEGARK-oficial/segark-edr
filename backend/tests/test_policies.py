@@ -184,6 +184,11 @@ FIELD_TYPES = {
     "isolation_rules",
     "telemetry_tables",
     "scheduled_queries",
+    # Políticas de controle (docs/features/politicas-de-controle.md §2)
+    "device_exceptions",
+    "device_category_defaults",
+    "firewall_rules_list",
+    "localized_messages",
 }
 
 
@@ -920,11 +925,15 @@ def test_flags_merge_and_telemetry_pack_in_custom_mode(api, gw, org):
     view = api.get(f"/api/devices/{org['web']['device_id']}/effective-policies", headers=auth(org["viewer"])).json()
     # W3.7 kinds too, and the agent update schedule (Onda 4)
     # and the self-protection section (Onda 4 round 2), and the RansomGuard (agent contract ransomguard.md), and the
-    # behavioural engine in shadow mode (agent contract comportamental.md)
+    # behavioural engine in shadow mode (agent contract comportamental.md), and the control policies
+    # (docs/features/politicas-de-controle.md)
     assert view["not_announced"] == [
         "av_blocklist",
         "av_reputation",
         "behavior",
+        "device_control",
+        "disk_encryption",
+        "firewall_rules",
         "ransomguard",
         "self_protection",
         "telemetry_pack",

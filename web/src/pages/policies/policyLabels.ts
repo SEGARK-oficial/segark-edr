@@ -17,6 +17,9 @@ export const POLICY_TYPE_LABEL: Record<PolicyType, string> = {
   exclusions: 'Exclusões',
   isolation: 'Isolamento',
   file_integrity: 'Integridade de arquivos (FIM)',
+  device_control: 'Controle de dispositivos',
+  firewall: 'Firewall do host',
+  disk_encryption: 'Criptografia de disco',
 };
 
 export const POLICY_TYPE_HINT: Record<PolicyType, string> = {
@@ -26,6 +29,12 @@ export const POLICY_TYPE_HINT: Record<PolicyType, string> = {
   exclusions: 'Caminhos, hashes e processos que o agente não examina ou não coleta.',
   isolation: 'Redes que continuam acessíveis com o dispositivo isolado.',
   file_integrity: 'Servidores Windows: arquivos, pastas e chaves do registro monitorados.',
+  device_control:
+    'USB, mídias ópticas, celulares, Bluetooth e adaptadores de rede removíveis: liberar, somente leitura ou bloquear, com exceções por dispositivo.',
+  firewall:
+    'Regras de entrada e saída por protocolo, porta, endereço e programa, aplicadas pelo firewall do Windows ou por uma tabela nftables própria no Linux.',
+  disk_encryption:
+    'BitLocker no Windows (com a senha de recuperação guardada na plataforma) e postura LUKS no Linux.',
 };
 
 /** Policy types that exist for a device type (file integrity: servers only). */
@@ -115,3 +124,35 @@ export const PRIVILEGE_LABEL: Record<string, string> = {
   root_required: 'Exige root',
 };
 export const DIRECTION_LABEL: Record<string, string> = { inbound: 'Entrada', outbound: 'Saída', both: 'Ambas' };
+
+/** device_control categories (agent contract controle-dispositivos §1 and §1.1). */
+export const DEVICE_CATEGORY_LABEL: Record<string, string> = {
+  removable_storage: 'Armazenamento removível (pendrive, disco USB, cartão SD)',
+  optical: 'Mídia óptica e disquete',
+  portable_devices: 'Celulares e câmeras (MTP/PTP)',
+  bluetooth: 'Rádio Bluetooth',
+  wireless_network: 'Adaptadores de rede removíveis (Wi-Fi USB, modem)',
+  bluetooth_file_transfer: 'Transferência de arquivos por Bluetooth',
+  usb_other: 'Outros dispositivos USB',
+  printer: 'Impressoras USB',
+  imaging: 'Scanners e webcams',
+  encrypted_removable_storage: 'Armazenamento removível criptografado',
+};
+
+/** Categories of the v1 schema; the others exist only in the v2 (agents that announce it). */
+export const DEVICE_CATEGORIES_V1 = ['removable_storage', 'optical', 'portable_devices', 'bluetooth', 'wireless_network'];
+export const DEVICE_CATEGORIES_V2 = ['bluetooth_file_transfer', 'usb_other', 'printer', 'imaging', 'encrypted_removable_storage'];
+/** Categories that store files: the only ones with the read-only level. */
+export const READ_ONLY_CATEGORIES = ['removable_storage', 'optical', 'portable_devices', 'encrypted_removable_storage'];
+
+export const DEVICE_ACCESS_LABEL: Record<string, string> = {
+  allow: 'Liberar',
+  read_only: 'Somente leitura',
+  block: 'Bloquear',
+};
+
+export const FIREWALL_DIRECTION_LABEL: Record<string, string> = { in: 'Entrada', out: 'Saída' };
+export const FIREWALL_ACTION_LABEL: Record<string, string> = { allow: 'Permitir', block: 'Bloquear' };
+export const FIREWALL_PROTOCOL_LABEL: Record<string, string> = { any: 'Qualquer', tcp: 'TCP', udp: 'UDP', icmp: 'ICMP' };
+
+export const MESSAGE_LANGUAGE_LABEL: Record<string, string> = { 'pt-BR': 'Português (Brasil)', en: 'Inglês', es: 'Espanhol' };

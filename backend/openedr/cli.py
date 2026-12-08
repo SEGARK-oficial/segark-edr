@@ -12,8 +12,10 @@
 """
 
 import argparse
+import base64
 import json
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -241,6 +243,8 @@ def cmd_gen_secrets(_: argparse.Namespace) -> int:
     # Informational (no service reads it): the public key the intel pins on this installation's first batch.
     print(f"OPENEDR_INTEL_SIGNING_PUBLIC_KEY={intel_public}")
     print(f"OPENEDR_INTEL_TENANT_HMAC_KEY={generate_secret(64)}")
+    # Guarda das senhas de recuperação do BitLocker (openedr/recovery_keys.py): a KEK, 32 bytes em base64.
+    print(f"OPENEDR_RECOVERY_KEK={base64.b64encode(secrets.token_bytes(32)).decode()}")
     return 0
 
 

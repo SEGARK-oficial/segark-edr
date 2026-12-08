@@ -1414,8 +1414,14 @@ def test_the_action_catalog_and_queueing_follow_the_platform(api, gw):
         ("CORE", "UploadFile"),
         ("CORE", "DownloadFile"),
         ("LiveTerminal", "LiveTerminal"),
+        # BitLocker (docs/features/politicas-de-controle.md §5): só Windows
+        ("CORE", "RotateRecoveryKey"),
+        ("CORE", "ResumeProtection"),
+        ("CORE", "ResetStartupPin"),
     }
-    assert len(api.get("/api/response-actions?os=linux", headers=auth(token)).json()["items"]) == len(full)
+    linux_items = api.get("/api/response-actions?os=linux", headers=auth(token)).json()["items"]
+    assert len(linux_items) == len(full) - 3
+    assert not {i["kind"] for i in linux_items} & {"RotateRecoveryKey", "ResumeProtection", "ResetStartupPin"}
     # Offered on Windows, but queued only for an agent that reports the scan capability (below).
     assert next(i for i in full if i["kind"] == "ScanNow")["platforms"] == ["linux", "windows"]
     assert next(i for i in full if i["kind"] == "Isolation")["platforms"] == ["linux", "windows"]

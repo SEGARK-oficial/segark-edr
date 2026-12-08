@@ -163,6 +163,9 @@ def test_responder_check_without_a_status_and_its_metrics():
         "tls_pins",
         "crashes",
         "clock",
+        "device_control",
+        "firewall",
+        "disk_encryption",
     ]
 
 

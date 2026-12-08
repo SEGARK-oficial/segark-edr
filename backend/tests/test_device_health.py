@@ -85,6 +85,97 @@ CRASHES = {
     "lastVersion": "3.0.0",
     "lastLocation": "crates/linux/14_agent_daemon/x.rs:10:5",
 }
+# Políticas de controle: (nome, elementos do snapshot, estado esperado, motivos).
+_VOL = {"id": "{v1}", "mount": "C:", "kind": "os", "escrowed": True, "recoveryKeyIds": "{p1}"}
+CONTROL_CASES: list[tuple[str, dict[str, Any], str, list[str]]] = [
+    (
+        "device control ok",
+        {"deviceControl": {"rev": "r9", "mode": "enforce", "running": True, "blocked": 2}},
+        "good",
+        [],
+    ),
+    (
+        "device control stale",
+        {"deviceControl": {"mode": "enforce", "running": False, "stale": True, "tamper": "service_not_running"}},
+        "warning",
+        ["device_control_stale", "device_control_tamper"],
+    ),
+    (
+        "device control policy error",
+        {"deviceControl": {"platform": "linux", "mode": "audit", "policyError": "esquema", "lastError": ""}},
+        "warning",
+        ["device_control_policy_error"],
+    ),
+    (
+        "device control linux empty errors",
+        {"deviceControl": {"platform": "linux", "mode": "audit", "policyError": "", "lastError": ""}},
+        "good",
+        [],
+    ),
+    ("device control unavailable", {"deviceControl": {"platform": "linux", "state": "unavailable"}}, "good", []),
+    ("device control off and stale", {"deviceControl": {"mode": "off", "stale": True}}, "good", []),
+    ("firewall applied", {"firewallPolicy": {"state": "applied", "mode": "enforce", "conflicts": "0"}}, "good", []),
+    (
+        "firewall error",
+        {"firewallPolicy": {"state": "error", "mode": "enforce", "conflicts": "0"}},
+        "warning",
+        ["firewall_error"],
+    ),
+    ("firewall stale", {"firewallPolicy": {"state": "stale", "mode": "audit"}}, "warning", ["firewall_stale"]),
+    (
+        "firewall windows error and conflicts",
+        {"firewallPolicy": {"mode": "enforce", "hasError": True, "conflicts": "gpo_rule"}},
+        "warning",
+        ["firewall_error", "firewall_conflicts"],
+    ),
+    ("firewall windows clean", {"firewallPolicy": {"mode": "enforce", "hasError": False, "conflicts": ""}}, "good", []),
+    ("firewall off", {"firewallPolicy": {"state": "off", "mode": "off"}}, "good", []),
+    ("firewall unavailable", {"firewallPolicy": {"state": "unavailable", "lastError": "sem nftables"}}, "good", []),
+    (
+        "disk ok",
+        {"diskEncryption": {"mode": "enforce", "error": "", "escrowVerify": "ok", "volumes": [_VOL]}},
+        "good",
+        [],
+    ),
+    (
+        "disk escrow pending",
+        {
+            "diskEncryption": {
+                "mode": "enforce",
+                "error": "",
+                "volumes": [_VOL, {**_VOL, "id": "{v2}", "escrowed": False}],
+            }
+        },
+        "warning",
+        ["disk_encryption_escrow_pending"],
+    ),
+    (
+        "disk not escrowed without a key",
+        {
+            "diskEncryption": {
+                "mode": "audit",
+                "error": "",
+                "volumes": [{**_VOL, "escrowed": False, "recoveryKeyIds": ""}],
+            }
+        },
+        "good",
+        [],
+    ),
+    (
+        "disk errors",
+        {"diskEncryption": {"mode": "enforce", "error": "wmi_access_denied", "escrowVerify": "error"}},
+        "warning",
+        ["disk_encryption_error", "disk_encryption_escrow_verify_error"],
+    ),
+    (
+        "disk linux policy error",
+        {"diskEncryption": {"platform": "linux", "mode": "audit", "policyError": "schema", "compliant": False}},
+        "warning",
+        ["disk_encryption_policy_error"],
+    ),
+    ("disk linux unavailable", {"diskEncryption": {"platform": "linux", "state": "unavailable"}}, "good", []),
+    ("disk off", {"diskEncryption": {"mode": "off", "volumes": [{**_VOL, "escrowed": False}]}}, "good", []),
+]
 # name: (device state, last_seen age, last_status age, snapshot, expected state, expected reason codes)
 CASES: dict[str, tuple[str, timedelta | None, timedelta | None, dict[str, Any], str, list[str]]] = {
     "healthy": ("active", ONLINE, ONLINE, snap(), "good", []),
@@ -387,6 +478,11 @@ CASES: dict[str, tuple[str, timedelta | None, timedelta | None, dict[str, Any], 
         "warning",
         ["datafeed_dropped", "sensor_state_unknown"],
     ),
+    # Políticas de controle (docs/features/politicas-de-controle.md §3): valores já convertidos pelo gateway.
+    **{
+        f"control: {name}": ("active", ONLINE, ONLINE, {**snap(), **extra}, expected, reasons)
+        for name, extra, expected, reasons in CONTROL_CASES
+    },
 }
 
 
@@ -452,6 +548,9 @@ def test_detail_breakdown_has_every_check_and_the_metrics(case_devices):
         "tls_pins",
         "crashes",
         "clock",
+        "device_control",
+        "firewall",
+        "disk_encryption",
     ]
     assert checks["self_heal"]["state"] == "off" and checks["anti_tamper"]["state"] == "off"  # before K5
     assert checks["crashes"]["state"] == "off"  # an agent before crash reporting (tests/test_crash_reporting.py)
