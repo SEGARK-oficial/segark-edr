@@ -2223,6 +2223,9 @@ class IntelFeedState(Base):
     last_error_at: Mapped[datetime | None]
     last_reject: Mapped[str | None] = mapped_column(String(200))
     failures: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # Resumo das entradas ``malware`` que o pacote pôs nas ``av_blocklist`` dos dispositivos na última recompilação
+    # (migração 0073, ``feed.refresh_blocklists``): quando muda, os tenants são recompilados.
+    block_digest: Mapped[str | None] = mapped_column(String(64))
 
 
 class IntelFeedEntry(Base):
@@ -2236,6 +2239,8 @@ class IntelFeedEntry(Base):
         CheckConstraint("score >= 0 AND score <= 100", name="ck_intel_feed_entry_score"),
         Index("ix_intel_feed_entry_expires", "expires_at"),
         Index("ix_intel_feed_entry_retro", "retro_pending_at", postgresql_where=text("retro_pending_at IS NOT NULL")),
+        # A leitura da lista de bloqueio (``compiler.load_feed_blocks``, migração 0073).
+        Index("ix_intel_feed_entry_block", "verdict", "published_at"),
     )
     sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
     verdict: Mapped[str] = mapped_column(String(8))

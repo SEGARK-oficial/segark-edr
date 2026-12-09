@@ -19,6 +19,7 @@ from openedr.policy import compiler, ransomguard
 from openedr.policy import types as T
 from openedr.policy.compiler import SUPPORTED_KINDS
 from openedr.policy.schemas import PolicyContentError, normalise
+from tests import agent_rows as ar
 from tests.conftest import auth, enroll, feed_request, login, make_enrollment_token, make_tenant, make_user
 from tests.test_policies import ALL_KINDS, report_status
 
@@ -493,14 +494,16 @@ def test_only_a_detection_becomes_an_alert_and_its_fields_are_parsed():
         "high",
         ["T1486"],
     )
-    assert alert["title"] == "Ransomware contido: OpenEDR.Ransom.Randomized"
+    assert (
+        alert["title"] == "Ransomware detectado: bloqueio pedido, contenção não confirmada: OpenEDR.Ransom.Randomized"
+    )
     rg = alert["summary"]["ransomware"]
     assert rg["processes"] == [
         {"pid": 700, "start": 7000, "image": "/tmp/.x/locker"},
         {"pid": 701, "start": 7001, "image": "/tmp/.x/locker:helper"},  # an image may contain ':'
     ]
     assert rg["files"] == ["/home/ana/a.docx", "/home/ana/b.xlsx"] and rg["files_total"] == 9
-    assert rg["algorithms"] == ["randomized", "note"] and rg["state"] == "contained"
+    assert rg["algorithms"] == ["randomized", "note"] and rg["state"] == "detected", "contain is the intent"
     s = alert["summary"]
     assert (s["rg_detection_id"], s["process_guid"], s["euser"], s["context_source"]) == (
         "4",
@@ -591,7 +594,9 @@ def test_later_events_update_the_same_alert_and_redelivery_changes_nothing(api, 
     assert same["id"] == alert["id"] and same["status"] == "resolved", "a response does not reopen"
     detail = api.get(url, headers=h).json()
     rg = detail["ransomware"]
-    assert rg["state"] == "rolled_back" and len(rg["responses"]) == 1
+    # 701 still alive after the response, 1 file without a copy: partial containment, critical (never "rolled back")
+    assert rg["state"] == "containment_partial" and rg["recovery"] == "partial" and len(rg["responses"]) == 1
+    assert detail["severity"] == "critical" and detail["title"].startswith("Ransomware: contenção parcial")
     resp = rg["response"]
     assert (resp["result"], resp["rollback"], resp["restored"], resp["removed"], resp["unrecoverable"]) == (
         "done",
@@ -606,9 +611,15 @@ def test_later_events_update_the_same_alert_and_redelivery_changes_nothing(api, 
     ]
     assert resp["kill_failed"] == ["701:vivo"] and resp["warnings"] == ["b.xlsx sem cópia (maior que o teto)"]
     changes = [c for c in _history(alert["id"]) if "ransomware" in c]
-    assert changes == [
+    assert [{k: v for k, v in c.items() if k != "why"} for c in changes] == [
         {"ransomware": "extended", "files_total": 12},
-        {"ransomware": "response", "result": "done", "rollback": True},
+        {
+            "ransomware": "response",
+            "result": "done",
+            "rollback": True,
+            "state": ["detected", "containment_partial"],
+            "severity": ["high", "critical"],
+        },
     ]
 
     # more files after the analyst closed it: the attack goes on, the alert opens again (audited)
@@ -621,7 +632,9 @@ def test_later_events_update_the_same_alert_and_redelivery_changes_nothing(api, 
 
     # suppressed / cleared only change the state
     _send(gw, device, [rg_event("c-1", "ransomware_cleared", ts=now + 90)], 7)
-    assert api.get(url, headers=h).json()["ransomware"]["state"] == "cleared"
+    rg = api.get(url, headers=h).json()["ransomware"]
+    # the group acted after the kill (x-2): failed; ``cleared`` is the agent's lifecycle, not a containment
+    assert (rg["state"], rg["lifecycle"]) == ("containment_failed", "cleared")
     assert len(ransom_alerts()) == 1
 
     # another detection is another alert
@@ -670,7 +683,7 @@ def test_an_attack_that_goes_on_after_its_alert_was_deleted_opens_a_new_alert(ap
     assert detail["summary"]["rg_continues"] == "after_delete"
     rg = detail["ransomware"]
     assert rg["processes"] == [{"pid": 7470, "start": 74700, "image": "/opt/lab/gunra"}]
-    assert len(rg["events"]) == 1 and rg["state"] == "contained"
+    assert len(rg["events"]) == 1 and rg["state"] == "detected"
 
     # later updates of the detection follow the new alert
     more = rg_event("x-8", "ransomware_extended", detection_id="7", ts=now + 70, rg_files="/home/ana/f.pdf")
@@ -678,7 +691,7 @@ def test_an_attack_that_goes_on_after_its_alert_was_deleted_opens_a_new_alert(ap
     [same] = ransom_alerts()
     assert same["id"] == second["id"]
     rg = api.get(f"/api/alerts/{second['id']}", headers=h).json()["ransomware"]
-    assert "/home/ana/f.pdf" in rg["files"] and rg["state"] == "rolled_back"
+    assert "/home/ana/f.pdf" in rg["files"] and rg["state"] == "containment_partial"
 
     # an extension of a detection whose ``detected`` row never arrived is an alert too (its own id)
     _send(gw, device, [rg_event("x-9", "ransomware_extended", detection_id="9", ts=now + 90)], 5)
@@ -703,6 +716,116 @@ def test_an_exec_of_a_blocked_ransomware_binary_has_its_own_title():
     )
     [alert] = candidates(_rows([{"timestamp": item["timestamp"], "columns": c}]))
     assert (alert["title"], alert["severity"]) == ("Execução de ransomware bloqueada", "high")
+
+
+def _kill_report(alert_id: str, ts: int, details: str, pid: int = 700) -> dict[str, Any]:
+    """The sensor's kill report as agentd journals it (sensor_ingest.rs response_alert)."""
+    row = ar.detection(alert_id, pid, "high", name="Resposta ativa (enforce): OpenEDR.Ransom.Randomized", ts=ts)
+    row["columns"].update(policy_id="RESPONSE:openedr.ransomguard", details=details, exe="/tmp/.x/locker")
+    return row
+
+
+def test_a_kill_report_in_another_batch_decides_the_containment(api, gw, rg_org):
+    """Lab 2026-12-09: the kill report (feed ``detections``) said ``mortos=[]``, every target gone, and the console
+    still said "contido". The report and the detection travel in different batches, in any order."""
+    device, h = rg_org["device"], auth(rg_org["analyst"])
+    now = int(time.time()) - 600
+    failed = "acao=kill-group modo=enforce mortos=[] auditados=[] recusados=[700:gone,701:gone] truncado=false"
+    _send(gw, device, [_kill_report("k-1", now + 1, failed)], 1)  # before its detection
+    _send(gw, device, [rg_event("d-1", "ransomware_detected", ts=now)], 2)
+    items = api.get("/api/alerts", params={"status": ""}, headers=h).json()["items"]
+    [ransom] = [a for a in items if a["policy_id"] == "openedr.ransomguard"]
+    [kill] = [a for a in items if a["policy_id"] == "RESPONSE:openedr.ransomguard"]
+    assert kill["severity"] == "critical" and kill["title"].startswith("Resposta ativa falhou: nenhum processo")
+    assert (ransom["severity"], ransom["title"]) == (
+        "critical",
+        "Ransomware: contenção falhou: OpenEDR.Ransom.Randomized",
+    )
+    detail = api.get(f"/api/alerts/{ransom['id']}", headers=h).json()
+    rg = detail["ransomware"]
+    assert (rg["state"], rg["containment"], rg["gone"]) == ("containment_failed", "failed", 2)
+    assert rg["why"][0] == "Nenhum processo do ataque foi encerrado."
+    assert detail["summary"]["contained"] == "false"
+    assert api.get(f"/api/alerts/{kill['id']}", headers=h).json()["summary"]["ransomware_alert_id"] == ransom["id"]
+    # redelivering the report changes nothing; a kill of the real actor afterwards, with no activity, contains it
+    _send(gw, device, [_kill_report("k-1", now + 1, failed)], 1)
+    ok = "acao=kill-group modo=enforce mortos=[7470] auditados=[] recusados=[] truncado=false"
+    late = rg_event("x-1", "ransomware_extended", ts=now + 2, rg_processes="7470:74700:/opt/lab/locker")
+    _send(gw, device, [late], 3)
+    _send(gw, device, [_kill_report("k-2", now + 3, ok, pid=7470)], 4)
+    rg = api.get(f"/api/alerts/{ransom['id']}", headers=h).json()["ransomware"]
+    assert rg["state"] == "contained" and rg["killed_pids"] == [7470] and len(rg["kills"]) == 2
+    # the severity never goes back down by itself
+    assert api.get(f"/api/alerts/{ransom['id']}", headers=h).json()["severity"] == "critical"
+
+
+def _sensor_status(device: dict[str, Any], state: str, services: str = "") -> str:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?><cs:computerStatus xmlns:cs="urn:agent-sensor:mcs:computerstatus:1">'
+        '<meta timestamp="t" softwareVersion="3.3.0"/>'
+        f"<deviceId>{device['device_id']}</deviceId><tenantId>{device['tenant_id']}</tenantId>"
+        f'<sensorHealth state="{state}" programsLoaded="12" programsAttached="12" bootId="b-1"/>{services}'
+        f'<policy revApplied="" revAvailable="" lastCheck="0" hasError="false" chunksDownloaded="0" bytesSaved="0" '
+        f'rollbacks="0" chunkKinds="{ALL_KINDS}"/></cs:computerStatus>'
+    )
+
+
+def _post_status(gw, device: dict[str, Any], xml: str) -> None:
+    r = gw.post(
+        f"/devices/{device['device_id']}/status",
+        content=xml,
+        headers={"Authorization": f"Bearer {device['session_bearer']}"},
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_the_sensor_out_during_an_open_incident_is_a_critical_alert_at_once(api, gw, rg_org):
+    device, h = rg_org["device"], auth(rg_org["analyst"])
+    now = int(time.time()) - 60
+
+    def platform_alerts() -> list[dict[str, Any]]:
+        items = api.get("/api/alerts", params={"status": ""}, headers=h).json()["items"]
+        return [a for a in items if a["policy_id"] == "SENSOR-OUT-DURING-INCIDENT"]
+
+    # no incident: a disconnected sensor is device health only
+    _post_status(gw, device, _sensor_status(device, "disconnected"))
+    assert platform_alerts() == []
+    _post_status(gw, device, _sensor_status(device, "connected"))
+
+    _send(gw, device, [rg_event("d-1", "ransomware_detected", ts=now)], 1)
+    _post_status(gw, device, _sensor_status(device, "disconnected"))
+    _post_status(gw, device, _sensor_status(device, "disconnected"))  # the next status: still one alert
+    [out] = platform_alerts()
+    assert out["severity"] == "critical" and out["title"].startswith(
+        "Sensor fora durante incidente aberto (ransomware)"
+    )
+    incident = next(
+        a
+        for a in api.get("/api/alerts", params={"status": ""}, headers=h).json()["items"]
+        if a["policy_id"] == "openedr.ransomguard"
+    )
+    detail = api.get(f"/api/alerts/{incident['id']}", headers=h).json()
+    assert detail["summary"]["sensor_out_alert_id"] == out["id"]
+    assert any(e["change"].get("sensor") == "out" for e in detail["history"])
+
+    # the agent's own SENSOR-DOWN during the incident: critical, said so
+    down = ar.detection("sd-1", 812, "high", name="SENSOR-DOWN", mitre="T1562.001", exe="/x", ts=now + 30)
+    down["columns"].update(policy_id="SENSOR-DOWN", details="motivo=failed unit=sensor-ebpf.service calado_s=301")
+    _send(gw, device, [down], 2)
+    items = api.get("/api/alerts", params={"status": ""}, headers=h).json()["items"]
+    [sd] = [a for a in items if a["policy_id"] == "SENSOR-DOWN"]
+    assert sd["severity"] == "critical" and sd["title"].endswith("— durante incidente aberto")
+
+    # and the planned restart that did not come back (agent PR A)
+    failed = ar.detection("rf-1", 812, "critical", name="SENSOR-RESTART-FAILED", mitre="T1562.001", exe="/x", ts=now)
+    failed["columns"].update(
+        policy_id="SENSOR-RESTART-FAILED", details="componente=sensor-ebpf motivo=re-exec_falhou_ENOENT"
+    )
+    _send(gw, device, [failed], 3)
+    items = api.get("/api/alerts", params={"status": ""}, headers=h).json()["items"]
+    [rf] = [a for a in items if a["policy_id"] == "SENSOR-RESTART-FAILED"]
+    assert rf["severity"] == "critical"
+    assert rf["title"].startswith("Sensor não voltou do reinício planejado (sensor-ebpf)")
 
 
 # ------------------------------------------------------------------------------ actions (contract §3)

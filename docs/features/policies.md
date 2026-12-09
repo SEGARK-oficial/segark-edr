@@ -131,7 +131,10 @@ it is flagged in the form ("Esta mudança enfraquece a proteção") and recorded
 | PUAs in the scheduled scan (`scheduled.detect_puas`) | off | **on** | consistent with on-access PUA detection (no effect while the scan is off) |
 | Scan inside archives (`scheduled.scan_archives`) | off | off (kept) | **performance** (slower, more I/O) |
 | Cloud reputation (`reputation.lookup.enabled`) | on | on | only SHA-256 leaves the host |
-| SEGARK global feed in prevention (`reputation.intel_prevention`, migration 0064) | — (not in versions stored before 0064: **off**, opt-in) | **on** in new policies | hashes a SEGARK reviewer condemned get a malware/PUA score in the lookup (`docs/features/reputation.md`, "SEGARK global feed"); risky, platform-only (never in the chunk) |
+| SEGARK global feed in prevention (`reputation.intel_prevention`, migration 0064) | — (not in versions stored before 0064: **off**, opt-in) | **on** in new policies | hashes a SEGARK reviewer condemned get a malware/PUA score in the lookup and, since 0073, the `malware` ones go in the device's `av_blocklist` (checked before the exec; `docs/features/reputation.md`, "SEGARK global feed"); risky, platform-only (never in the chunk) |
+| Linux ELF ML (`antimalware.ml.elf.mode`, migration 0073) | off | **block** (advisory) | the Gunra lab run of 2026-12-09 went with the ML off. See "ELF ML in block" below: the agent receives `block` only with the prevention acceptance (`alert` without it) and denies the exec only in a measured block band of the model (the model published today has none: it alerts) |
+| Windows PE ML (`antimalware.ml.pe.mode`) | off | off (kept) | the PE ML never acts on the host (`off`/`report`/`alert`); turning it on is the administrator's decision, group by group |
+| Exec of a new ELF waits for the verdict (`antimalware.exec_gate`, agent PR D) | — (agent: `auto`) | `auto` (not sent) | with the prevention acceptance the agent denies a new ELF some source condemns; the strict mode (`block_unknown_new`) is an explicit choice for hardened servers, never a default (below) |
 | Agent version updates (`updating.product.mode`) | auto | auto | agents patched as soon as a release is out; content is always updated |
 | Uninstall needs a maintenance token (`self_protection.uninstall_requires_token`) | off | **on** | tamper protection on by default; the token is issued in the console by an admin with MFA |
 | Self-heal (`integrity_self_heal`, ≤ 1 per 24 h) | on | on | |
@@ -147,6 +150,72 @@ it is flagged in the form ("Esta mudança enfraquece a proteção") and recorded
 | Scheduled queries | agent default pack | agent default pack | the agent's 109 (Linux) / 12 (Windows) queries run |
 | FIM on Windows Server (`fim.enabled`, default rules) | off | **on** | file and registry integrity on servers (server policies only), within the event rate limits |
 | Exclusions, isolation exceptions | none | none | no blind spot by default |
+
+### ELF ML in block (migration 0073)
+
+Lab incident of 2026-12-09 (Gunra for Linux): the `antimalware` chunk the agent received had no `ml` member, because
+the stored policy had the ELF ML `off` (the recommended value until then; the compiler sends `ml.elf` only when it is
+on), so the agent ran with the ML off. Now:
+
+* **Recommended `block`** for `antimalware.ml.elf.mode` (Linux only). `block` is offered only for ELF; the PE ML keeps
+  `off`/`report`/`alert` (the Windows agent would refuse `block`).
+* **What the agent receives** (`compiler._ml_members`): `block` when the same threat protection policy carries the
+  prevention acceptance (`flags.prevention.opt_in` true, or absent in a version stored before the flag), `alert`
+  without it (the agent would downgrade it the same way; sending the effective mode keeps the manifest and the
+  console honest). Only agents that announce `<policy antimalwareMl="elf">` receive `ml` at all; the others keep the
+  ML off.
+* **What `block` does on the host** (agent contract `ml-elf.md` §2): the on-access denies the exec of an ELF whose
+  score falls in the model's `block` band, only when the signed model declares `operating_points.block_measurable`;
+  otherwise the score above the block threshold stays in the `alert` band. The published model
+  `elf-gbdt-2026.11.09-2` declares `false`: **with it the ELF ML alerts and never blocks**. The console says so in the
+  field help and in the device's effective policy (`ml_elf`: policy mode, the mode sent, `downgraded` when the
+  acceptance is missing); it never promises a block.
+* An absent `ml` in content sent to the API takes the recommended value, like any other key, so a client that sends
+  only part of `antimalware` never turns the ML off by accident. A version stored before the field keeps compiling
+  without `ml` (ML off on the agent); sent again from the console it takes the recommended ML, shown as a risky change
+  in the publication diff.
+* **Migration 0073 (decision):** a new version, published by the platform and audited, only for the **base** threat
+  protection policies whose published version still has the ELF ML at the former default (no `ml`, or `ml.elf` =
+  `{"mode": "off", "features": false}`); a version without `ml` also gets `ml.pe` = `off` (the stored form always has
+  both; on Windows an explicit `off` replaces a local registry value, which the official package does not set).
+  Each version has the note "ML de executáveis ELF em bloqueio (migração 0073); substitui a vN" and an audit event
+  `policy.migrate` (actor `system`/`migration:0073`, the diff, in the tenant's hash chain). **Not touched:** every
+  non-base (customized) policy and a base policy whose administrator chose `report`, `alert` or the features: their
+  ELF ML field shows "Não recomendado" (it is advisory now) and the administrator decides. `openedr migrate`
+  recompiles every tenant afterwards. Downgrade: the 0073 versions still published are deleted and the version they
+  replaced is published again (audit rows stay: the trail is append-only).
+
+### Exec of a new ELF waits for the verdict (agent PR D)
+
+Agent contract `docs/contratos/exec-elf-novo.md` (segark-edr-agent #225). Before it, an exec whose hash had no cached
+reputation ran while the lookup went on, and the ELF ML alone does not deny anything yet (the published model has no
+measured block band): a new sample nobody knows ran with nothing in its way (lab, 2026-12-09). With the gate, the exec
+of a NEW ELF (younger than `new_window_s`, not a system package file) waits for the ML and the cloud reputation, with a
+deadline.
+
+* content `antimalware.exec_gate` = `{"mode": "auto" | "off" | "alert" | "block_on_malicious" | "block_unknown_new",
+  "new_window_s": 60..604800 (3600), "cloud_timeout_ms": 100..3000 (1500), "on_timeout": "allow" | "block" ("allow"),
+  "ml": true}`, validated with the agent's ranges (`types.exec_gate_section`, mirror `schemas.ExecGate`); `on_timeout`
+  `block` only with `block_unknown_new` (the agent refuses the chunk otherwise); `block_unknown_new` only with the cloud
+  lookup on (`reputation.lookup.enabled`: without it every new ELF outside packages would be denied). A version stored
+  before the field normalises to itself (absent = `auto` on the agent).
+* **Recommended: `auto`**, which is not sent (the agent's default): with `prevention.opt_in` it is `block_on_malicious`
+  (a new ELF some source condemns is denied; the unknown one runs and is observed), without it `off`. Blocking modes
+  become `alert` on the agent without the acceptance (`compiler.exec_gate_effective`, shown per device in the
+  effective policy, `exec_gate`).
+* **Strict (hardened servers with a closed set of binaries)**: `block_unknown_new` with `on_timeout=allow` denies a new
+  ELF nobody knows as good — what stops a new sample. Run `alert` for some days first (the agent's
+  `Heuristic/ExecGate.NewUnknown` observations show what strict would deny) and add exceptions (`sha256_allow`,
+  on-access path exclusions for deploy/CI directories). Both the mode and `on_timeout` are **risky** fields: choosing
+  fail-closed (`on_timeout=block`: cloud down = no new ELF runs) is a second explicit acceptance in the publication
+  dialog, audited with the diff. Never on by default.
+* Sent only in the device's own `antimalware` chunk, only to a Linux agent that announces `<policy execGate="1">` (or
+  more, `compiler.exec_gate_announced`), and only when it differs from the default; the gateway recompiles when the
+  announcement changes. An older agent would refuse the whole chunk for the unknown key.
+* Alerts: `ExecGate/NewUnknown-ELF` and `ExecGate/Unverified-ELF` (`rule_id` `exec_gate:*`) are prevention-policy
+  signals, "Portão de execução: …", MEDIUM when the exec was denied and LOW when it ran without a verdict
+  (`summary.detect_only_reason=exec_gate`); a malicious exec denied only by the gate (no quarantine nor kill) is
+  "Malware: … (exec negado, sem remediação)".
 
 Not policy settings (unchanged): Live Response access is a role permission (responder and up, MFA,
 every session audited, `docs/features/live-response.md`); update rings are release rings
@@ -323,7 +392,12 @@ migration. Downgrade is lossy (base policies removed, one chunk kind per policy,
   and reordering, every target kind, tag/group recompilation, flags merge, custom pack, announced kinds,
   validation, one-administrator publishing with the audit diff, the optional second approval with R4-02
   (author, publisher, rejected version), authz by role, tenant isolation, audit, delivery.
-* `backend/tests/test_policy_migration.py`: 0012 and 0042 up and down on a scratch database with old rows.
+* `backend/tests/test_policy_migration.py`: 0012, 0042 and 0073 up and down on a scratch database with old rows
+  (0073: only the bases at the former ELF ML default get a version, audited in a verifiable hash chain).
+* `backend/tests/test_ml_policy.py`: the ML modes per system (`block` only for ELF), the recommended `block`, the
+  effective mode sent with and without the prevention acceptance (end to end and in the device's effective policy),
+  and the `exec_gate` of agent PR D (ranges, fail-closed only in strict, strict only with the cloud lookup, never in
+  the shared chunk, sent only when announced and not default, the agent's effective mode).
 * `backend/tests/test_policy_groups.py`: server vs workstation resolution and fallbacks, why codes, static
   groups (add/remove/rename/delete, recompilation), dynamic groups by rule, authz and tenant isolation.
 * `signer/tests/policy.rs`: telemetry_pack accepted and refused like the agent loads it; a manifest with

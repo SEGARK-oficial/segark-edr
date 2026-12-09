@@ -224,8 +224,8 @@ class Pua(_Strict):
 
 
 class MlElf(_Strict):
-    """``antimalware.ml.elf`` (agent ``sensor_wire::ml::MlElfPolicy``, contrato ``ml-elf.md`` §2). O espelho aceita
-    ``block`` como o agente; o console não o oferece (ML só alerta antes de ter gate de bloqueio)."""
+    """``antimalware.ml.elf`` (agent ``sensor_wire::ml::MlElfPolicy``, contrato ``ml-elf.md`` §2). ``block`` vale com o
+    aceite de prevenção (sem ele o compilador manda ``alert``) e só na faixa de bloqueio medida do modelo."""
 
     mode: Literal["off", "report", "alert", "block"] = "off"
     features: bool = Field(default=False, strict=True)
@@ -243,6 +243,24 @@ class Ml(_Strict):
     pe: MlPe | None = None
 
 
+class ExecGate(_Strict):
+    """``antimalware.exec_gate`` (PR D do agente, docs/contratos/exec-elf-novo.md §2): o exec de um ELF novo e
+    desconhecido espera um veredito. Só vai no chunk de um agente que anuncia ``<policy execGate="1">``
+    (``compiler.exec_gate_announced``): o esquema do agente é estrito."""
+
+    mode: Literal["auto", "off", "alert", "block_on_malicious", "block_unknown_new"] = "auto"
+    new_window_s: int = Field(default=3600, ge=60, le=604_800, strict=True)
+    cloud_timeout_ms: int = Field(default=1500, ge=100, le=3000, strict=True)
+    on_timeout: Literal["allow", "block"] = "allow"
+    ml: bool = Field(default=True, strict=True)
+
+    @model_validator(mode="after")
+    def _fail_closed_only_strict(self) -> "ExecGate":
+        if self.on_timeout == "block" and self.mode != "block_unknown_new":
+            raise ValueError("on_timeout=block needs mode block_unknown_new")
+        return self
+
+
 class Antimalware(_Strict):
     v: Literal[1]
     scheduled: ScheduledScan | None = None
@@ -251,6 +269,8 @@ class Antimalware(_Strict):
     # O chunk compartilhado nunca leva ``ml`` (um agente anterior recusaria o chunk inteiro pela chave): o
     # compilador o acrescenta só no chunk de quem anuncia ``<policy antimalwareMl>`` (``compiler.antimalware_ref``).
     ml: Ml | None = None
+    # PR D do agente: idem, só no chunk de quem anuncia (``compiler.exec_gate_announced``).
+    exec_gate: ExecGate | None = None
 
     @field_validator("on_demand_exclusions")
     @classmethod

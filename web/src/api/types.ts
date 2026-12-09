@@ -487,7 +487,22 @@ export interface AlertSummary {
   rg_state?: string | null;
   rg_rollback?: string | null;
   rg_response?: string | null;
+  /** `true` only when the kill was confirmed (`rg_containment === 'contained'`), never for the request alone. */
   contained?: string | null;
+  rg_requested?: string | null;
+  rg_containment?: string | null;
+  rg_recovery?: string | null;
+  /** The sensor went down while this incident was open (backend alerts.sensor_out_from_status). */
+  sensor_out_at?: string | null;
+  sensor_out_alert_id?: string | null;
+  sensor_out_title?: string | null;
+  /** This alert (sensor down, restart failed, unauthorized stop) happened during the open incident named here. */
+  incident_alert_id?: string | null;
+  incident_title?: string | null;
+  incident_kind?: string | null;
+  /** `RESPONSE:<rule>` alerts: what the active response did, and the ransomware alert it belongs to. */
+  response_outcome?: string | null;
+  ransomware_alert_id?: string | null;
   /** SENSOR-ALERTS-DROPPED (contract §12.4). */
   dropped?: string | null;
   dropped_high?: string | null;
@@ -752,6 +767,23 @@ export interface RansomwareResponse {
   warnings: string[];
   blocked_ips: string[];
   block_failed: string[];
+  /** Processes of the detection that had already exited when the response began (not kills); absent on older APIs. */
+  gone?: number | null;
+}
+
+/** One kill report of the sensor (`RESPONSE:openedr.ransomguard`: `mortos=[…] recusados=[pid:motivo…]`). */
+export interface RansomwareKill {
+  event_id: string;
+  at: string | null;
+  action: string;
+  mode: string;
+  killed: number[];
+  would_kill: number[];
+  refused: { pid: number; reason: string }[];
+  gone: number;
+  truncated: boolean | null;
+  /** Denied by the kernel before the kill (`contidos_no_kernel=[…]`, agent PR B); empty for older agents. */
+  kernel_contained?: number[];
 }
 
 /** The RansomGuard detection of an alert (`summary.ransomware`), updated by the later `ransomware_*` events. */
@@ -765,14 +797,38 @@ export interface RansomwareDetail {
   files_total: number;
   remote_clients: string[];
   reason: string;
+  /** The honest state (backend alerts.ransom_assess). Alerts stored before it have no `containment` and their
+   * `contained`/`rolled_back`/`responded` meant only that the agent asked for containment. */
   state:
+    | "detected"
+    | "containment_failed"
+    | "containment_partial"
     | "contained"
+    | "rolled_back"
+    | "partially_rolled_back"
+    | "irreversible"
     | "audit"
     | "suppressed"
     | "cleared"
     | "responded"
-    | "rolled_back"
     | string;
+  containment?: "audit" | "requested" | "failed" | "partial" | "contained" | string;
+  recovery?: "none" | "rolled_back" | "partial" | "irreversible" | string;
+  /** Short reasons of the state, in pt-BR. */
+  why?: string[];
+  lifecycle?: string;
+  kills?: RansomwareKill[];
+  killed_pids?: number[];
+  gone?: number;
+  kill_at?: string | null;
+  last_activity_at?: string | null;
+  activity_count?: number;
+  system_destroyed?: number;
+  /** Batches of the containment list received (agent PR B), never counted as activity. */
+  containment_batches?: number;
+  kernel_contained?: number[];
+  /** The process that closed the trigger (the detection's `pid`). */
+  actor?: { pid: number; start: number | null; image: string } | null;
   detected_at?: string | null;
   updates?: { kind: string; at: string | null; event_id: string }[];
   response?: RansomwareResponse | null;

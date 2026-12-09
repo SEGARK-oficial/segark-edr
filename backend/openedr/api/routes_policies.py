@@ -38,6 +38,8 @@ from openedr.policy.compiler import (
     WINDOWS_ONLY_KINDS,
     WINDOWS_SERVER_ONLY_KINDS,
     Resolved,
+    _exec_gate_member,
+    _ml_members,
     active_devices,
     announced_kinds,
     blocklist_chunk,
@@ -45,8 +47,13 @@ from openedr.policy.compiler import (
     control_reduced,
     desired_chunks,
     effective_breakdown,
+    exec_gate_announced,
+    exec_gate_effective,
+    intel_prevention_on,
     load_blocklist,
     load_policies,
+    ml_kinds_announced,
+    prevention_opt_in,
     ransomguard_downgraded,
     ransomguard_safe,
     resolve_loaded,
@@ -1235,6 +1242,45 @@ def _why_code(r: Resolved | None) -> str:
     return r.matched[0]
 
 
+def _ml_elf_view(device: Device, resolved: dict[str, Resolved]) -> dict[str, Any] | None:
+    if device.os == "windows":
+        return None
+    r = resolved.get("threat_protection")
+    stored = r.content.get("antimalware") if r is not None and isinstance(r.content, dict) else None
+    ml = stored.get("ml") if isinstance(stored, dict) else None
+    elf = ml.get("elf") if isinstance(ml, dict) else None
+    policy_mode = elf.get("mode", "off") if isinstance(elf, dict) else "off"
+    announced = "elf" in ml_kinds_announced(device)
+    sent = _ml_members(stored, ("elf",), prevention_opt_in(r.content if r is not None else None)).get("elf")
+    return {
+        "policy_mode": policy_mode,
+        "sent_mode": (sent or {}).get("mode", "off") if announced else None,
+        "announced": announced,
+        "downgraded": announced and policy_mode == "block" and (sent or {}).get("mode") != "block",
+    }
+
+
+def _exec_gate_view(device: Device, resolved: dict[str, Resolved]) -> dict[str, Any] | None:
+    """The exec gate (agent PR D, docs/contratos/exec-elf-novo.md) as the agent applies it: the policy's mode, the
+    effective mode (``auto`` follows the prevention acceptance; blocking modes alert without it), whether the agent
+    announces it and whether the key goes in its chunk (only when it differs from the default)."""
+    if device.os == "windows":
+        return None
+    r = resolved.get("threat_protection")
+    stored = r.content.get("antimalware") if r is not None and isinstance(r.content, dict) else None
+    gate = stored.get("exec_gate") if isinstance(stored, dict) else None
+    policy_mode = gate.get("mode", "auto") if isinstance(gate, dict) else "auto"
+    announced = exec_gate_announced(device)
+    opt_in = prevention_opt_in(r.content if r is not None else None)
+    return {
+        "policy_mode": policy_mode,
+        "effective_mode": exec_gate_effective(policy_mode, opt_in) if announced else None,
+        "announced": announced,
+        "sent": announced and _exec_gate_member(stored) is not None,
+        "on_timeout": gate.get("on_timeout", "allow") if isinstance(gate, dict) else "allow",
+    }
+
+
 def _why(r: Resolved | None, device_type: str = "server") -> str:
     """Why this policy applies, in the console's words ("via grupo X", "atribuída diretamente", "política base")."""
     code = _why_code(r)
@@ -1372,12 +1418,21 @@ def effective_policies(
             and (device.is_server is True or k not in WINDOWS_SERVER_ONLY_KINDS)
         ),
         # av_blocklist (docs/features/reputation.md): block entries sent, left out because this device's
-        # exclusions policy allows the hash, and left out over 10 000 entries / 1 MiB (the oldest).
+        # exclusions policy allows the hash, and left out over 10 000 entries / 1 MiB (the oldest). Of those sent,
+        # ``from_intel_feed`` came from the SEGARK global feed (its threat protection policy applies
+        # ``intel_prevention``); ``intel_feed_excepted``: feed entries left out by the tenant's allow entries.
         "blocklist": {
             "entries": block_stats.entries,
             "excluded_by_allowlist": block_stats.excluded_by_allowlist,
             "capped": block_stats.capped,
+            "from_intel_feed": block_stats.from_intel_feed,
+            "intel_feed_excepted": block_stats.intel_feed_excepted,
+            "intel_prevention": intel_prevention_on(resolved),
         },
+        # ML de ELF (Linux): o modo da política, o que o agente recebe (``block`` sem o aceite de prevenção vai
+        # ``alert``) e se o agente anuncia o ML pela política. Sem o anúncio o agente não recebe nada (ML desligado).
+        "ml_elf": _ml_elf_view(device, resolved),
+        "exec_gate": _exec_gate_view(device, resolved),
         # RansomGuard block withheld from a Linux agent without the safe engine (contract ransomguard.md §1.1): the
         # policy asks for block, the host receives audit without rollback until its agent is updated.
         "ransomguard": {

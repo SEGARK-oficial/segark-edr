@@ -137,6 +137,7 @@ from openedr.policy.compiler import (
     compile_device,
     device_control_versions_announced,
     disk_encryption_versions_announced,
+    exec_gate_announced,
     ml_kinds_announced,
     ransomguard_gated,
     scan_options_announced,
@@ -211,7 +212,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[dict[str, Any]]:
 
 app = FastAPI(
     title="SEGARK EDR agent-gateway",
-    version="1.1.0",
+    version="1.2.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -932,6 +933,7 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
             behavior_v2_announced(device),
             behavior_v3_announced(device),
             ml_kinds_announced(device),
+            exec_gate_announced(device),
             device_control_versions_announced(device),
             disk_encryption_versions_announced(device),
         )
@@ -998,6 +1000,9 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
         # Políticas de controle (docs/features/politicas-de-controle.md §4): o firewall que entra num problema (erro,
         # status velho, conflitos) vira alerta da plataforma; não há feed de firewall na v1.
         alerts.firewall_status_alerts(db, device, before, snapshot)
+        # The sensor out (or in a planned restart) while a ransomware or tamper incident is open: a critical platform
+        # alert at once, in the incident's case (the agent's own SENSOR-DOWN waits out the planned-restart window).
+        alerts.sensor_out_from_status(db, device, before, snapshot, now)
         # Guarda do BitLocker (contrato §26.3 item 4): o protetor que some do recoveryKeyIds vira "substituído".
         recovery_keys.supersede_from_status(db, device, snapshot)
         # The agent rejoined by itself (signed expiresAt): the console follows, audited.
@@ -1053,6 +1058,7 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
             behavior_v2_announced(device),
             behavior_v3_announced(device),
             ml_kinds_announced(device),
+            exec_gate_announced(device),
             device_control_versions_announced(device),
             disk_encryption_versions_announced(device),
         )

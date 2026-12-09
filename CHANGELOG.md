@@ -6,6 +6,46 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
+### Fixed
+
+- Ransomware "contido" only with a confirmed kill ([docs/features/ransomguard.md](docs/features/ransomguard.md) §2.1):
+  `result=contain` is the agent's request; the alert's state (detected, containment failed/partial, contained, rolled
+  back, partially rolled back, irreversible) is assessed from the sensor's kill report, the on-access response and the
+  group's activity afterwards, with the reasons. Failed or partial containment and irreversible damage are critical, and
+  an active response that killed nobody is "Resposta ativa falhou". The sensor out (or restarting) while a ransomware or
+  tamper incident is open is a critical alert at once, in the incident's case (§2.2).
+
+### Changed
+
+- Linux ELF ML in block by default ([docs/features/policies.md](docs/features/policies.md), "ELF ML in block"): the
+  policy offers `block` for ELF (never for PE) and recommends it; the agent receives `block` only with the policy's
+  prevention acceptance (`alert` without it) and denies the exec only in a measured block band of the signed model (the
+  model published today has none: it alerts). Migration `0073` publishes, audited, a new version of the base threat
+  protection policies still at the former default (ML off); customized policies and an administrator's choice are left
+  as they are. The device's effective policy says what the agent receives.
+
+### Added
+
+- Exec of a new ELF waits for a verdict (agent PR D, `antimalware.exec_gate`, [docs/features/policies.md](docs/features/policies.md)):
+  recommended `auto` (not sent: with the prevention acceptance a new ELF some source condemns is denied), a strict mode
+  for hardened servers (`block_unknown_new`, cloud lookup required) and fail-closed as a second explicit acceptance;
+  sent only to agents that announce `<policy execGate="1">`. The gate's detections are prevention signals
+  ("Portão de execução: …"), not malware.
+- Prevention before execution from the SEGARK global feed ([docs/features/reputation.md](docs/features/reputation.md)):
+  with "Aplicar a inteligência da SEGARK na prevenção" on, the feed's `malware` entries also go in the devices'
+  `av_blocklist` (after the tenant's own entries; the tenant's allow entries and `sha256_allow` are the exceptions;
+  provenance in the device's effective policy). The feed service recompiles the tenants when what the feed blocks
+  changes. The process to publish a known threat is documented; no hash ships with the platform.
+
+### Build
+
+- Signer image `ghcr.io/segark-oficial/segark-edr-signer:1.2.0` (`linux/amd64` and `linux/arm64`).
+- Verified with agent `3.3.0-dev.870` (`docs/COMPATIBILITY.md`), the release with the containment, fail-closed policy
+  and exec-gate changes the platform reads (the platform stays compatible with older agents: the new fields are read
+  when present and `exec_gate` is sent only to agents that announce it).
+
 ## [1.1.0] - 2026-12-08
 
 ### Added
@@ -213,6 +253,7 @@ First public release of the SEGARK EDR platform source, under the Elastic Licens
 - Versioned REST API `/api/v1` for SOAR and SIEM with service accounts, scopes and rate limits.
 - SEGARK license key with seats and usage reports; free tier up to 50 endpoints.
 
+[1.2.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.2.0
 [1.1.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.1.0
 [1.0.3]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.3
 [1.0.2]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.2

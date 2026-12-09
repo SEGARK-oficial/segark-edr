@@ -473,6 +473,9 @@ export const DOWN_REASON_LABEL: Record<string, string> = {
   failed: 'Falhou',
   'start-limit-hit': 'O systemd desistiu de reiniciar',
   unresponsive: 'Travado (sem resposta)',
+  reexec_failed: 'O reinício planejado não voltou (re-exec falhou)',
+  exec_failed: 'Não conseguiu executar o binário do sensor',
+  spawn_failed: 'O systemd não conseguiu iniciar o sensor',
   unknown: 'Desconhecido',
 };
 

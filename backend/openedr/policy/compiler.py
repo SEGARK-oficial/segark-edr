@@ -102,6 +102,8 @@ from openedr.models import (
     Device,
     DevicePolicy,
     HashListEntry,
+    IntelFeedEntry,
+    IntelFeedState,
     Policy,
     PolicyAssignment,
     PolicyChunk,
@@ -116,12 +118,21 @@ from openedr.policy.schemas import (
     MAX_SUPPRESS_HASHES,
     MAX_SUPPRESS_RULES,
     TLS_PINS_MAX,
+    no_control,
     normalise,
     valid_spki_pin,
 )
-from openedr.policy.types import SCHEDULED_WINDOWS_OPTIONS, TYPE_ORDER, chunks_for, self_protection_full
+from openedr.policy.types import (
+    EXEC_GATE_DEFAULT,
+    INTEL_PREVENTION,
+    PREVENTION_OPT_IN,
+    SCHEDULED_WINDOWS_OPTIONS,
+    TYPE_ORDER,
+    chunks_for,
+    self_protection_full,
+)
 from openedr.settings import get_settings
-from openedr.timeutil import utc_now
+from openedr.timeutil import to_utc, utc_now
 
 logger = logging.getLogger("openedr.policy")
 
@@ -311,14 +322,22 @@ class BlockEntry:
     sha256: str
     name: str | None
     created_at: datetime
+    # Proveniência, só na plataforma (o chunk leva hash e nome): ``tenant`` (entrada de bloqueio do administrador) ou
+    # ``intel_feed`` (pacote global da SEGARK, aplicado com ``reputation.intel_prevention``).
+    source: str = "tenant"
 
 
 @dataclass(frozen=True)
 class Blocklist:
-    """A tenant's effective block entries, newest first, and a digest of them (part of the chunk cache key)."""
+    """A tenant's effective block entries, newest first, and a digest of them (part of the chunk cache key).
+    ``feed``: the ``malware`` entries of the SEGARK global feed (newest first), sent only to devices whose threat
+    protection policy turns on ``intel_prevention``; ``allowed``: the tenant's active allow entries, the tenant's
+    exception to the feed (its own block entries never share a hash with them: ``uq_hash_list_entry_live``)."""
 
     entries: tuple[BlockEntry, ...] = ()
     digest: str = hashlib.sha256(b"").hexdigest()
+    feed: tuple[BlockEntry, ...] = ()
+    allowed: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -326,10 +345,57 @@ class BlocklistStats:
     entries: int = 0
     excluded_by_allowlist: int = 0
     capped: int = 0
+    # Do pacote global da SEGARK: enviadas e deixadas de fora por exceção do tenant (entrada de permissão).
+    from_intel_feed: int = 0
+    intel_feed_excepted: int = 0
 
 
-def load_blocklist(db: Session, tenant_id: uuid.UUID) -> Blocklist:
-    """The tenant's effective block entries (active, not expired), newest first."""
+# Do pacote global, no máximo isto é lido por compilação (o teto do chunk é 10 000; a folga cobre as exceções).
+FEED_BLOCK_READ_LIMIT = MAX_BLOCKLIST_ENTRIES + 5000
+
+
+def _clean_feed_name(name: str | None) -> str | None:
+    """O nome do feed como nome de detecção no agente: sem caractere de controle, até 128 (o feed garante até 120)."""
+    if not name or not no_control(name):
+        return None
+    return name[:128]
+
+
+def load_feed_blocks(db: Session) -> tuple[BlockEntry, ...]:
+    """As entradas ``malware`` do pacote global da SEGARK que podem prevenir: o feed ligado
+    (``OPENEDR_INTEL_FEED_ENABLED``) e usável (aplicado, não suspenso, manifesto ainda válido, como
+    ``intel.feed.usable``), entradas não expiradas, as mais novas primeiro (até ``FEED_BLOCK_READ_LIMIT``). ``pua``
+    nunca entra na lista de bloqueio."""
+    if not get_settings().intel_feed_enabled:
+        return ()
+    now = utc_now()
+    state = db.get(IntelFeedState, 1)
+    usable = (
+        state is not None
+        and state.seq is not None
+        and not state.suspended
+        and state.expires_at is not None
+        and to_utc(state.expires_at) > now
+    )
+    if not usable:
+        return ()
+    rows = db.execute(
+        select(IntelFeedEntry.sha256, IntelFeedEntry.name, IntelFeedEntry.published_at)
+        .where(IntelFeedEntry.verdict == "malware", IntelFeedEntry.expires_at > now)
+        .order_by(IntelFeedEntry.published_at.desc(), IntelFeedEntry.sha256)
+        .limit(FEED_BLOCK_READ_LIMIT)
+    ).all()
+    return tuple(BlockEntry(sha, _clean_feed_name(name), at, "intel_feed") for sha, name, at in rows)
+
+
+def feed_blocks_digest(feed: tuple[BlockEntry, ...]) -> str:
+    """Resumo do que o pacote global põe nas listas de bloqueio (``intel.feed.refresh_blocklists`` o compara)."""
+    return hashlib.sha256("\n".join(f"{e.sha256}|{e.name or ''}" for e in feed).encode()).hexdigest()
+
+
+def load_blocklist(db: Session, tenant_id: uuid.UUID, feed: tuple[BlockEntry, ...] | None = None) -> Blocklist:
+    """The tenant's effective block entries (active, not expired), newest first, plus the SEGARK feed's malware
+    entries (``load_feed_blocks``; pass ``feed`` to share one read among tenants) and the tenant's allow entries."""
     now = utc_now()
     rows = db.execute(
         select(HashListEntry.sha256, HashListEntry.name, HashListEntry.created_at)
@@ -342,8 +408,24 @@ def load_blocklist(db: Session, tenant_id: uuid.UUID) -> Blocklist:
         .order_by(HashListEntry.created_at.desc(), HashListEntry.sha256)
     ).all()
     entries = tuple(BlockEntry(sha, name, created) for sha, name, created in rows)
-    digest = hashlib.sha256("\n".join(f"{e.sha256}|{e.name or ''}" for e in entries).encode()).hexdigest()
-    return Blocklist(entries, digest)
+    if feed is None:
+        feed = load_feed_blocks(db)
+    allowed: frozenset[str] = frozenset()
+    if feed:
+        allowed = frozenset(
+            db.execute(
+                select(HashListEntry.sha256).where(
+                    HashListEntry.tenant_id == tenant_id,
+                    HashListEntry.list == "allow",
+                    HashListEntry.state == "active",
+                    (HashListEntry.expires_at.is_(None)) | (HashListEntry.expires_at > now),
+                )
+            ).scalars()
+        )
+    text_ = "\n".join(f"{e.sha256}|{e.name or ''}" for e in entries)
+    if feed:
+        text_ += f"\nfeed:{feed_blocks_digest(feed)}\nallow:{','.join(sorted(allowed))}"
+    return Blocklist(entries, hashlib.sha256(text_.encode()).hexdigest(), feed, allowed)
 
 
 def _block_item(entry: BlockEntry) -> dict[str, str]:
@@ -354,17 +436,33 @@ def _block_item(entry: BlockEntry) -> dict[str, str]:
     return item
 
 
+def intel_prevention_on(resolved: dict[str, Resolved]) -> bool:
+    """A política de proteção efetiva liga ``reputation.intel_prevention`` (C10; ausente = desligado)."""
+    r = resolved.get("threat_protection")
+    section = r.content.get("reputation") if r is not None and isinstance(r.content, dict) else None
+    return isinstance(section, dict) and section.get(INTEL_PREVENTION) is True
+
+
 def blocklist_chunk(blocklist: Blocklist, resolved: dict[str, Resolved]) -> tuple[dict[str, Any], BlocklistStats]:
-    """The device's ``av_blocklist``: block entries minus its effective ``sha256_allow``, newest first up to
-    10 000 entries and 1 MiB, sorted by hash (the same list gives the same chunk on every device)."""
+    """The device's ``av_blocklist``: the tenant's block entries, then (when its threat protection policy applies the
+    SEGARK intelligence in prevention, ``intel_prevention_on``) the feed's malware entries; minus its effective
+    ``sha256_allow`` and, for the feed, the tenant's allow entries. Newest first (the tenant's own before the feed's) up
+    to 10 000 entries and 1 MiB, sorted by hash (the same list gives the same chunk on every device)."""
     exclusions = resolved.get("exclusions")
     allowed = set(((exclusions.content if exclusions else {}).get("allowlists") or {}).get("sha256_allow") or [])
     stats = BlocklistStats()
     kept: list[dict[str, str]] = []
+    seen: set[str] = set()
     size = len(canonical_bytes({"v": 1, "sha256_block": []}))
-    for entry in blocklist.entries:
+    feed = blocklist.feed if intel_prevention_on(resolved) else ()
+    for entry in (*blocklist.entries, *feed):
+        if entry.sha256 in seen:
+            continue  # o tenant já bloqueia o hash: vale a entrada (e o nome) dele
         if entry.sha256 in allowed:
             stats.excluded_by_allowlist += 1
+            continue
+        if entry.source == "intel_feed" and entry.sha256 in blocklist.allowed:
+            stats.intel_feed_excepted += 1
             continue
         item = _block_item(entry)
         cost = len(canonical_bytes(item)) + 1  # the separating comma
@@ -372,7 +470,10 @@ def blocklist_chunk(blocklist: Blocklist, resolved: dict[str, Resolved]) -> tupl
             stats.capped += 1
             continue
         kept.append(item)
+        seen.add(entry.sha256)
         size += cost
+        if entry.source == "intel_feed":
+            stats.from_intel_feed += 1
     stats.entries = len(kept)
     return {"v": 1, "sha256_block": sorted(kept, key=lambda i: i["sha256"])}, stats
 
@@ -764,20 +865,69 @@ def ml_kinds_announced(device: Device) -> tuple[str, ...]:
     return (kind,) if kind in {k.strip() for k in raw.split(",")} else ()
 
 
-def _ml_members(stored: Any, kinds: tuple[str, ...]) -> dict[str, Any]:
-    """O ``ml`` do chunk para os tipos anunciados. ELF só quando ligado (ausente = desligado no agente). PE sempre
-    explícito, inclusive ``off``: no Windows a ausência devolve o modo ao valor local do registro (GPO/MDM), e a
-    política deve mandar. Uma versão guardada antes do campo (sem ``ml``) não manda nada."""
+def prevention_opt_in(content: Any) -> bool:
+    """O aceite de prevenção (``prevention.opt_in``) que a política de proteção manda ao agente: o da versão, ou
+    ``true`` numa versão guardada antes da flag (``types.chunks_for`` a compila com o aceite)."""
+    flags = content.get("flags") if isinstance(content, dict) else None
+    if not isinstance(flags, dict):
+        return True
+    return flags.get(PREVENTION_OPT_IN, True) is True
+
+
+def _ml_members(stored: Any, kinds: tuple[str, ...], opt_in: bool = True) -> dict[str, Any]:
+    """O ``ml`` do chunk para os tipos anunciados. ELF só quando ligado (ausente = desligado no agente); ``block`` só
+    com o aceite de prevenção da mesma política, senão vai ``alert`` (o agente rebaixaria do mesmo jeito; mandar o modo
+    efetivo deixa o manifesto e a console honestos). PE sempre explícito, inclusive ``off``: no Windows a ausência
+    devolve o modo ao valor local do registro (GPO/MDM), e a política deve mandar. Uma versão guardada antes do campo
+    (sem ``ml``) não manda nada."""
     ml = stored.get("ml") if isinstance(stored, dict) else None
     if not isinstance(ml, dict):
         return {}
     out: dict[str, Any] = {}
     elf, pe = ml.get("elf"), ml.get("pe")
     if "elf" in kinds and isinstance(elf, dict) and elf.get("mode", "off") != "off":
-        out["elf"] = {"mode": elf["mode"], "features": bool(elf.get("features", False))}
+        mode = elf["mode"]
+        if mode == "block" and not opt_in:
+            mode = "alert"
+        out["elf"] = {"mode": mode, "features": bool(elf.get("features", False))}
     if "pe" in kinds and isinstance(pe, dict):
         out["pe"] = {"mode": pe.get("mode", "off")}
     return out
+
+
+# PR D do agente (segark-edr-agent #225, docs/contratos/exec-elf-novo.md §2): o agentd anuncia em ``<policy execGate>``
+# a versão do ``antimalware.exec_gate`` que aplica; só ``1`` ou mais recebe a chave (esquema estrito: um agente anterior
+# recusaria o chunk ``antimalware`` inteiro).
+EXEC_GATE_ATTR = "execGate"
+EXEC_GATE_VERSION = 1
+
+
+def exec_gate_announced(device: Device) -> bool:
+    """O agente Linux do dispositivo aplica ``antimalware.exec_gate`` (``<policy execGate="1">`` ou mais)."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get(EXEC_GATE_ATTR) if isinstance(policy, dict) else None
+    text = raw.strip() if isinstance(raw, str) else ""
+    return device.os == "linux" and text.isdigit() and len(text) <= 4 and int(text) >= EXEC_GATE_VERSION
+
+
+def _exec_gate_member(stored: Any) -> dict[str, Any] | None:
+    """O ``exec_gate`` do chunk de quem o anuncia, só quando difere do padrão (ausente = ``auto`` no agente: o
+    chunk fica igual ao de antes)."""
+    gate = stored.get("exec_gate") if isinstance(stored, dict) else None
+    if not isinstance(gate, dict):
+        return None
+    member = {k: gate.get(k, v) for k, v in EXEC_GATE_DEFAULT.items()}
+    return None if member == EXEC_GATE_DEFAULT else member
+
+
+def exec_gate_effective(mode: str, opt_in: bool) -> str:
+    """O modo que o agente aplica (``ExecGateMode::effective``): ``auto`` = ``block_on_malicious`` com o aceite de
+    prevenção e ``off`` sem; os modos que negam viram ``alert`` sem o aceite."""
+    if mode == "auto":
+        return "block_on_malicious" if opt_in else "off"
+    if mode in ("block_on_malicious", "block_unknown_new") and not opt_in:
+        return "alert"
+    return mode
 
 
 def antimalware_ref(
@@ -786,20 +936,30 @@ def antimalware_ref(
     announced: tuple[str, ...],
     cache: ChunkCache | None,
     ml_kinds: tuple[str, ...] = (),
+    exec_gate: bool = False,
 ) -> tuple[str, str, int] | None:
     """O chunk ``antimalware`` do dispositivo: o compartilhado mais o que só ele aceita. Os membros da agenda que a
-    política liga e o agente anuncia (``scan_memory``/``scan_boot``, só ``true``: falso é a forma antiga) e o modo do
-    ML dos tipos que ele anuncia (``_ml_members``). None quando nada muda em relação ao chunk compartilhado."""
+    política liga e o agente anuncia (``scan_memory``/``scan_boot``, só ``true``: falso é a forma antiga), o modo do
+    ML dos tipos que ele anuncia (``_ml_members``) e, a quem anuncia (``exec_gate_announced``), o ``exec_gate``. None
+    quando nada muda em relação ao chunk compartilhado."""
     r = resolved.get("threat_protection")
-    if r is None or not (announced or ml_kinds):
+    if r is None or not (announced or ml_kinds or exec_gate):
         return None
     stored = r.content.get("antimalware") if isinstance(r.content, dict) else None
     scheduled = stored.get("scheduled") if isinstance(stored, dict) else None
     wanted = tuple(k for k in announced if isinstance(scheduled, dict) and scheduled.get(k) is True)
-    ml = _ml_members(stored, ml_kinds)
-    if not wanted and not ml:
+    ml = _ml_members(stored, ml_kinds, prevention_opt_in(r.content))
+    gate = _exec_gate_member(stored) if exec_gate else None
+    if not wanted and not ml and gate is None:
         return None
-    key = ("antimalware:device", str(r.policy_id), r.version, wanted, json.dumps(ml, sort_keys=True))
+    key = (
+        "antimalware:device",
+        str(r.policy_id),
+        r.version,
+        wanted,
+        json.dumps(ml, sort_keys=True),
+        json.dumps(gate, sort_keys=True),
+    )
     if cache is not None and key in cache:
         return cache[key][0]
     chunk = _policy_chunks(resolved).get("antimalware")
@@ -810,6 +970,8 @@ def antimalware_ref(
         content["scheduled"] = {**chunk["scheduled"], **dict.fromkeys(wanted, True)}
     if ml:
         content["ml"] = ml
+    if gate is not None:
+        content["exec_gate"] = gate
     if content == chunk:
         return None
     blob = canonical_bytes(normalise("antimalware", content))
@@ -924,9 +1086,9 @@ def compile_device(
         k5_ref = _self_protection_k5_ref(db, resolved, cache, sp_schema)
         if k5_ref is not None:
             refs = [r for r in refs if r[0] != "self_protection"] + [k5_ref]
-    announced, ml_kinds = scan_options_announced(device), ml_kinds_announced(device)
-    if "antimalware" in kinds and (announced or ml_kinds):
-        am_ref = antimalware_ref(db, resolved, announced, cache, ml_kinds)
+    announced, ml_kinds, gate = scan_options_announced(device), ml_kinds_announced(device), exec_gate_announced(device)
+    if "antimalware" in kinds and (announced or ml_kinds or gate):
+        am_ref = antimalware_ref(db, resolved, announced, cache, ml_kinds, gate)
         if am_ref is not None:
             refs = [r for r in refs if r[0] != "antimalware"] + [am_ref]
     if "ransomguard" in kinds and ransomguard_gated(device):
@@ -1012,10 +1174,11 @@ def active_devices(db: Session, tenant_id: uuid.UUID) -> list[Device]:
     )
 
 
-def compile_tenant(db: Session, tenant_id: uuid.UUID) -> int:
-    """Recompile every active device of the tenant; returns how many desired manifests changed."""
+def compile_tenant(db: Session, tenant_id: uuid.UUID, feed: tuple[BlockEntry, ...] | None = None) -> int:
+    """Recompile every active device of the tenant; returns how many desired manifests changed. ``feed``: the SEGARK
+    feed's block entries already read (``load_feed_blocks``), when many tenants are recompiled at once."""
     loaded = load_policies(db, tenant_id)
-    blocklist = load_blocklist(db, tenant_id)
+    blocklist = load_blocklist(db, tenant_id, feed)
     rings = release_rings.ring_context(db, tenant_id)
     vendor_keys = vendor_revocations.authorized_fingerprints(db, tenant_id)
     cache: ChunkCache = {}

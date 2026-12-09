@@ -347,7 +347,8 @@ def create_hash(
     except IntegrityError as exc:
         db.rollback()
         raise ApiError(409, "conflict", "the hash is already in a list") from exc
-    changed = compile_tenant(db, tid) if entry.list == "block" or block_left else 0
+    # An active allow entry is the tenant's exception to the SEGARK feed in av_blocklist (compiler.blocklist_chunk).
+    changed = compile_tenant(db, tid) if entry.list == "block" or entry.state == "active" or block_left else 0
     _audit(
         db,
         principal,
@@ -443,7 +444,8 @@ def remove_hash(
     now = utc_now()
     entry.state, entry.removed_by, entry.removed_at, entry.updated_at = "removed", principal.user.id, now, now
     db.flush()
-    changed = compile_tenant(db, principal.tenant_id) if entry.list == "block" and previous == "active" else 0
+    # Either list: a removed allow entry lets the SEGARK feed block the hash again.
+    changed = compile_tenant(db, principal.tenant_id) if previous == "active" else 0
     _audit(db, principal, request, "reputation.hash_remove", entry, {"state": previous, "devices_changed": changed})
     db.commit()
     return _view(db, entry, devices_changed=changed)
@@ -469,7 +471,7 @@ def approve_hash(
     now = utc_now()
     entry.state, entry.approved_by, entry.approved_at, entry.updated_at = "active", principal.user.id, now, now
     db.flush()
-    changed = compile_tenant(db, principal.tenant_id) if entry.list == "block" else 0
+    changed = compile_tenant(db, principal.tenant_id)  # a block, or the tenant's exception to the SEGARK feed
     _audit(db, principal, request, "reputation.hash_approve", entry, {"score": entry.score, "devices_changed": changed})
     db.commit()
     return _view(db, entry, devices_changed=changed)

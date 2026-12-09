@@ -216,16 +216,52 @@ BEHAVIOR_MODES = (
     ("off", "Desligado"),
     ("shadow", "Sombra (shadow): só observação, sem alerta nem resposta"),
 )
-# ML estático de ELF (Linux) e de PE (Windows), agent contracts ml-elf.md §2 e ml-pe.md §2.2. Sem ``block``: o
-# ADR "ML só alerta antes de ter gate de bloqueio" (o agente ainda rebaixa a faixa block sem garantia medida).
+# ML estático de ELF (Linux) e de PE (Windows), agent contracts ml-elf.md §2 e ml-pe.md §2.2. O PE não tem ``block``
+# (o agente Windows recusaria o chunk). O ELF tem desde o incidente do Gunra (lab, 2026-12-09: o chunk sem ``ml`` deixou
+# o ML desligado no host): ``block`` nega o exec só com o aceite de prevenção (sem ele o compilador manda ``alert``,
+# ``compiler._ml_members``) e só quando o modelo assinado declara a faixa de bloqueio medida
+# (``operating_points.block_measurable``); com o modelo publicado hoje (``block_measurable: false``) o agente alerta.
 ML_MODES = (
     ("off", "Desligado"),
     ("report", "Relatório (report): calcula e registra, sem detecção"),
     ("alert", "Alerta (alert): detecção só de alerta, sem ação no host"),
 )
+ML_ELF_MODES = (
+    *ML_MODES,
+    (
+        "block",
+        "Bloqueio (block): nega o exec com o aceite de prevenção e um modelo com bloqueio medido; senão, alerta",
+    ),
+)
 ML_MODE_VALUES = tuple(v for v, _ in ML_MODES)
+# Os modos aceitos por tipo (o ELF tem ``block``; o PE nunca).
+ML_MODES_BY_KIND = {"elf": tuple(v for v, _ in ML_ELF_MODES), "pe": ML_MODE_VALUES}
 # O que cada sistema anuncia em ``<policy antimalwareMl>`` e a chave do chunk que ele aplica.
 ML_KINDS = ("elf", "pe")
+# PR D do agente (segark-edr-agent #225, docs/contratos/exec-elf-novo.md): ``antimalware.exec_gate``, o exec de um ELF
+# novo e desconhecido espera um veredito (ML e reputação da nuvem, com prazo). Só vai no chunk de um agente que anuncia
+# ``<policy execGate="1">`` (``compiler.exec_gate_announced``: o esquema do agente é estrito) e só quando difere do
+# padrão (ausente = ``auto`` no agente). Modo efetivo no agente: ``auto`` = ``block_on_malicious`` com
+# ``prevention.opt_in`` e ``off`` sem; os modos que bloqueiam viram ``alert`` sem o aceite.
+EXEC_GATE_MODES = (
+    ("auto", "Automático (recomendado): com o aceite de prevenção, nega o ELF novo que alguma fonte condena"),
+    ("off", "Desligado: o exec não espera veredito"),
+    ("alert", "Avaliação: só alerta o que o modo estrito negaria"),
+    ("block_on_malicious", "Negar o condenado: o ELF novo desconhecido roda e é observado"),
+    (
+        "block_unknown_new",
+        "Estrito (servidor endurecido, binários fechados): nega também o ELF novo que ninguém conhece",
+    ),
+)
+EXEC_GATE_MODE_VALUES = tuple(v for v, _ in EXEC_GATE_MODES)
+EXEC_GATE_ON_TIMEOUT = (
+    ("allow", "Liberar e alertar (recomendado)"),
+    ("block", "Negar (fail-closed): com a nuvem fora do ar nenhum ELF novo roda"),
+)
+EXEC_GATE_ON_TIMEOUT_VALUES = tuple(v for v, _ in EXEC_GATE_ON_TIMEOUT)
+EXEC_GATE_NEW_WINDOW_S = (60, 604_800)
+EXEC_GATE_CLOUD_TIMEOUT_MS = (100, 3000)
+EXEC_GATE_DEFAULT = {"mode": "auto", "new_window_s": 3600, "cloud_timeout_ms": 1500, "on_timeout": "allow", "ml": True}
 WEEKDAYS = (
     ("sunday", "Dom"),
     ("monday", "Seg"),
@@ -320,8 +356,12 @@ RECOMMENDED: dict[str, dict[str, Any]] = {
             "on_demand_exclusions": [],
             "windows_on_demand_exclusions": [],
             "pua": {"enabled": True, "approved": []},
-            # ML estático desligado: ligar é decisão do administrador, grupo a grupo (report antes de alert).
-            "ml": {"elf": {"mode": "off", "features": False}, "pe": {"mode": "off"}},
+            # ML de ELF em bloqueio (incidente do Gunra, 2026-12-09; migração 0073 nas bases que estavam no padrão
+            # antigo): nega o exec só com o aceite de prevenção e um modelo com faixa de bloqueio medida, senão alerta
+            # (``ML_ELF_MODES``). O de PE continua desligado: ligar é decisão do administrador (report antes de alert).
+            "ml": {"elf": {"mode": "block", "features": False}, "pe": {"mode": "off"}},
+            # PR D do agente: guardado, nunca no chunk até o agente anunciar (``EXEC_GATE_MODES``).
+            "exec_gate": dict(EXEC_GATE_DEFAULT),
         },
         # Cloud lookup ON, as in the reference: only SHA-256 hashes leave the host (contract §7.3).
         # ``intel_prevention`` (SEGARK Labs phase 2, C10; platform-only, never in the chunk): the SEGARK global feed
@@ -487,9 +527,23 @@ _NO_EFFECT_ML = (
     "Só agentes que informam o ML pela política (a partir de 11/2026) recebem esta opção; os anteriores seguem com o "
     "ML desligado (no Windows, com o valor local do registro, se houver)."
 )
+# PR D do agente: o campo existe na política antes de existir no agente (nome provisório, docs/features/policies.md).
+_NO_EFFECT_EXEC_GATE = (
+    "Só agentes Linux que informam o portão de execução (execGate, a partir de 12/2026) recebem esta opção; os "
+    "anteriores executam o ELF novo sem esperar o veredito."
+)
+_EXEC_GATE_RISKY_NOTE = (
+    "O estrito nega todo ELF novo (até 1 h por padrão) que nenhuma fonte conhece como bom e que não seja de pacote do "
+    "sistema: use só em servidores com binários fechados, depois de alguns dias em Avaliação, com a consulta "
+    "de reputação ligada e exceções (sha256_allow, exclusões do on-access) para diretórios de deploy e CI."
+)
+_EXEC_GATE_FAIL_CLOSED_NOTE = (
+    "Fail-closed: se a nuvem não responder no prazo (fora do ar, rede cortada), nenhum ELF novo roda no host. É um "
+    "segundo aceite, além do modo estrito: confirme que o host tolera isso."
+)
 _ML_RISKY_NOTE = (
-    "Em alerta, cada arquivo que o modelo julgar malicioso vira uma detecção. Comece pelo relatório num grupo piloto e "
-    "acompanhe o falso positivo antes de ampliar."
+    "Em alerta, cada arquivo que o modelo julgar malicioso vira uma detecção; em bloqueio (só ELF, com o aceite de "
+    "prevenção), o exec dele pode ser negado. Acompanhe o falso positivo num grupo piloto antes de ampliar."
 )
 
 
@@ -767,20 +821,25 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                 "id": "ml",
                 "label": "Aprendizado de máquina (ML estático)",
                 "help": "Um modelo assinado, entregue pelo canal de conteúdo, dá uma nota a cada executável que o "
-                "motor examina. O ML nunca bloqueia, encerra processo nem põe em quarentena: no máximo gera uma "
-                "detecção só de alerta, com a nota e o veredito do motor para o mesmo arquivo. As exceções são as do "
-                "antivírus (lista de permissão por SHA-256 e exclusões de caminho).",
+                "motor examina. O ML nunca encerra processo nem põe em quarentena. No Linux, em Bloqueio, o exec de "
+                "um ELF na faixa de bloqueio do modelo é negado, mas só com o aceite de prevenção desta política e "
+                "só quando o modelo publicado declara essa faixa como medida; fora disso a nota vira detecção só de "
+                "alerta (o modelo publicado hoje não declara: na prática, alerta). As exceções são as do antivírus "
+                "(lista de permissão por SHA-256 e exclusões de caminho).",
                 "fields": [
                     _f(
                         ["antimalware", "ml", "elf", "mode"],
                         "Linux: ML de executáveis ELF",
                         "Desligado: nada é calculado. Relatório: a nota vai como observação, sem detecção (use para "
                         "medir o falso positivo). Alerta: a nota acima do limiar do modelo vira detecção só de alerta "
-                        "(o acesso é liberado).",
+                        "(o acesso é liberado). Bloqueio (recomendado): com o aceite de prevenção, o agente recebe "
+                        "bloqueio e nega o exec na faixa de bloqueio do modelo, quando o modelo a declara medida; sem "
+                        "o aceite, o agente recebe alerta.",
                         "enum",
-                        options=[{"value": v, "label": label} for v, label in ML_MODES],
+                        options=[{"value": v, "label": label} for v, label in ML_ELF_MODES],
                         requires=["onaccess", "av"],
                         absent="off",
+                        advisory=True,
                         risky=True,
                         risky_note=_ML_RISKY_NOTE,
                         no_effect=_NO_EFFECT_ML,
@@ -798,6 +857,64 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         risky=True,
                         risky_note=_ML_RISKY_NOTE,
                         no_effect=_NO_EFFECT_ML,
+                    ),
+                    _f(
+                        ["antimalware", "exec_gate", "mode"],
+                        "Linux: ELF novo e desconhecido espera o veredito antes de executar",
+                        "Um ELF gravado há pouco (fora de pacote do sistema) espera o ML e a reputação da nuvem antes "
+                        "de rodar. Automático: com o aceite de prevenção, o que alguma fonte condena é negado; o "
+                        "desconhecido roda e é observado. Avaliação: só alerta. Estrito: o desconhecido também é "
+                        "negado — é o que barra uma amostra nova que ninguém conhece (o ML de ELF sozinho ainda não "
+                        "bloqueia: o modelo publicado não tem faixa de bloqueio medida). Sem o aceite de prevenção, "
+                        "os modos que negam só alertam.",
+                        "enum",
+                        options=[{"value": v, "label": label} for v, label in EXEC_GATE_MODES],
+                        requires=["onaccess", "av"],
+                        absent="auto",
+                        risky=True,
+                        risky_note=_EXEC_GATE_RISKY_NOTE,
+                        no_effect=_NO_EFFECT_EXEC_GATE,
+                    ),
+                    _f(
+                        ["antimalware", "exec_gate", "new_window_s"],
+                        'Janela de "novo"',
+                        "Idade máxima (maior entre mtime e ctime) para um ELF contar como novo.",
+                        "int",
+                        min=EXEC_GATE_NEW_WINDOW_S[0],
+                        max=EXEC_GATE_NEW_WINDOW_S[1],
+                        unit="s",
+                        absent=EXEC_GATE_DEFAULT["new_window_s"],
+                        no_effect=_NO_EFFECT_EXEC_GATE,
+                    ),
+                    _f(
+                        ["antimalware", "exec_gate", "cloud_timeout_ms"],
+                        "Prazo da reputação no exec",
+                        "Quanto o exec do ELF novo espera a resposta da nuvem.",
+                        "int",
+                        min=EXEC_GATE_CLOUD_TIMEOUT_MS[0],
+                        max=EXEC_GATE_CLOUD_TIMEOUT_MS[1],
+                        unit="ms",
+                        absent=EXEC_GATE_DEFAULT["cloud_timeout_ms"],
+                        no_effect=_NO_EFFECT_EXEC_GATE,
+                    ),
+                    _f(
+                        ["antimalware", "exec_gate", "on_timeout"],
+                        "Sem veredito no prazo",
+                        "O que fazer quando a nuvem não responde no prazo. Negar só vale no modo estrito.",
+                        "enum",
+                        options=[{"value": v, "label": label} for v, label in EXEC_GATE_ON_TIMEOUT],
+                        absent="allow",
+                        risky=True,
+                        risky_note=_EXEC_GATE_FAIL_CLOSED_NOTE,
+                        no_effect=_NO_EFFECT_EXEC_GATE,
+                    ),
+                    _f(
+                        ["antimalware", "exec_gate", "ml"],
+                        "ML de ELF antes do exec do novo",
+                        "O ML de ELF roda no exec do ELF novo mesmo com o ML da política desligado.",
+                        "bool",
+                        absent=True,
+                        no_effect=_NO_EFFECT_EXEC_GATE,
                     ),
                 ],
             },
@@ -2052,6 +2169,35 @@ def _scheduled_queries(value: Any) -> dict[str, Any]:
     return out
 
 
+def exec_gate_section(value: Any) -> dict[str, Any]:
+    """``antimalware.exec_gate`` validado com as faixas do agente (docs/contratos/exec-elf-novo.md §2 do agente):
+    ausente = os padrões (``auto``); ``on_timeout=block`` só com ``block_unknown_new`` (o agente recusaria o chunk)."""
+    if value is None:
+        return dict(EXEC_GATE_DEFAULT)
+    if not isinstance(value, dict):
+        raise PolicyContentError("antimalware.exec_gate must be an object")
+    unknown = set(value) - set(EXEC_GATE_DEFAULT)
+    if unknown:
+        raise PolicyContentError(f"antimalware.exec_gate: unknown field(s) {', '.join(sorted(unknown))}")
+    out = {**EXEC_GATE_DEFAULT, **value}
+    if out["mode"] not in EXEC_GATE_MODE_VALUES:
+        raise PolicyContentError(
+            f"antimalware.exec_gate.mode: {out['mode']!r} is not offered (use {', '.join(EXEC_GATE_MODE_VALUES)})"
+        )
+    ranges = (("new_window_s", EXEC_GATE_NEW_WINDOW_S), ("cloud_timeout_ms", EXEC_GATE_CLOUD_TIMEOUT_MS))
+    for key, (low, high) in ranges:
+        v = out[key]
+        if isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high:
+            raise PolicyContentError(f"antimalware.exec_gate.{key} must be an integer from {low} to {high}")
+    if out["on_timeout"] not in EXEC_GATE_ON_TIMEOUT_VALUES:
+        raise PolicyContentError("antimalware.exec_gate.on_timeout must be allow or block")
+    if out["on_timeout"] == "block" and out["mode"] != "block_unknown_new":
+        raise PolicyContentError("antimalware.exec_gate.on_timeout=block needs mode block_unknown_new")
+    if not isinstance(out["ml"], bool):
+        raise PolicyContentError("antimalware.exec_gate.ml must be true or false")
+    return out
+
+
 def normalise_content(policy_type: str, content: Any) -> dict[str, Any]:
     """Validate and return the explicit content stored for a version (raises ``PolicyContentError``)."""
     if policy_type not in RECOMMENDED:
@@ -2088,9 +2234,12 @@ def normalise_content(policy_type: str, content: Any) -> dict[str, Any]:
         # and shipped as their own chunk: the antimalware chunk keeps exactly what Linux agents parse.
         antimalware = merged["antimalware"]
         windows: Any = []
+        exec_gate: Any = None
         if isinstance(antimalware, dict):
             antimalware = dict(antimalware)
             windows = antimalware.pop("windows_on_demand_exclusions", [])
+            # PR D do agente: a plataforma guarda, o chunk nunca leva (``exec_gate_section``).
+            exec_gate = antimalware.pop("exec_gate", None)
         out["antimalware"] = normalise("antimalware", antimalware)
         if not isinstance(windows, list):
             raise PolicyContentError("antimalware.windows_on_demand_exclusions must be a list")
@@ -2116,21 +2265,25 @@ def normalise_content(policy_type: str, content: Any) -> dict[str, Any]:
         if isinstance(scheduled, dict) and not legacy_scheduled:
             for key in SCHEDULED_WINDOWS_OPTIONS:
                 scheduled.setdefault(key, False)
-        # ML (agent PR #112): guardado explícito, com os dois tipos; uma versão salva antes do campo continua igual
-        # (ponto fixo; ausente = desligado). ``block`` existe no chunk do ELF, mas não é oferecido nem aceito aqui.
-        if isinstance(sent, dict) and "ml" not in sent:
-            out["antimalware"].pop("ml", None)
-        else:
-            ml = out["antimalware"].get("ml") or {}
-            elf = {"mode": "off", "features": False, **(ml.get("elf") or {})}
-            pe = {"mode": "off", **(ml.get("pe") or {})}
-            for kind, section in (("elf", elf), ("pe", pe)):
-                if section["mode"] not in ML_MODE_VALUES:
-                    raise PolicyContentError(
-                        f"antimalware.ml.{kind}.mode: {section['mode']!r} is not offered "
-                        f"(use {', '.join(ML_MODE_VALUES)}; the ML only alerts)"
-                    )
-            out["antimalware"]["ml"] = {"elf": elf, "pe": pe}
+        # ML (agent PR #112): guardado explícito, com os dois tipos. ``block`` só no ELF (o agente Windows recusaria o
+        # chunk do PE). Sem ``ml`` no que foi enviado vale o recomendado (ELF em bloqueio), como em qualquer chave: um
+        # cliente que manda só parte de ``antimalware`` nunca desliga o ML sem querer. Por isso uma versão guardada
+        # antes do campo (ausente = desligado no agente, ``compiler._ml_members``) deixa de ser ponto fixo: reenviada
+        # pela console, ganha o ML recomendado, que aparece como mudança de risco (diff auditado) antes de publicar.
+        ml = out["antimalware"].get("ml") or {}
+        elf = {"mode": "off", "features": False, **(ml.get("elf") or {})}
+        pe = {"mode": "off", **(ml.get("pe") or {})}
+        for kind, section in (("elf", elf), ("pe", pe)):
+            offered = ML_MODES_BY_KIND[kind]
+            if section["mode"] not in offered:
+                raise PolicyContentError(
+                    f"antimalware.ml.{kind}.mode: {section['mode']!r} is not offered (use {', '.join(offered)})"
+                )
+        out["antimalware"]["ml"] = {"elf": elf, "pe": pe}
+        # PR D do agente (``exec_gate``): guardado explícito; uma versão salva antes do campo continua igual (ponto
+        # fixo; ausente = ``auto`` no agente).
+        if not (isinstance(sent, dict) and "exec_gate" not in sent):
+            out["antimalware"]["exec_gate"] = exec_gate_section(exec_gate)
         # ``intel_prevention`` is the platform's (C10), not the agent's: validated here, kept out of the chunk mirror.
         # Stored explicit like every setting: migration 0064 wrote ``false`` into every version stored before it, so a
         # partial ``reputation`` sent now takes the recommended value, as any other key does.
@@ -2142,6 +2295,13 @@ def normalise_content(policy_type: str, content: Any) -> dict[str, Any]:
         out["reputation"] = normalise("av_reputation", reputation)
         if not isinstance(intel_prevention, bool):
             raise PolicyContentError("reputation.intel_prevention must be true or false")
+        # Contrato exec-elf-novo §5/§9: o estrito com a nuvem desligada nega todo ELF novo fora de pacote.
+        gate = out["antimalware"].get("exec_gate")
+        lookup = out["reputation"].get("lookup") if isinstance(out["reputation"].get("lookup"), dict) else {}
+        if isinstance(gate, dict) and gate.get("mode") == "block_unknown_new" and not lookup.get("enabled"):
+            raise PolicyContentError(
+                "antimalware.exec_gate.mode block_unknown_new needs reputation.lookup.enabled (cloud lookup on)"
+            )
         out["reputation"][INTEL_PREVENTION] = intel_prevention
         out["updating"] = normalise("updating", merged["updating"])
         out["self_protection"] = normalise("self_protection", merged["self_protection"])
@@ -2236,6 +2396,8 @@ def chunks_for(policy_type: str, content: dict[str, Any], source: str = "") -> d
             }
         # O ML vai só no chunk de quem anuncia ``<policy antimalwareMl>`` (``compiler.antimalware_ref``).
         antimalware.pop("ml", None)
+        # O ``exec_gate`` (PR D do agente) é só da plataforma até o agente anunciar (``compiler.exec_gate_announced``).
+        antimalware.pop("exec_gate", None)
         flags = dict(content["flags"])
         # A version stored before the acceptance flag existed keeps the prevention it asks for.
         flags.setdefault(PREVENTION_OPT_IN, True)

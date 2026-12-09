@@ -89,11 +89,17 @@ próprios).
 | Evento (`av_events`, `trigger=ransomguard`) | O que a plataforma faz |
 |---|---|
 | `ransomware_suspect` | Nada nos alertas: evento pesquisável no Data Lake (`ev_av`: `kind`, `rg_*`, `process_guid`…). |
-| `ransomware_detected` | Um alerta **HIGH** por `(dispositivo, rg_detection_id)` (`external_id` `ransomware:<id>`, política `openedr.ransomguard`, MITRE T1486). `result=contain`: "Ransomware contido: …"; `audit`: "Ransomware detectado (só auditoria): …". |
+| `ransomware_detected` | Um alerta por `(dispositivo, rg_detection_id)` (`external_id` `ransomware:<id>`, política `openedr.ransomguard`, MITRE T1486). `result=contain` é o **pedido** de contenção: "Ransomware detectado: bloqueio pedido, contenção não confirmada: …" (HIGH) até a confirmação (seção 2.1); `audit`: "Ransomware detectado (só auditoria): …". |
 | `ransomware_extended` | Atualiza esse alerta: arquivos e processos novos somados (até 64 arquivos guardados), `files_total`; **reabre** o alerta se estava encerrado (auditado `alert.reopen`). |
-| `ransomware_suppressed` / `ransomware_cleared` | Atualiza o estado do alerta (`suppressed`, `cleared`). |
+| `ransomware_suppressed` / `ransomware_cleared` | `suppressed` vira o estado; `cleared` fica em `lifecycle` (o fim da detecção no agente não diz nada sobre a contenção). |
 | `ransomware_response` | Anexa o resultado do rollback (as 8 últimas respostas): `result` (`done`/`partial`/`failed`), `rg_rollback`, `rg_restored`, `rg_removed`, `rg_conflicts`, `rg_unrecoverable`, `rg_restore_failed`, `rg_rollback_steps` (passo, caminho, resultado), `rg_blocked_ips`, `rg_warnings`, falhas de kill e de bloqueio. |
 
+* `detections` `RESPONSE:openedr.ransomguard` (o relatório de kill do sensor, `mortos=[…] recusados=[pid:motivo…]`):
+  vira o seu próprio alerta com o que a resposta **fez** ("Resposta ativa falhou: nenhum processo encerrado (… N já
+  tinham saído)", crítico; "Resposta ativa: N processo(s) encerrado(s)") e é ligado ao alerta da detecção
+  (`summary.ransomware_alert_id`) pelo `detection_id` (quando o agente mandar), pelo pid ou pela ameaça, em qualquer
+  ordem de chegada (os dois vêm em feeds e lotes diferentes). Vale para todo `RESPONSE:<regra>`: `mortos=[]` nunca
+  aparece como sucesso.
 * Atualização nunca cria alerta. Atualização cuja detecção não tem alerta (perdida ou ainda não recebida) fica só
   no Data Lake, com log.
 * **Idempotência:** evento reentregue (mesmo `event_id` do agente) não muda nada; o alerta guarda os ids aplicados.
@@ -104,6 +110,61 @@ próprios).
 * A lista de alertas leva as colunas planas (`rg_detection_id`, `rg_mode`, `rg_algorithms`, `rg_files_total`,
   `rg_state`, `rg_response`); o detalhe completo (`ransomware`: processos, arquivos, respostas) só vem no detalhe
   do alerta.
+
+### 2.1 Estado honesto da contenção
+
+Laboratório ubuntu24, 2026-12-09: a console disse "Ransomware contido / rolled_back" com `killed=0`, `restored=0`,
+50 processos que "já tinham saído" e todo passo do rollback pulado, enquanto o ataque seguia. Desde então o estado é
+avaliado pela plataforma (`alerts.ransom_assess`) a cada fato novo, em qualquer ordem, a partir de:
+
+* relatórios de kill do sensor (acima), inclusive o re-kill da vigia (`OpenEDR.Ransom.Rekill`, ligado à detecção mais
+  recente do dispositivo): `mortos`, recusas (`gone`/`reused` = já tinha saído; `alive_after_kill` e o resto = vivo),
+  `truncado` (do relatório mais recente) e `contidos_no_kernel=[…]` (agente PR B #226; mostrado na tabela);
+* `ransomware_response`: `rg_killed` (vivo no início da resposta e morto no fim), `rg_kill_failed` (vivos), o aviso
+  "N processo(s) da detecção já tinham saído", contadores e passos do rollback;
+* atividade do grupo depois do kill: `ransomware_extended` de **destruição** (com o motivo "arquivo(s) de sistema
+  destruído(s), sem cópia" somado em `system_destroyed`). O `ransomware_extended` de **lote da lista de contenção**
+  (agente PR B: mesmo `rg_detection_id`, `threat_name=OpenEDR.Ransom.Extended`, `rg_reason` "lista de contenção da
+  detecção N: lote i/n") só acrescenta atores a casar com os relatórios de kill; nunca conta como atividade.
+
+| Estado (`summary.ransomware.state`) | Quando | Gravidade |
+|---|---|---|
+| `detected` | bloqueio pedido, nada confirmado ainda | alta |
+| `containment_failed` | nenhum processo do ataque encerrado (já tinham saído, recusa, kill não permitido), o grupo agiu mais de 5 s depois do último encerramento, ou seguiu agindo 30 s depois da detecção sem nenhuma confirmação | **crítica** |
+| `containment_partial` | algum encerrado, mas outro seguiu vivo, ou o agente disse que a lista foi truncada | **crítica** |
+| `contained` | ≥ 1 encerrado, nenhum vivo e nenhuma atividade depois | alta |
+| `rolled_back` | contido, e o rollback restaurou sem perdas nem falhas | alta |
+| `partially_rolled_back` | contido, rollback restaurou parte (sem cópia, conflito, falha) | alta |
+| `irreversible` | contido, mas nada restaurado e algo perdido (passos pulados/falhos, arquivo de sistema sem cópia) | **crítica** |
+| `audit` / `suppressed` | política só audita / programas liberados | alta |
+
+* O porquê vai em `summary.ransomware.why` (pt-BR) e aparece no topo do cartão; `containment` e `recovery` são as
+  duas dimensões (a console mostra a recuperação como selo mesmo quando a contenção falhou).
+* A gravidade só sobe sozinha (nunca é rebaixada pela plataforma); o título acompanha o estado; a mudança vai ao
+  histórico do alerta e, se o alerta está num caso, ao caso (`containment_changed`; caso automático sobe a
+  prioridade, `priority_changed`).
+* `summary.contained` é `true` só com contenção confirmada. Alertas gravados antes (sem `containment`) aparecem na
+  console como "Bloqueio pedido (contenção não verificada)" e são reavaliados no próximo evento da detecção.
+* Agente PR B (#226): no `ransomware_detected`, `processes` são só os atores (o gatilho primeiro) e o `pid` é quem
+  fechou o gatilho (`summary.ransomware.actor`). Nenhuma coluna `rg_*` nova. Agente anterior: a lista pode ter
+  processos que não eram o atacante (no laboratório, os 16 escritores do preparo), sem `contidos_no_kernel`; tudo o
+  mais é lido igual.
+
+### 2.2 Sensor fora durante o incidente
+
+Com um alerta de ransomware ou de adulteração do agente (`SENSOR-TAMPER-*`) aberto, alto ou crítico e visto nas
+últimas 6 h:
+
+* o `computerStatus` com `sensorHealth state=disconnected` (ou `never_connected`), ou um reinício planejado
+  (`services@sensorPlannedRestarts` subiu desde o status anterior), gera na
+  hora o alerta da plataforma `SENSOR-OUT-DURING-INCIDENT` ("Sensor fora durante incidente aberto …", crítico; um por
+  incidente, boot do sensor e tipo), ligado ao caso do incidente e anotado no alerta do incidente
+  (`sensor_out_*`, histórico) — sem esperar o `SENSOR-DOWN` do agente (que só sai depois da janela de 300 s do
+  reinício planejado) nem o `SENSOR-SILENCED` (10 min, e só quando o agentd para de falar);
+* `SENSOR-DOWN` (motivos novos do PR A #227: `reexec_failed`, `exec_failed`, `spawn_failed`), `SENSOR-RESTART-FAILED`
+  (PR A: o reinício planejado não voltou; `componente=agentd|sensor`, `motivo=…`) e a parada não autorizada viram
+  críticos com o sufixo "— durante incidente aberto" e `summary.incident_alert_id`;
+* `SENSOR-TAMPER-POLICY` (PR A: política ou estado do agente adulterados) é sempre crítico.
 
 **Data Lake:** a migração 0009 do ClickHouse acrescenta ao `ev_av` as colunas pesquisáveis (`rg_detection_id`,
 `rg_group`, `rg_mode`, `rg_algorithms`, `rg_files_total`, `rg_remote_clients`, `rg_reason`, `process_guid`,
@@ -140,6 +201,11 @@ proteção contra ameaças dele com `mode=audit`; acompanhe os alertas, inclua e
 reescrevem em massa (destinos de backup em `exclusions.path_prefixes`, nunca árvores de sistema inteiras) e depois
 volte a `mode=block`. Host com "Bloqueio desativado neste host até atualizar o agente": atualize o agente. Para voltar atrás: publique a versão anterior (ou `mode=off`); o agente
 aplica na próxima busca da política (o push o acorda); sem o chunk, ou com `off`, o motor para.
+
+**Contenção falhou ou parcial (crítico).** O agente pediu o bloqueio, mas nenhum processo do ataque foi encerrado,
+ou o grupo seguiu agindo. Leia o porquê no topo do cartão e a tabela "Encerramento pelo sensor". Isole o host (se o
+isolamento falhar, desligue a rede pelo hipervisor), encerre o processo pela resposta remota se o sensor estiver no
+ar e trate o host como comprometido; com "Sensor fora durante o incidente", não há mais detecção nem contenção.
 
 **Ataque contido.** Abra o alerta. Confira os processos, a linhagem (quem iniciou) e os arquivos. Se a resposta
 diz `partial` ou lista conflitos, arquivos sem cópia ou falhas, isole o host se for preciso e use **Refazer

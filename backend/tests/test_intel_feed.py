@@ -853,3 +853,146 @@ def test_console_status_verdict_and_gauges(api, gw, org):
     _intel_gauges()
     assert REGISTRY.get_sample_value("openedr_intel_feed", {"what": "seq"}) == 5.0
     assert REGISTRY.get_sample_value("openedr_intel_feed", {"what": "entries"}) == 2.0
+
+
+# ------------------------------------------------------------------- prevention before execution (av_blocklist)
+# The lookup is asynchronous (a cache miss lets the first exec run): the feed's malware entries also go in the
+# av_blocklist chunk, which the on-access checks before the exec. Synthetic hashes only: no real sample's hash is ever
+# written here (a known hash would let a lab rerun of that sample pass for the wrong reason).
+
+
+@pytest.fixture
+def blocking_org(api, gw):
+    from tests.test_policies import ALL_KINDS, report_status
+
+    tenant = make_tenant()
+    _, a1 = make_user(tenant, "admin")
+    with session_scope() as db:
+        ensure_base_policies(db, tenant)
+    device = enroll(gw, make_enrollment_token(tenant), hostname="exec-1")
+    report_status(gw, device, kinds=ALL_KINDS + ",av_reputation,av_blocklist")
+    return {"tenant": tenant, "a1": login(api, a1), "device": device}
+
+
+def _recompile(tenant: uuid.UUID) -> None:
+    from openedr.policy import compiler
+
+    with session_scope() as db:
+        compiler.compile_tenant(db, tenant)
+
+
+def _blocklist(device: dict[str, Any]) -> list[dict[str, str]]:
+    from openedr.models import DevicePolicy
+
+    with session_scope() as db:
+        manifest = db.get(DevicePolicy, uuid.UUID(device["device_id"]))
+        ref = next(c for c in manifest.chunks if c["kind"] == "av_blocklist")
+        return json.loads(db.get(PolicyChunk, ref["sha256"]).content)["sha256_block"]
+
+
+def test_the_feed_malware_reaches_the_blocklist_only_with_intel_prevention(api, gw, blocking_org):
+    org = blocking_org
+    assert _blocklist(org["device"]) == []
+    malware, pua = "ab" * 32, "cd" * 32
+    env = envelope(manifest(1, entries=(entry(malware, name="Linux/Teste.Ransom"), entry(pua, "pua"))))
+    assert _process(env).outcome == "applied"
+    _recompile(org["tenant"])
+    # on in the base policy (recommended): the malware entry, with its name; a PUA never blocks here
+    assert _blocklist(org["device"]) == [{"sha256": malware, "name": "Linux/Teste.Ransom"}]
+    view = api.get(f"/api/devices/{org['device']['device_id']}/effective-policies", headers=auth(org["a1"])).json()
+    assert view["blocklist"]["from_intel_feed"] == 1 and view["blocklist"]["intel_prevention"] is True
+    # off (and absent: a version stored before the option): alert only, nothing in the list
+    for on in (False, None):
+        _set_prevention(org["tenant"], on)
+        _recompile(org["tenant"])
+        assert _blocklist(org["device"]) == []
+    _set_prevention(org["tenant"], True)
+    _recompile(org["tenant"])
+    assert [e["sha256"] for e in _blocklist(org["device"])] == [malware]
+    # the tenant's exception: an active allow entry takes the feed's hash out (compiled at once)
+    r = api.post(
+        "/api/reputation/hashes",
+        json={"sha256": malware, "list": "allow", "comment": "FP-7"},
+        headers=auth(org["a1"]),
+    )
+    assert r.status_code == 201 and r.json()["state"] == "active", r.text
+    assert _blocklist(org["device"]) == []
+    view = api.get(f"/api/devices/{org['device']['device_id']}/effective-policies", headers=auth(org["a1"])).json()
+    assert view["blocklist"]["intel_feed_excepted"] == 1 and view["blocklist"]["from_intel_feed"] == 0
+    assert api.delete(f"/api/reputation/hashes/{r.json()['id']}", headers=auth(org["a1"])).status_code == 200
+    assert [e["sha256"] for e in _blocklist(org["device"])] == [malware]  # removing the exception blocks again
+    # the tenant's own block entry of the same hash wins (its name; never twice)
+    r = api.post(
+        "/api/reputation/hashes",
+        json={"sha256": malware, "list": "block", "comment": "INC-7", "name": "Local"},
+        headers=auth(org["a1"]),
+    )
+    assert r.status_code == 201, r.text
+    assert _blocklist(org["device"]) == [{"sha256": malware, "name": "Local"}]
+
+
+def test_a_suspended_or_turned_off_feed_leaves_the_blocklist(gw, blocking_org, monkeypatch, feed_env):
+    org = blocking_org
+    malware = "ef" * 32
+    assert _process(envelope(manifest(1, entries=(entry(malware),)))).outcome == "applied"
+    _recompile(org["tenant"])
+    assert [e["sha256"] for e in _blocklist(org["device"])] == [malware]
+    assert _process(envelope(manifest(2, "delta", suspended=True))).outcome == "applied"
+    _recompile(org["tenant"])
+    assert _blocklist(org["device"]) == []
+    assert _process(envelope(manifest(3, "delta"))).outcome == "applied"
+    _recompile(org["tenant"])
+    assert [e["sha256"] for e in _blocklist(org["device"])] == [malware]
+    monkeypatch.setattr(feed_env, "intel_feed_enabled", False)
+    _recompile(org["tenant"])
+    assert _blocklist(org["device"]) == []
+
+
+def test_refresh_blocklists_recompiles_only_when_what_the_feed_blocks_changes(gw, blocking_org):
+    org = blocking_org
+    malware = "12" * 32
+    assert _process(envelope(manifest(1, entries=(entry(malware),)))).outcome == "applied"
+    assert feed.refresh_blocklists() is not None  # the digest changed: every tenant recompiled
+    assert [e["sha256"] for e in _blocklist(org["device"])] == [malware]
+    assert _state().block_digest
+    assert feed.refresh_blocklists() is None  # nothing changed: no recompilation
+    # a delta that only adds a PUA changes nothing in the block lists
+    assert _process(envelope(manifest(2, "delta", entries=(entry("34" * 32, "pua"),)))).outcome == "applied"
+    assert feed.refresh_blocklists() is None
+    # the entry removed: out of the list at the next cycle
+    assert _process(envelope(manifest(3, "delta", removals=(malware,)))).outcome == "applied"
+    assert feed.refresh_blocklists() is not None
+    assert _blocklist(org["device"]) == []
+
+
+def test_blocklist_chunk_order_exceptions_and_cap(monkeypatch):
+    """Pure: the tenant's entries first (they keep their place under the cap), then the feed's; the exclusions
+    policy's ``sha256_allow`` and the tenant's allow entries are exceptions; PUA never comes from the feed."""
+    from openedr.policy import compiler
+
+    now = utc_now()
+    tenant = tuple(compiler.BlockEntry(h * 32, None, now) for h in ("01", "02"))
+    feed_entries = tuple(compiler.BlockEntry(h * 32, "Feed", now, "intel_feed") for h in ("03", "04", "05", "02"))
+    blocklist = compiler.Blocklist(tenant, "d", feed_entries, frozenset({"04" * 32}))
+    tp = {"reputation": {T.INTEL_PREVENTION: True}}
+    exclusions = {"allowlists": {"sha256_allow": ["05" * 32]}}
+    resolved = {
+        "threat_protection": compiler.Resolved("threat_protection", uuid.uuid4(), "p", True, 1, tp, None, []),
+        "exclusions": compiler.Resolved("exclusions", uuid.uuid4(), "e", True, 1, exclusions, None, []),
+    }
+    chunk, stats = compiler.blocklist_chunk(blocklist, resolved)
+    assert [e["sha256"] for e in chunk["sha256_block"]] == ["01" * 32, "02" * 32, "03" * 32]
+    assert (stats.entries, stats.from_intel_feed, stats.intel_feed_excepted, stats.excluded_by_allowlist) == (
+        3,
+        1,
+        1,
+        1,
+    )
+    off = {
+        **resolved,
+        "threat_protection": compiler.Resolved("threat_protection", uuid.uuid4(), "p", True, 1, {}, None, []),
+    }
+    assert [e["sha256"] for e in compiler.blocklist_chunk(blocklist, off)[0]["sha256_block"]] == ["01" * 32, "02" * 32]
+    monkeypatch.setattr(compiler, "MAX_BLOCKLIST_ENTRIES", 2)
+    chunk, stats = compiler.blocklist_chunk(blocklist, resolved)
+    assert [e["sha256"] for e in chunk["sha256_block"]] == ["01" * 32, "02" * 32] and stats.capped == 1

@@ -380,8 +380,23 @@ política de proteção contra ameaças:
   publicação espera a aprovação dele, como as outras opções de proteção;
 - **ligada** na política recomendada (toda política nova e a base de um tenant novo); a migração 0064 gravou
   **desligada** em todas as versões já existentes (adesão). Desligada aparece como "Não recomendado";
-- é da plataforma: o chunk `av_reputation` do agente nunca a leva (o esquema do agente é estrito) e nada muda
-  nos dispositivos quando ela muda; o efeito é só a nota que o lookup devolve.
+- é da plataforma: o chunk `av_reputation` do agente nunca a leva (o esquema do agente é estrito). Desde a
+  migração 0073 ela também decide se as entradas `malware` do pacote entram na `av_blocklist` do dispositivo (§6.10):
+  mudar a opção recompila os dispositivos como qualquer publicação.
+
+### 6.10 Prevenção antes da execução: o pacote na `av_blocklist` (migração 0073)
+
+O lookup não segura o exec: num cache vazio o agente libera a primeira execução e o veredito chega depois. Por isso,
+nas mesmas condições da linha "prevenção" do §6.4, as entradas **`malware`** do pacote vão também na `av_blocklist` do
+dispositivo (o on-access confere antes do exec, inclusive offline). `pua` nunca vai. Primeiro as entradas de bloqueio do
+próprio tenant (o nome dele vale), depois as do pacote, das mais novas, dentro do teto do chunk (10 000 / 1 MiB).
+**Exceção do tenant:** `sha256_allow` da política de exclusões e as entradas de permissão ativas da página de
+reputação (incluir, aprovar, remover ou vencer uma permissão recompila o tenant). **Proveniência:** o chunk leva só hash e
+nome; a plataforma sabe a origem (`tenant` ou `intel_feed`) e mostra na política efetiva do dispositivo quantos hashes
+vieram do pacote e quantos a empresa excetuou. O serviço `intel-feed`, ao fim de cada ciclo (e o `openedr intel import`
+depois de um pacote aplicado), recompila os tenants quando o que o pacote bloqueia mudou
+(`intel_feed_state.block_digest`). Processo de publicação de uma ameaça conhecida: `docs/features/reputation.md`
+("Publishing a known threat"). Nenhum hash vem embutido na plataforma.
 
 ### 6.6 Correlação retrospectiva (C6) e auditoria
 
@@ -421,6 +436,6 @@ política de proteção contra ameaças:
 - Até a chave real existir, `DEFAULT_PUBKEYS` está vazio: todo pacote é recusado (`no_trusted_key`) e o ciclo
   fica parado, salvo com `OPENEDR_INTEL_FEED_PUBKEYS`. A troca de chave entra numa versão da plataforma (a nova
   antes, a antiga sai depois) ou pela variável.
-- O pacote no agente offline (chunk com subconjunto, ADR §3) fica para depois: a prevenção global passa pelo
-  lookup, que o on-access não espera.
+- O pacote no agente offline: desde a migração 0073 as entradas `malware` vão na `av_blocklist` (§6.10), até o teto
+  do chunk; acima dele só o lookup (que o on-access não espera) cobre as mais antigas.
 - A importação pelo console (upload) não existe: o modo C é só pela linha de comando.

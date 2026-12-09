@@ -505,7 +505,18 @@ INTEGRITY_ERRORS = (
     "io",
 )
 # Why the sensor went down, as agentd read it from systemd (contract §14.4, the SENSOR-DOWN alert).
-DOWN_REASONS = ("stopped", "killed", "failed", "start-limit-hit", "unresponsive", "unknown")
+DOWN_REASONS = (
+    "stopped",
+    "killed",
+    "failed",
+    "start-limit-hit",
+    "unresponsive",
+    # agent PR A (#227): the sensor could not be started again (re-exec of a planned restart, exec, systemd spawn)
+    "reexec_failed",
+    "exec_failed",
+    "spawn_failed",
+    "unknown",
+)
 
 
 @dataclass(frozen=True)

@@ -454,8 +454,28 @@ export interface EffectivePolicies {
    * turned into audit without rollback for this host (Linux agent without the safe engine). */
   ransomguard?: { safe_engine: number; downgraded: boolean };
   /** The av_blocklist chunk compiled for this device (W3.7): active block entries, minus the hashes its
-   * exclusions policy allows, capped at the agent's limit (newest kept). */
-  blocklist?: { entries: number; excluded_by_allowlist: number; capped: number };
+   * exclusions policy allows, capped at the agent's limit (newest kept). `from_intel_feed`: of those, the ones from
+   * the SEGARK global feed (the threat protection policy applies `intel_prevention`); `intel_feed_excepted`: feed
+   * entries left out by the tenant's allow entries. Absent from older APIs. */
+  blocklist?: {
+    entries: number;
+    excluded_by_allowlist: number;
+    capped: number;
+    from_intel_feed?: number;
+    intel_feed_excepted?: number;
+    intel_prevention?: boolean;
+  };
+  /** Linux ELF ML: the policy's mode, what the agent receives (`block` without the prevention acceptance goes as
+   * `alert`; null when the agent does not announce the ML) and whether the agent announces it. */
+  ml_elf?: { policy_mode: string; sent_mode: string | null; announced: boolean; downgraded: boolean } | null;
+  /** Exec gate of a new ELF (agent PR D, exec-elf-novo.md): `effective_mode` is null when the agent does not announce it. */
+  exec_gate?: {
+    policy_mode: string;
+    effective_mode: string | null;
+    announced: boolean;
+    sent: boolean;
+    on_timeout: string;
+  } | null;
 }
 
 export interface PolicyImpact {

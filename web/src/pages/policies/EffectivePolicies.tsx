@@ -1,6 +1,6 @@
 /** Effective policy per type on one device: the one assigned and the one the agent applied. */
 import { Link } from 'react-router';
-import { policiesApi, type EffectiveType } from '../../api/policies';
+import { policiesApi, type EffectivePolicies, type EffectiveType } from '../../api/policies';
 import { DeviceTypeBadge } from '../../components/policy/PolicyBadges';
 import { Badge, Card, Loadable, Mono, Time, type Tone } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
@@ -37,6 +37,66 @@ function Why({ t }: { t: EffectiveType }) {
 
 function Rev({ value }: { value: string | null }) {
   return value ? <Mono>{value}</Mono> : <span className="muted">—</span>;
+}
+
+const ML_SENT_LABEL: Record<string, string> = {
+  off: 'desligado',
+  report: 'relatório',
+  alert: 'alerta',
+  block: 'bloqueio',
+};
+
+/** What the ELF ML of the policy becomes on this host. Never promises a block: `block` denies the exec only with the
+ * prevention acceptance and only in the model's measured block band (the model published today alerts). */
+function MlElfNote({ ml }: { ml: NonNullable<EffectivePolicies['ml_elf']> }) {
+  if (!ml.announced) {
+    return ml.policy_mode !== 'off' ? (
+      <p className="muted small">
+        ML de executáveis ELF: o agente deste host não informa o ML pela política e segue com o ML desligado.
+      </p>
+    ) : null;
+  }
+  const sent = ML_SENT_LABEL[ml.sent_mode ?? 'off'] ?? ml.sent_mode;
+  return (
+    <p className={ml.downgraded ? 'state state-warning' : 'muted small'} role={ml.downgraded ? 'status' : undefined}>
+      ML de executáveis ELF: o agente recebe <strong>{sent}</strong>
+      {ml.downgraded
+        ? '. A política pede bloqueio, mas falta o aceite de prevenção: o agente só alerta.'
+        : ml.sent_mode === 'block'
+          ? ' (nega o exec só na faixa de bloqueio que o modelo publicado declarar medida; sem ela, alerta).'
+          : '.'}
+    </p>
+  );
+}
+
+const EXEC_GATE_LABEL: Record<string, string> = {
+  off: 'desligado',
+  alert: 'avaliação (só alerta)',
+  block_on_malicious: 'nega o condenado (o ELF novo desconhecido roda e é observado)',
+  block_unknown_new: 'estrito (nega o ELF novo desconhecido)',
+};
+
+/** What the exec gate (a new ELF waits for a verdict) is on this host: the agent's effective mode, never a promise. */
+function ExecGateNote({ gate }: { gate: NonNullable<EffectivePolicies['exec_gate']> }) {
+  if (!gate.announced) {
+    return (
+      <p className="muted small">
+        ELF novo antes de executar: o agente deste host não informa o portão de execução e executa o ELF novo sem
+        esperar o veredito.
+      </p>
+    );
+  }
+  const mode = gate.effective_mode ?? 'off';
+  const downgraded = mode === 'alert' && ['block_on_malicious', 'block_unknown_new'].includes(gate.policy_mode);
+  return (
+    <p className={downgraded ? 'state state-warning' : 'muted small'} role={downgraded ? 'status' : undefined}>
+      ELF novo antes de executar: <strong>{EXEC_GATE_LABEL[mode] ?? mode}</strong>
+      {downgraded ? '. A política pede bloqueio, mas falta o aceite de prevenção: o agente só alerta.' : null}
+      {mode === 'block_unknown_new' && gate.on_timeout === 'block'
+        ? ' Sem veredito no prazo, o exec é negado (fail-closed).'
+        : null}
+    </p>
+  );
 }
 
 export function EffectivePoliciesPanel({ deviceId }: { deviceId: string }) {
@@ -114,10 +174,18 @@ export function EffectivePoliciesPanel({ deviceId }: { deviceId: string }) {
                 {d.blocklist.capped
                   ? `; ${plural(d.blocklist.capped, 'mais antigo', 'mais antigos')} fora do limite do agente (10 000 entradas)`
                   : ''}
+                {d.blocklist.from_intel_feed
+                  ? `; ${plural(d.blocklist.from_intel_feed, 'vem', 'vêm')} do pacote global de inteligência da SEGARK`
+                  : ''}
+                {d.blocklist.intel_feed_excepted
+                  ? `; ${plural(d.blocklist.intel_feed_excepted, 'hash do pacote global omitido', 'hashes do pacote global omitidos')} por permissão da empresa`
+                  : ''}
                 .{' '}
                 <Link to="/reputation">Reputação de arquivos</Link>
               </p>
             ) : null}
+            {d.ml_elf ? <MlElfNote ml={d.ml_elf} /> : null}
+            {d.exec_gate ? <ExecGateNote gate={d.exec_gate} /> : null}
             <div className="table-wrap">
               <CardTable className="table table-compact">
                 <caption className="sr-only">Política efetiva por tipo</caption>
