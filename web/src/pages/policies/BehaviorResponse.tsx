@@ -332,7 +332,7 @@ function ResponseForm({
       {created ? (
         <div className="stack">
           <p>
-            <strong>Passo 2: publicar a v{created.version}.</strong> Só os agentes que leem a v3 do chunk recebem a resposta;
+            <strong>Passo 2: publicar a v{created.version}.</strong> Só os agentes que já aplicam a resposta automática recebem esta parte;
             os demais seguem sem ela.
           </p>
           {created.risky_changes.length && secondApproval ? (
@@ -398,7 +398,7 @@ function DevicesCard({ status: s }: { status: ResponseStatus }) {
             <thead>
               <tr>
                 <th>Dispositivo</th>
-                <th>Versão do chunk</th>
+                <th>Versão da política</th>
                 <th>Portão</th>
                 <th>Propostas / recusadas / dry-run / executadas</th>
                 <th>Recusas por motivo</th>

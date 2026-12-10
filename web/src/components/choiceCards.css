@@ -1,0 +1,53 @@
+.choice-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-cards legend {
+  margin-bottom: var(--space-1);
+  font-weight: var(--fw-semibold);
+}
+
+.choice-cards label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 24px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.choice-cards label:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.choice-cards label:has(input:focus-visible) {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 2px;
+}
+
+.choice-cards label.is-disabled {
+  opacity: var(--disabled-opacity, 0.55);
+  cursor: not-allowed;
+}
+
+.choice-cards input {
+  margin-top: 0.2rem;
+}
+
+/* Shared: a radio group shown as cards (AccessDialog, the device_control exception dialog). */
+.choice-cards-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.choice-cards-row label {
+  flex: 1 1 9rem;
+}

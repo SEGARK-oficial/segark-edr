@@ -1,29 +1,73 @@
 /** "Configurações": the settings form of one policy, generated from the type metadata. */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import {
   policiesApi,
+  type FieldMeta,
   type PolicyContent,
   type PolicyDetail,
   type PolicyTypeMeta,
   type Platform,
   type Requirement,
 } from '../../api/policies';
+import { useHelpTip } from '../../components/HelpTip';
+import { Icon } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { useNotify } from '../../components/Notices';
-import { LinuxMark, PlatformBadges, WindowsMark } from '../../components/policy/PolicyBadges';
+import { LinuxMark, WindowsMark } from '../../components/policy/PolicyBadges';
 import { Badge, Button, Card, Field, InlineError, KeyValue, Loadable } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { NavigationGuard } from '../../components/NavigationGuard';
-import { allFields, clone, countDeviations, deepEqual, validateContent, weakenings } from './content';
+import { allFields, clone, countDeviations, deepEqual, fieldDeviates, validateContent, weakenings } from './content';
 import { FieldRow } from './fields';
 import { controlContentIssues } from './controlContent';
 import { DowngradeNotice } from './controlFields';
 import { plural } from '../../lib/format';
 
-type PlatformFilter = 'all' | Platform;
+const PLATFORM_NAME: Record<Platform, string> = { windows: 'Windows', linux: 'Linux' };
 
-function applies(platforms: Platform[] | undefined, filter: PlatformFilter): boolean {
-  return filter === 'all' || !platforms || platforms.length === 0 || platforms.includes(filter);
+function fieldPlatforms(platforms: Platform[] | undefined): Platform[] {
+  return platforms && platforms.length ? platforms : ['linux', 'windows'];
+}
+
+/** Systems that have at least one setting in this policy type, Windows first. */
+function typePlatforms(meta: PolicyTypeMeta): Platform[] {
+  const seen = new Set(allFields(meta).flatMap((f) => fieldPlatforms(f.platforms)));
+  return (['windows', 'linux'] as Platform[]).filter((p) => seen.has(p));
+}
+
+/**
+ * The system the editor opens on: the one with more hosts under this policy now (the operator edits for the machines
+ * they have); with none yet, Windows for workstations and Linux for servers.
+ */
+function defaultPlatform(policy: PolicyDetail, available: Platform[]): Platform {
+  if (available.length === 1) return available[0];
+  const counts = policy.devices;
+  if (counts && counts.total > 0) return counts.windows >= counts.linux ? 'windows' : 'linux';
+  return policy.device_type === 'workstation' ? 'windows' : 'linux';
+}
+
+/** The `no_effect` notes of a section shown once (several fields of a section often share the same note). */
+function sharedNotes(fields: FieldMeta[]): { text: string; labels: string[] }[] {
+  const byText = new Map<string, string[]>();
+  for (const f of fields) {
+    if (!f.no_effect) continue;
+    byText.set(f.no_effect, [...(byText.get(f.no_effect) ?? []), f.label]);
+  }
+  return [...byText.entries()].map(([text, labels]) => ({ text, labels }));
+}
+
+function SectionHead({ title, help }: { title: string; help: string }) {
+  const tip = useHelpTip(title);
+  return (
+    <div className="pol-section-head">
+      <h3 className="pol-section-title">
+        {title}
+        {help ? tip.button : null}
+      </h3>
+      {help ? tip.panel(<p>{help}</p>) : null}
+    </div>
+  );
 }
 
 export function PolicyForm({
@@ -53,7 +97,20 @@ export function PolicyForm({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [platform, setPlatform] = useState<PlatformFilter>('all');
+  const available = typePlatforms(meta);
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('os');
+  const platform: Platform =
+    requested === 'windows' || requested === 'linux'
+      ? available.includes(requested)
+        ? requested
+        : defaultPlatform(policy, available)
+      : defaultPlatform(policy, available);
+  const setPlatform = (next: Platform) => {
+    const q = new URLSearchParams(params);
+    q.set('os', next);
+    setParams(q, { replace: true });
+  };
   const needsCatalog = allFields(meta).some((f) => f.type === 'scheduled_queries');
   const catalog = useAsync((signal) => policiesApi.scheduledQueries(signal), [], { enabled: needsCatalog });
 
@@ -117,8 +174,12 @@ export function PolicyForm({
   };
 
   const sections = meta.sections
-    .map((s) => ({ ...s, fields: s.fields.filter((f) => applies(f.platforms, platform)) }))
+    .map((s) => ({ ...s, fields: s.fields.filter((f) => fieldPlatforms(f.platforms).includes(platform)) }))
     .filter((s) => s.fields.length > 0);
+  const other = available.find((p) => p !== platform);
+  const hidden = other
+    ? allFields(meta).filter((f) => !fieldPlatforms(f.platforms).includes(platform) && fieldDeviates(f, content)).length
+    : 0;
 
   return (
     <div className="stack">
@@ -158,60 +219,116 @@ export function PolicyForm({
           ) : null}
         </span>
       </div>
-      <fieldset className="pol-os-filter">
-        <legend>Mostrar ajustes de</legend>
-        {(
-          [
-            ['all', 'Todos os sistemas'],
-            ['linux', 'Linux'],
-            ['windows', 'Windows'],
-          ] as [PlatformFilter, string][]
-        ).map(([value, label]) => (
-          <label key={value} className={`pol-os-option ${platform === value ? 'pol-os-on' : ''}`}>
-            <input
-              type="radio"
-              name={`pol-os-${policy.id}`}
-              value={value}
-              checked={platform === value}
-              onChange={() => setPlatform(value)}
-            />
-            {value === 'linux' ? <LinuxMark /> : value === 'windows' ? <WindowsMark /> : null}
-            {label}
-          </label>
-        ))}
-      </fieldset>
+      {available.length > 1 ? (
+        <div className="pol-os-row">
+          <div className="pol-os-tabs" role="tablist" aria-label="Sistema operacional">
+            {available.map((p) => {
+              const n = policy.devices ? policy.devices[p] : null;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  role="tab"
+                  id={`pol-os-tab-${p}`}
+                  aria-selected={platform === p}
+                  aria-controls="pol-os-panel"
+                  tabIndex={platform === p ? 0 : -1}
+                  className={`pol-os-tab ${platform === p ? 'pol-os-tab-on' : ''}`}
+                  onClick={() => setPlatform(p)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      const next = available[(available.indexOf(p) + 1) % available.length];
+                      setPlatform(next);
+                      document.getElementById(`pol-os-tab-${next}`)?.focus();
+                    }
+                  }}
+                >
+                  {p === 'windows' ? <WindowsMark size={16} /> : <LinuxMark size={16} />}
+                  {PLATFORM_NAME[p]}
+                  {n !== null ? <span className="tab-count">{n}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+          <span className="pol-os-note">
+            Os ajustes comuns aparecem nos dois sistemas: mudar num muda no outro.
+            {hidden > 0 && other ? (
+              <span className="pol-os-other" role="status">
+                {' '}
+                <Icon name="warning" size={14} /> {plural(hidden, 'ajuste', 'ajustes')} do {PLATFORM_NAME[other]} fora do
+                recomendado.
+              </span>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
       {readOnly ? (
         <p className="state state-info">
           {policy.archived ? 'Política arquivada: somente leitura.' : 'Somente leitura: apenas administradores alteram políticas.'}
         </p>
       ) : null}
       <DowngradeNotice meta={meta} content={content} />
-      {sections.map((section) => (
-        <Card
-          key={section.id}
-          title={section.label}
-          className="pol-section"
-          actions={<PlatformBadges platforms={section.platforms} />}
-        >
-          {section.help ? <p className="field-hint pol-section-help">{section.help}</p> : null}
-          <div className="pol-fields">
-            {section.fields.map((field) => (
-              <FieldRow
-                key={JSON.stringify(field.path)}
-                field={field}
-                meta={meta}
-                content={content}
-                onChange={setContent}
-                readOnly={readOnly}
-                requires={requires}
-                secondApproval={secondApproval}
-                weakened={weaker.includes(field)}
-                catalog={field.type === 'scheduled_queries' ? catalog : undefined}
-              />
+      <div
+        className="stack"
+        {...(available.length > 1 ? { role: 'tabpanel', id: 'pol-os-panel', 'aria-labelledby': `pol-os-tab-${platform}` } : {})}
+      >
+        {sections.length > 3 ? (
+          <nav className="pol-section-index" aria-label="Seções da política">
+            {sections.map((s) => (
+              <a key={s.id} href={`#pol-sec-${s.id}`} onClick={(e) => {
+                e.preventDefault();
+                document.getElementById(`pol-sec-${s.id}`)?.scrollIntoView({ block: 'start' });
+              }}>
+                {s.label}
+              </a>
             ))}
-          </div>
-        </Card>
-      ))}
+          </nav>
+        ) : null}
+        {sections.map((section) => {
+          const notes = sharedNotes(section.fields);
+          return (
+            <section key={section.id} id={`pol-sec-${section.id}`} className="card pol-section" aria-label={section.label}>
+              <SectionHead title={section.label} help={section.help} />
+              {notes.length ? (
+                <details className="pol-compat">
+                  <summary>
+                    <Icon name="warning" size={14} />{' '}
+                    {plural(
+                      notes.reduce((n, x) => n + x.labels.length, 0),
+                      'opção depende da versão do agente',
+                      'opções dependem da versão do agente',
+                    )}
+                  </summary>
+                  {notes.map((n) => (
+                    <p key={n.text} className="pol-no-effect">
+                      <span className="pol-no-effect-scope">{n.labels.join(', ')}:</span> {n.text}
+                    </p>
+                  ))}
+                </details>
+              ) : null}
+              <div className="pol-fields">
+                {section.fields.map((field) => (
+                  <FieldRow
+                    key={JSON.stringify(field.path)}
+                    field={field}
+                    meta={meta}
+                    content={content}
+                    onChange={setContent}
+                    readOnly={readOnly}
+                    requires={requires}
+                    secondApproval={secondApproval}
+                    weakened={weaker.includes(field)}
+                    catalog={field.type === 'scheduled_queries' ? catalog : undefined}
+                    platform={available.length > 1 ? platform : undefined}
+                    noteShown
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
       {review ? (
         <PolicyImpactDialog policy={policy} content={content} busy={busy} error={error}
           onClose={() => { if (!busy) { setReview(false); setError(null); } }} onPublish={() => void save(true)} />
@@ -219,16 +336,19 @@ export function PolicyForm({
       {!readOnly ? (
         <Card title="Revisar e publicar">
           <p className="muted small">
-            Escopo atual da política em vigor: {plural(policy.device_count, 'dispositivo', 'dispositivos')}.
-            Confira as atribuições e os requisitos por sistema antes de publicar.
+            Publicar aplica a nova versão em {plural(policy.device_count, 'dispositivo', 'dispositivos')} (Windows e
+            Linux).
           </p>
           <form onSubmit={submit} className="stack" aria-label="Salvar como nova versão">
             {issues.length ? (
-              <ul className="inline-error pol-issues" role="alert">
-                {issues.map((i) => (
-                  <li key={i}>{i}</li>
-                ))}
-              </ul>
+              // The alert wraps the list: a role on the <ul> itself took away its list semantics (axe "listitem").
+              <div role="alert">
+                <ul className="inline-error pol-issues">
+                  {issues.map((i) => (
+                    <li key={i}>{i}</li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
             {weaker.length ? (
               <div className="pol-weaken" role="note">
@@ -253,7 +373,13 @@ export function PolicyForm({
               <button type="submit" className="btn btn-primary" disabled={!canSave}>
                 {busy ? 'Salvando…' : 'Salvar e publicar'}
               </button>
-              <button type="button" className="btn" disabled={!canSave} onClick={() => void save(false)}>
+              <button
+                type="button"
+                className="btn"
+                disabled={!canSave}
+                title="Guarda a versão sem aplicar; publique depois no histórico"
+                onClick={() => void save(false)}
+              >
                 Salvar como nova versão
               </button>
               <button type="button" className="btn" disabled={!dirty || busy} onClick={() => setContent(clone(initial))}>
@@ -262,10 +388,6 @@ export function PolicyForm({
               {!dirty ? <span className="muted small">Nenhuma alteração para salvar.</span> : null}
               {dirty && !note.trim() ? <span className="muted small">Escreva a nota da versão para salvar.</span> : null}
             </div>
-            <p className="field-hint">
-              “Salvar e publicar” cria a nova versão e a aplica nos dispositivos em que a política vale. “Salvar como
-              nova versão” guarda um rascunho para publicar depois no histórico.
-            </p>
           </form>
         </Card>
       ) : null}
@@ -288,9 +410,9 @@ function PolicyImpactDialog({
           {({ devices: d }) => <KeyValue items={[
             ['Dispositivos no escopo efetivo', d.total],
             ['Linux', d.linux], ['Windows', d.windows], ['Offline', d.offline],
-            ['Sem suporte anunciado para a política', d.no_policy_chunks],
+            ['Agente sem suporte a esta política', d.no_policy_chunks],
             ['RansomGuard em auditoria por compatibilidade', d.ransomguard_audit || null],
-            ['Recebem a versão reduzida (sem o esquema v2)', (d.device_control_v1 ?? d.disk_encryption_v1) || null],
+            ['Recebem a política sem os itens novos (agente antigo)', (d.device_control_v1 ?? d.disk_encryption_v1) || null],
           ]} />}
         </Loadable>
         <InlineError error={error} />

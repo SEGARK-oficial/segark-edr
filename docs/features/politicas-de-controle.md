@@ -78,7 +78,41 @@ Exemplos:
 
 Na console, a aba **"Controles do host"** do dispositivo mostra as três seções quando a chave existe no snapshot.
 Sem a chave = "não relatado". Com `stale: true` ou `tamper` = alerta visual. A aba aparece para o papel `viewer` ou
-acima.
+acima. Cada seção mostra primeiro o que decide (os periféricos vistos no host, as regras com mais pacotes, os volumes)
+e guarda revisão, esquema, camada e contadores em "Detalhes técnicos". A visão geral do dispositivo tem a linha
+"Proteção do host" com os três estados.
+
+### 3.1 Visões da frota (10/12/2026)
+
+A política continua no sistema de políticas (mesma ordem, versões, aprovação e assinatura); o que os hosts relatam
+tem área própria no menu **Proteção** (a criptografia com o painel da frota e a busca da senha de recuperação; o USB
+com a exceção criada a partir do dispositivo visto):
+
+- **USB e periféricos** (`/device-control`, `analyst`+): `GET /api/device-control/devices` (inventário agregado por
+  identidade `usb:<vid>:<pid>:<serial>` ou `inst:<instance_id>`, janela de 1 a 31 dias) e `GET
+  /api/device-control/events` (os dois feeds normalizados, cursor). "Definir acesso" (`admin`) escreve a exceção na
+  política `device_control` escolhida (a em vigor no host que viu o periférico vem primeiro) como **nova versão
+  publicada** pelo caminho normal: com a aprovação de dois administradores ligada, a versão espera o segundo. Se a
+  política tiver rascunho não publicado ou versão aguardando aprovação, a console recusa (publicaria junto). Uma
+  exceção com a mesma identidade é atualizada, não duplicada (`web/src/pages/deviceControl/exceptionFor.ts`).
+  Conferido em 10/12/2026 com o código do agente (não há captura real gravada; o teste de ponta a ponta pelo gateway
+  usa o formato de `27_device_control/events.rs`, `uploader.rs` e `usb_control.rs`):
+  - no Windows, `connected` é a chegada, emitida junto com a decisão no mesmo segundo: não conta como liberado nem
+    vira `last_result` (o evento aparece com `result` vazio, "Conectado" na console); no Linux, `connected` só sai
+    quando o dispositivo foi permitido e conta como liberado;
+  - `would_*` em imposição que falhou (Windows `device_layer` em `failed|owned_full|protected_uplink|unsupported` ou
+    `device_mode=enforce`; Linux `reason` não vazio) é `not_enforced` ("Não imposto"), não auditoria; os eventos trazem
+    `layer` e `reason`;
+  - o horário de um evento Linux é o `event_ts` do agente (o `observed_at` é o do envio);
+  - `security_policy_events` sem `eid` (controle de dispositivos e criptografia do Windows) tem chave natural
+    `journal|<win_subject>|<journal_seq>|<timestamp>` no gateway: o reenvio de um lote não duplica;
+  - Bluetooth do Windows (`BTHENUM\…`) tem chave `bt:` (o VID do Bluetooth SIG colidia com o VID USB).
+  Fora do escopo: tipar `device_devnode`/`device_bus`/`device_description` (o `write_denied` de um volume sem
+  identidade USB ainda não entra no inventário).
+- **Criptografia** (`/encryption`, `viewer`+; senhas `responder`+): `GET /api/disk-encryption/devices` com o resumo
+  da frota calculado com os mesmos predicados do filtro `state` (o total clicável abre a lista com o mesmo número), a
+  busca da senha pela ID da chave em todos os dispositivos (revelação `admin`, MFA e motivo, como no dispositivo) e o
+  link para a auditoria `device.recovery_key.reveal`.
 
 ## 4. Eventos e alertas
 

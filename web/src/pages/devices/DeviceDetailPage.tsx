@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '../../api/client';
 import { consoleApi } from '../../api/console';
@@ -58,6 +58,24 @@ import { DeviceBehaviorCard } from './DeviceBehaviorCard';
 import { SilencedNotice } from './SilencedNotice';
 
 type TabKey = 'overview' | 'detections' | 'events' | 'processes' | 'users' | 'containers' | 'integrity' | 'policies' | 'controls' | 'actions' | 'files' | 'diagnostics' | 'admin';
+/** The tabs: one per task; a tab may gather several parts (`TabKey`, each with its own address). */
+type DeviceGroup = 'overview' | 'detections' | 'activity' | 'users' | 'containers' | 'protection' | 'response' | 'diagnostics' | 'admin';
+interface DevicePart {
+  key: TabKey;
+  group: DeviceGroup;
+  label: string;
+}
+const GROUP_TEXT: Record<DeviceGroup, string> = {
+  overview: 'Visão geral',
+  detections: 'Detecções',
+  activity: 'Atividade',
+  users: 'Usuários',
+  containers: 'Contêineres',
+  protection: 'Proteção',
+  response: 'Resposta',
+  diagnostics: 'Diagnóstico',
+  admin: 'Administração',
+};
 
 export function DeviceDetailPage() {
   const { id = '' } = useParams();
@@ -111,61 +129,71 @@ export function DeviceDetailPage() {
           const open = d.open_alerts;
           const os = deviceOs(d);
           const caps = capabilities(os);
-          const tabs: TabDef<TabKey>[] = [
-            { key: 'overview', label: 'Visão geral' },
-            {
-              key: 'detections',
-              label: (
-                <>
-                  Detecções{open?.count ? <span className="tab-count">{formatNumber(open.count)}</span> : null}
-                </>
-              ),
-            },
-            { key: 'events', label: 'Eventos' },
-            { key: 'processes', label: 'Processos' },
-            { key: 'users', label: 'Usuários' },
+          // The device's parts, grouped by task as device pages usually are (five to seven tabs):
+          // one tab per task and, inside a tab that gathers several parts, a second row of links.
+          // Every part keeps its own address (`?tab=processes`, `?tab=controls`…), so links from elsewhere still land
+          // on it.
+          const parts: DevicePart[] = [
+            { key: 'overview', group: 'overview', label: 'Visão geral' },
+            { key: 'detections', group: 'detections', label: 'Detecções' },
+            { key: 'events', group: 'activity', label: 'Linha do tempo' },
+            { key: 'processes', group: 'activity', label: 'Processos' },
+            { key: 'users', group: 'users', label: 'Usuários' },
             // Containers exist on the Linux sensor only: the inventory and the isolation of one container. Like the
             // container sections elsewhere, the tab appears only on hosts that run containers (telemetry in the last
             // 30 days or one isolated); a direct link to the tab still opens it.
             ...(caps.containers && (d.container_isolation?.container_host !== false || requested === 'containers')
-              ? [
-                  {
-                    key: 'containers' as const,
-                    label: (
-                      <>
-                        Contêineres
-                        {d.container_isolation?.isolated_count ? (
-                          <span className="tab-count" title="Contêineres isolados">
-                            {formatNumber(d.container_isolation.isolated_count)}
-                          </span>
-                        ) : null}
-                      </>
-                    ),
-                  },
-                ]
+              ? [{ key: 'containers' as const, group: 'containers' as const, label: 'Contêineres' }]
               : []),
-            { key: 'policies', label: 'Políticas' },
-            // USB/devices, firewall and disk encryption as the agent reports them (every role; the recovery passwords
-            // inside are responder+, revealing one is admin).
-            { key: 'controls', label: 'Controles do host' },
-            // Operational and admin tools: one quieter group after the investigation tabs (their links are the same).
-            // Windows Server FIM (agent crate 24): the tab also explains a workstation's "not applicable".
-            ...(caps.fim ? [{ key: 'integrity' as const, label: 'Integridade (FIM)', group: 'Operação' }] : []),
-            { key: 'actions', label: 'Histórico de ações', group: caps.fim ? undefined : 'Operação' },
-            ...(auth.can('analyst') ? [{ key: 'files' as const, label: 'Arquivos coletados' }] : []),
-            { key: 'diagnostics', label: 'Diagnóstico' },
+            // What the host enforces now (USB, firewall, disk encryption), the policies behind it and, on Windows
+            // Server, file integrity: the protection state and its configuration side by side.
+            { key: 'controls', group: 'protection', label: 'Controles do host' },
+            { key: 'policies', group: 'protection', label: 'Políticas em vigor' },
+            ...(caps.fim ? [{ key: 'integrity' as const, group: 'protection' as const, label: 'Integridade (FIM)' }] : []),
+            // What was done to the host and what came back from it.
+            { key: 'actions', group: 'response', label: 'Histórico de ações' },
+            ...(auth.can('analyst') ? [{ key: 'files' as const, group: 'response' as const, label: 'Arquivos coletados' }] : []),
+            { key: 'diagnostics', group: 'diagnostics', label: 'Diagnóstico' },
             // Group/tags, block/revoke and the uninstall token: out of the overview (admin only).
-            ...(auth.can('admin') ? [{ key: 'admin' as const, label: 'Administração' }] : []),
+            ...(auth.can('admin') ? [{ key: 'admin' as const, group: 'admin' as const, label: 'Administração' }] : []),
           ];
-          const section = tabs.find(({ key }) => key === requested) ?? tabs[0];
-          const tab = section.key;
+          const part = parts.find(({ key }) => key === requested) ?? parts[0];
+          const tab = part.key;
+          const siblings = parts.filter((p) => p.group === part.group);
+          const groupLabel: Record<DeviceGroup, ReactNode> = {
+            overview: 'Visão geral',
+            detections: (
+              <>
+                Detecções{open?.count ? <span className="tab-count">{formatNumber(open.count)}</span> : null}
+              </>
+            ),
+            activity: 'Atividade',
+            users: 'Usuários',
+            containers: (
+              <>
+                Contêineres
+                {d.container_isolation?.isolated_count ? (
+                  <span className="tab-count" title="Contêineres isolados">
+                    {formatNumber(d.container_isolation.isolated_count)}
+                  </span>
+                ) : null}
+              </>
+            ),
+            protection: 'Proteção',
+            response: 'Resposta',
+            diagnostics: 'Diagnóstico',
+            admin: 'Administração',
+          };
+          const tabs: TabDef<DeviceGroup>[] = [...new Set(parts.map((p) => p.group))].map((g) => ({ key: g, label: groupLabel[g] }));
+          const openGroup = (g: DeviceGroup) => setTab(parts.find((p) => p.group === g)?.key ?? 'overview');
+          const section = { label: GROUP_TEXT[part.group] + (siblings.length > 1 ? ` · ${part.label}` : '') };
           const hostname = d.hostname || d.id;
           return (
             <>
               <PageHeader
                 title={hostname}
                 icon="devices"
-                breadcrumbs={[inventory, { label: hostname, to: deviceHref(d.id) }, { label: tab === 'detections' ? 'Detecções' : section.label }]}
+                breadcrumbs={[inventory, { label: hostname, to: deviceHref(d.id) }, { label: section.label }]}
                 backTo="/devices"
                 meta={
                   <>
@@ -268,7 +296,16 @@ export function DeviceDetailPage() {
                   <Link to={`/devices/${d.superseded_by}`}>Ver o registro atual</Link>.
                 </div>
               ) : null}
-              <Tabs tabs={tabs} current={tab} onChange={setTab} label="Seções do dispositivo" panelRef={panel}>
+              <Tabs tabs={tabs} current={part.group} onChange={openGroup} label="Seções do dispositivo" panelRef={panel}>
+                {siblings.length > 1 ? (
+                  <nav className="device-subnav" aria-label={`Partes de ${GROUP_TEXT[part.group]}`}>
+                    {siblings.map((s) => (
+                      <Link key={s.key} to={`?tab=${s.key}`} state={state} aria-current={s.key === tab ? "page" : undefined}>
+                        {s.label}
+                      </Link>
+                    ))}
+                  </nav>
+                ) : null}
                 {tab === 'overview' ? (
                   <>
                     <DeviceSummaryCard device={d} onDiagnostics={() => {

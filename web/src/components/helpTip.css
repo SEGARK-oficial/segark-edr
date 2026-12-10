@@ -1,0 +1,41 @@
+/* HelpTip: a quiet "?" next to a label; the explanation opens in place (components/HelpTip.tsx). */
+
+.help-tip {
+  display: inline-grid;
+  place-items: center;
+  /* 24 × 24 CSS px: the WCAG 2.2 minimum target. */
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill, 999px);
+  background: none;
+  color: var(--text-muted, var(--neutral-fg));
+  cursor: pointer;
+}
+
+.help-tip:hover,
+.help-tip[aria-expanded='true'] {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.help-tip:focus-visible {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 1px;
+}
+
+.help-tip-panel {
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--primary);
+  background: var(--surface-2, var(--bg));
+  font-size: var(--fs-sm);
+}
+
+.help-tip-panel > p {
+  margin: 0;
+}
+
+.help-tip-panel > p + p {
+  margin-top: var(--space-1);
+}

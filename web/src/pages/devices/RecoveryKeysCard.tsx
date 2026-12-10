@@ -10,7 +10,7 @@ import { SecretReveal } from '../../components/SecretReveal';
 import { Badge, Button, Card, Field, InlineError, Loadable, Mono, Time, type Tone } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { MAX_REASON } from '../../lib/actionReason';
-import { deviceHref } from '../../lib/routes';
+import { deviceHref, ENCRYPTION_PATH } from '../../lib/routes';
 
 /**
  * BitLocker recovery passwords kept by the platform (docs/features/politicas-de-controle.md §5): the list, without
@@ -218,10 +218,16 @@ function RevealedCell({ k }: { k: RecoveryKey }) {
 
 const KEY_ID_RE = /^[0-9A-Fa-f]{8}$/;
 
-/** Who is on the recovery screen knows the key ID, not always the device: search the whole tenant. */
-function KeyIdSearch() {
+/**
+ * Who is on the recovery screen knows the key ID, not always the device: search the whole tenant (the "Criptografia"
+ * page). An administrator reveals the password from the result, with the same MFA step as on the device.
+ */
+export function KeyIdSearch() {
+  const auth = useAuth();
+  const admin = auth.can('admin');
   const [input, setInput] = useState('');
   const [wanted, setWanted] = useState('');
+  const [revealing, setRevealing] = useState<RecoveryKey | null>(null);
   const found = useAsync((signal) => hostControlsApi.searchRecoveryKeys(wanted, signal), [wanted], { enabled: !!wanted });
   const cleaned = input.trim().replace(/[{}-]/g, '').slice(0, 8);
   const valid = KEY_ID_RE.test(cleaned);
@@ -253,6 +259,11 @@ function KeyIdSearch() {
                   <th scope="col">Volume</th>
                   <th scope="col">Estado</th>
                   <th scope="col">Guardada em</th>
+                  {admin ? (
+                    <th scope="col">
+                      <span className="sr-only">Ações</span>
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -272,12 +283,35 @@ function KeyIdSearch() {
                     <td>
                       <Time value={k.escrowed_at ?? k.created_at} />
                     </td>
+                    {admin ? (
+                      <td>
+                        {k.device_id ? (
+                          <button
+                            type="button"
+                            className="btn btn-small"
+                            aria-label={`Revelar a senha de ${k.mount || k.volume_id} em ${k.device_hostname || k.device_id}`}
+                            onClick={() => setRevealing(k)}
+                          >
+                            Revelar
+                          </button>
+                        ) : null}
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
             </CardTable>
           )}
         </Loadable>
+      ) : null}
+      {revealing?.device_id ? (
+        <RevealDialog
+          deviceId={revealing.device_id}
+          hostname={revealing.device_hostname ?? null}
+          item={revealing}
+          onClose={() => setRevealing(null)}
+          onRevealed={found.reload}
+        />
       ) : null}
     </div>
   );
@@ -362,10 +396,9 @@ export function RecoveryKeysCard({ deviceId, hostname }: { deviceId: string; hos
           </div>
         )}
       </Loadable>
-      <details className="details">
-        <summary>Buscar pela ID da chave em todos os dispositivos</summary>
-        <KeyIdSearch />
-      </details>
+      <p className="small">
+        <Link to={`${ENCRYPTION_PATH}?tab=keys`}>Buscar uma senha pela ID da chave em todos os dispositivos</Link>
+      </p>
       {revealing ? (
         <RevealDialog
           deviceId={deviceId}

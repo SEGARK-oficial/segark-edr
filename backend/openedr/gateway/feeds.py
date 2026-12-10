@@ -72,6 +72,15 @@ NATURAL_KEYS: dict[str, str | tuple[str, ...]] = {
 }
 
 
+# Windows rows of these feeds have no ``eid``: the uploader (agent crate 13_cloud_agent) adds ``win_subject`` and
+# ``journal_seq`` (the record's sequence in its journal subject) instead. A row without ``eid`` but with both is
+# identified by them plus the item's own time (the journal's), so a resend in a NEW batch collapses onto the same row;
+# the time keeps a journal reset that reuses sequence numbers from colliding (as fim_events does with observed_ns).
+# A row WITH ``eid`` (Linux sensors) keeps the ``eid`` key: the behaviour of those events does not change.
+JOURNAL_KEYED_FEEDS = frozenset({"security_policy_events"})
+JOURNAL_KEY = ("win_subject", "journal_seq")
+
+
 @dataclass
 class FeedItem:
     feed: str
@@ -192,6 +201,8 @@ def _validate_item(raw: Any) -> tuple[FeedItem | None, str | None]:
         key_columns = (key_columns,)
     if key_columns and all(columns.get(k) for k in key_columns):
         natural = "|".join(columns[k][:256] for k in key_columns)
+    elif query in JOURNAL_KEYED_FEEDS and all(columns.get(k) for k in JOURNAL_KEY):
+        natural = "journal|" + "|".join(columns[k][:256] for k in JOURNAL_KEY) + f"|{int(ts)}"
     return FeedItem(query, datetime.fromtimestamp(int(ts), UTC), columns, natural), None
 
 

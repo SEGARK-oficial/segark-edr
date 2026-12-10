@@ -163,7 +163,7 @@ describe('Dispositivo: integridade de arquivos (FIM)', () => {
   it('is offered on Windows devices only and asks for the analyst role', async () => {
     const mock = installFetch([...sessionRoutes('viewer'), ['GET', '/api/devices/d1', () => json(200, WIN)]]);
     renderApp('/devices/d1?tab=integrity');
-    expect(await screen.findByRole('tab', { name: 'Integridade (FIM)' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Integridade (FIM)' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { name: 'Integridade de arquivos (FIM)' })).toBeInTheDocument();
     expect(screen.getAllByText(roleHint('analyst')).length).toBeGreaterThan(0);
     expect(mock.to('GET', '/api/devices/d1/fim')).toHaveLength(0);
@@ -171,8 +171,10 @@ describe('Dispositivo: integridade de arquivos (FIM)', () => {
 
   it('a Linux device has no FIM tab', async () => {
     installFetch([...sessionRoutes('analyst'), ['GET', '/api/devices/d1', () => json(200, deviceFixture({ os: 'linux' } as object))]]);
-    renderApp('/devices/d1');
-    await screen.findByRole('tab', { name: 'Processos' });
-    expect(screen.queryByRole('tab', { name: 'Integridade (FIM)' })).toBeNull();
+    // FIM lives under Proteção on Windows Server only: a Linux host has no such part
+    renderApp('/devices/d1?tab=controls');
+    const parts = await screen.findByRole('navigation', { name: 'Partes de Proteção' });
+    expect(within(parts).getByRole('link', { name: 'Políticas em vigor' })).toBeInTheDocument();
+    expect(within(parts).queryByRole('link', { name: 'Integridade (FIM)' })).toBeNull();
   });
 });

@@ -31,7 +31,7 @@ function listRoutes(): Route[] {
 describe('Políticas: lista por tipo', () => {
   it('shows the ordered list with the base policy last, statuses and targets', async () => {
     const mock = installFetch([...sessionRoutes('admin'), ...listRoutes()]);
-    renderApp('/policies');
+    renderApp('/policies/servers');
     const table = await screen.findByRole('table', { name: /na ordem em que são avaliadas/ });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual([
@@ -72,7 +72,7 @@ describe('Políticas: lista por tipo', () => {
       ...listRoutes(),
       ['POST', '/api/policies/order', () => json(200, { items: [], devices_changed: 4 })],
     ]);
-    renderApp('/policies');
+    renderApp('/policies/servers');
     await screen.findByRole('table', { name: /na ordem/ });
     expect(screen.queryByRole('button', { name: 'Salvar ordem' })).toBeNull();
     // Reordering is an explicit mode: no arrows until "Editar ordem".
@@ -93,7 +93,7 @@ describe('Políticas: lista por tipo', () => {
   it('drag and drop changes the order too', async () => {
     const { fireEvent } = await import('@testing-library/react');
     installFetch([...sessionRoutes('admin'), ...listRoutes()]);
-    renderApp('/policies');
+    renderApp('/policies/servers');
     const table = await screen.findByRole('table', { name: /na ordem/ });
     fireEvent.click(screen.getByRole('button', { name: 'Editar ordem' }));
     const rows = within(table).getAllByRole('row').slice(1);
@@ -115,7 +115,7 @@ describe('Políticas: lista por tipo', () => {
       ['GET', '/api/policies/p9', () => json(200, created)],
       ['GET', '/api/policy-types', () => json(200, typesFixture())],
     ]);
-    renderApp('/policies');
+    renderApp('/policies/servers');
     await screen.findByRole('table', { name: /na ordem/ });
     await user.click(screen.getByRole('button', { name: 'Nova política' }));
     const form = screen.getByRole('form', { name: 'Nova política' });
@@ -132,7 +132,7 @@ describe('Políticas: lista por tipo', () => {
 
   it('viewers see the list read-only', async () => {
     installFetch([...sessionRoutes('viewer'), ...listRoutes()]);
-    renderApp('/policies');
+    renderApp('/policies/servers');
     await screen.findByRole('table', { name: /na ordem/ });
     expect(screen.queryByRole('button', { name: 'Nova política' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Mover/ })).toBeNull();
@@ -149,7 +149,7 @@ describe('Políticas: lista por tipo', () => {
         (call) => json(200, { items: call.query.get('include_archived') === 'true' ? [BASE, A, archived] : [BASE, A] }),
       ],
     ]);
-    renderApp('/policies');
+    renderApp('/policies/servers');
     await screen.findByRole('table', { name: /na ordem/ });
     await user.click(screen.getByText('Políticas arquivadas'));
     expect(await screen.findByRole('link', { name: 'Antiga' })).toBeInTheDocument();

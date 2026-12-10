@@ -4,7 +4,7 @@ import type { Role } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { BrandLogo, BrandName } from './Brand';
 import { ROLE_LABEL } from '../lib/labels';
-import { AUDIT_PATH, LOGS_LABEL, RESPONSE_PATH } from '../lib/routes';
+import { AUDIT_PATH, DEVICE_CONTROL_PATH, ENCRYPTION_PATH, GROUPS_PATH, LOGS_LABEL, POLICY_SETTINGS_PATH, RESPONSE_PATH } from '../lib/routes';
 import {
   DENSITY_LABEL,
   DENSITY_PREFS,
@@ -85,15 +85,48 @@ export const NAV_SECTIONS: NavSection[] = [
     label: 'Endpoints',
     items: [
       { to: '/devices', label: 'Dispositivos', icon: 'devices' },
+      { to: GROUPS_PATH, label: 'Grupos', icon: 'target', description: 'Grupos de dispositivos que as políticas usam como alvo.' },
       { to: '/containers', label: 'Contêineres', icon: 'containers' },
       { to: '/updates', label: 'Atualizações', icon: 'refresh' },
       { to: '/install', label: 'Implantação', icon: 'install', min: 'admin' },
     ],
   },
   {
+    // Like Endpoint and Server in the other consoles: one list per device type, each with its own address.
+    label: 'Políticas',
+    items: [
+      {
+        to: '/policies/workstations',
+        label: 'Estações de trabalho',
+        icon: 'devices',
+        description: 'Políticas de desktops e notebooks.',
+        match: (p) => under('/policies/workstations')(p),
+      },
+      {
+        to: '/policies/servers',
+        label: 'Servidores',
+        icon: 'server',
+        description: 'Políticas dos hosts que se declaram servidores.',
+        match: (p) => under('/policies/servers')(p) || p === POLICY_SETTINGS_PATH,
+      },
+    ],
+  },
+  {
     label: 'Proteção',
     items: [
-      { to: '/policies', label: 'Políticas', icon: 'policies' },
+      {
+        to: DEVICE_CONTROL_PATH,
+        label: 'USB e periféricos',
+        icon: 'usb',
+        min: 'analyst',
+        description: 'Dispositivos USB e periféricos vistos na frota: liberar, somente leitura ou bloquear.',
+      },
+      {
+        to: ENCRYPTION_PATH,
+        label: 'Criptografia',
+        icon: 'key',
+        description: 'Estado do BitLocker e do LUKS na frota e chaves de recuperação.',
+      },
       { to: '/reputation', label: 'Reputação', icon: 'reputation', min: 'analyst', description: 'Reputação e listas de permissão e bloqueio de arquivos.' },
     ],
   },

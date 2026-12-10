@@ -1,18 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
-import { policiesApi, type PolicyDetail, type PolicyTypesResponse } from '../../api/policies';
+import { Navigate, useLocation, useParams } from 'react-router';
+import { policiesApi, type DeviceType, type PolicyDetail, type PolicyTypesResponse } from '../../api/policies';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { useNotify } from '../../components/Notices';
 import { TabList } from '../../components/Tabs';
-import { DeviceTypeBadge, HostCounts } from '../../components/policy/PolicyBadges';
-import { Badge, Breadcrumbs, Field, InlineError, Loadable, Loading, PageHeader, Time } from '../../components/ui';
+import { DEVICE_TYPE_LABEL, HostCounts } from '../../components/policy/PolicyBadges';
+import {
+  Badge,
+  Breadcrumbs,
+  Field,
+  IconButton,
+  InlineError,
+  Loadable,
+  Loading,
+  PageHeader,
+  Time,
+} from '../../components/ui';
+import { policyClassFromSegment, policyHref, policyListHref } from '../../lib/routes';
 import { useAsync, type AsyncState } from '../../hooks/useAsync';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { AdvancedView } from './AdvancedView';
 import { BehaviorPromotion } from './BehaviorPromotion';
 import { BehaviorResponse } from './BehaviorResponse';
-import { ALL_DEVICES_LABEL, POLICY_TYPE_LABEL, countsOf, deviceTypeOf, policyStatus } from './policyLabels';
+import { ALL_DEVICES_LABEL, POLICY_TYPE_LABEL, POLICY_TYPE_SHORT, countsOf, deviceTypeOf, policyStatus } from './policyLabels';
 import { PolicyForm } from './PolicyForm';
 import { TargetsPicker } from './TargetsPicker';
 import { VersionHistory } from './VersionHistory';
@@ -32,14 +43,33 @@ type TabId = (typeof TABS)[number]['id'];
 /** The behavioural engine's screens: only in a threat protection policy (where `content.behavior` lives). */
 const BEHAVIOR_TABS: readonly TabId[] = ['promotion', 'response'];
 
+const LIST_LABEL: Record<DeviceType, string> = {
+  workstation: 'Políticas de estações',
+  server: 'Políticas de servidores',
+};
+
 export function PolicyDetailPage() {
-  const { id = '' } = useParams();
+  const { id = '', cls } = useParams();
+  const location = useLocation();
   const policy = useAsync((signal) => policiesApi.get(id, signal), [id]);
   const types = useAsync((signal) => policiesApi.types(signal), []);
   usePageTitle(policy.data ? policy.data.name : 'Política');
+  const deviceType = policy.data ? deviceTypeOf(policy.data) : policyClassFromSegment(cls);
+  // Old links (`/policies/:id`, or a policy opened under the other list) settle on the address of its device type, so
+  // the menu shows where the policy lives.
+  if (policy.data && policyClassFromSegment(cls) !== deviceTypeOf(policy.data)) {
+    return <Navigate to={`${policyHref(policy.data.id, deviceTypeOf(policy.data))}${location.search}`} replace />;
+  }
+  const crumbs = [
+    ...(deviceType ? [{ label: LIST_LABEL[deviceType], to: policyListHref(deviceType) }] : []),
+    ...(deviceType && policy.data
+      ? [{ label: POLICY_TYPE_SHORT[policy.data.type] ?? policy.data.type, to: policyListHref(deviceType, policy.data.type) }]
+      : []),
+    { label: policy.data?.name || 'Política' },
+  ];
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Políticas', to: '/policies' }, { label: policy.data?.name || 'Política' }]} />
+      <Breadcrumbs items={crumbs} />
       <Loadable state={policy} loadingText="Carregando a política…" skeleton="page">
         {(p) => <PolicyView policy={p} types={types} reload={policy.reload} />}
       </Loadable>
@@ -98,12 +128,6 @@ function AppliesSummary({ policy: p, onTargets }: { policy: PolicyDetail; onTarg
       </div>
       <dl className="pol-summary-facts">
         <div>
-          <dt>Para</dt>
-          <dd>
-            <DeviceTypeBadge deviceType={deviceType} />
-          </dd>
-        </div>
-        <div>
           <dt>Posição</dt>
           <dd>{p.is_base ? 'Base (sempre por último)' : p.priority !== null ? `${p.priority}ª na lista` : '—'}</dd>
         </div>
@@ -154,26 +178,16 @@ function PolicyView({
         title={p.name}
         subtitle={
           <span className="badge-row">
-            <Link to={`/policies?type=${p.type}${deviceType === 'workstation' ? '&device=workstation' : ''}`}>
-              {POLICY_TYPE_LABEL[p.type] ?? p.type}
-            </Link>
-            <DeviceTypeBadge deviceType={deviceType} />
+            <span>
+              {POLICY_TYPE_LABEL[p.type] ?? p.type} · {DEVICE_TYPE_LABEL[deviceType].toLowerCase()}
+            </span>
             {p.is_base ? <Badge tone="info">Política base</Badge> : null}
             <Badge tone={status.tone}>{status.text}</Badge>
-            {p.published_version ? (
-              <Badge tone="success">em vigor: v{p.published_version}</Badge>
-            ) : (
-              <Badge>sem versão publicada</Badge>
-            )}
-            {!p.is_base && p.priority !== null ? <span className="muted">posição {p.priority}</span> : null}
-            <span className="muted">{plural(p.device_count, 'dispositivo', 'dispositivos')}</span>
           </span>
         }
         actions={
           <>
-            <button type="button" className="btn" onClick={reload}>
-              Atualizar
-            </button>
+            <IconButton icon="refresh" label="Atualizar a política" onClick={reload} />
             {isAdmin && !p.archived ? (
               <button type="button" className="btn" onClick={() => setRenaming(!renaming)} aria-expanded={renaming}>
                 Renomear
@@ -226,7 +240,6 @@ function PolicyView({
       ) : null}
       {p.description ? <p className="pol-description">{p.description}</p> : null}
       <AppliesSummary policy={p} onTargets={() => setTab('targets')} />
-      {meta?.description ? <p className="field-hint">{meta.description}</p> : null}
       <TabList
         label="Seções da política"
         idBase="pol"

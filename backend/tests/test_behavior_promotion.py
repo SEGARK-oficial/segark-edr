@@ -292,7 +292,8 @@ def test_the_platform_checks_block_or_flag_a_rule():
     windows = promotion.evaluate(
         promotion.parse_report(text(report(plataforma="windows"))), {"mode": "shadow"}, {}, Counter(), now
     )
-    assert any("agente Windows" in w for w in windows["warnings"])
+    # the Windows agent reads the behaviour policy v1/v2 (behaviorPolicyVersions="1,2"): no special warning any more
+    assert not any("Windows" in w for w in windows["warnings"])
 
 
 def test_a_rule_in_alert_in_another_version_moves_and_loses_its_permission():

@@ -47,13 +47,18 @@ describe('Política: formulário de configurações', () => {
     const block = screen.getByRole('switch', { name: 'Bloquear arquivos maliciosos no acesso' });
     expect(block).toBeChecked();
     const blockGroup = screen.getByRole('group', { name: 'Bloquear arquivos maliciosos no acesso' });
-    // one administrator publishes (default): a sensitive setting is marked, not held for approval
-    expect(within(blockGroup).getByText('Alteração sensível')).toBeInTheDocument();
-    expect(within(blockGroup).getByText('Recomendado')).toBeInTheDocument();
-    expect(within(blockGroup).getByText('Serviço on-access')).toBeInTheDocument();
-    expect(within(blockGroup).getByText('Motor antivírus')).toBeInTheDocument();
+    // one administrator publishes (default): nothing on the label of a sensitive setting held at the recommended
+    // value; what it needs and why it is sensitive are in its help, open on demand
+    expect(within(blockGroup).queryByText(/Alteração sensível|Requer aprovação|Recomendado/)).toBeNull();
+    const help = within(blockGroup).getByRole('button', { name: 'Ajuda: Bloquear arquivos maliciosos no acesso' });
+    expect(help).toHaveAttribute('aria-expanded', 'false');
+    expect(block).toHaveAccessibleDescription(/Precisa de: Serviço on-access, Motor antivírus/);
+    await user.click(help);
+    expect(help).toHaveAttribute('aria-expanded', 'true');
+    expect(within(blockGroup).getByText('Precisa de: Serviço on-access, Motor antivírus.')).toBeVisible();
+    expect(within(blockGroup).getByText('Muda o que o agente faz com arquivos.')).toBeVisible();
     await user.click(block);
-    expect(within(blockGroup).getByText('Não recomendado')).toBeInTheDocument();
+    expect(within(blockGroup).getByText('Fora do recomendado')).toBeInTheDocument();
     expect(within(blockGroup).getByText(/Esta mudança enfraquece a proteção/)).toBeInTheDocument();
     expect(screen.getByText('Estas alterações enfraquecem a proteção dos dispositivos:').parentElement).toHaveTextContent(
       'Bloquear arquivos maliciosos no acesso',
@@ -62,7 +67,7 @@ describe('Política: formulário de configurações', () => {
     expect(screen.getByText('Alterações não salvas')).toBeInTheDocument();
     await user.click(within(blockGroup).getByRole('button', { name: 'Restaurar recomendado: Bloquear arquivos maliciosos no acesso' }));
     expect(block).toBeChecked();
-    expect(within(blockGroup).queryByText('Não recomendado')).toBeNull();
+    expect(within(blockGroup).queryByText('Fora do recomendado')).toBeNull();
 
     // locked by the agent package; kill_enforce depends on kill_enabled
     expect(screen.getByRole('switch', { name: 'Varredura em tempo real' })).toBeDisabled();
@@ -110,7 +115,7 @@ describe('Política: formulário de configurações', () => {
     await user.type(timeout, '5000');
     await user.click(lookup);
     expect(within(section).getByRole('spinbutton', { name: 'Hashes guardados no cache do agente' })).toBeDisabled();
-    expect(within(section).getByText('Não recomendado')).toBeInTheDocument();
+    expect(within(section).getByText('Fora do recomendado')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Nota da versão (obrigatória)'), 'sem nuvem');
     await user.click(screen.getByRole('button', { name: 'Salvar como nova versão' }));
     await screen.findByText(/Versão 2 salva/);
@@ -135,7 +140,7 @@ describe('Política: formulário de configurações', () => {
     const section = await screen.findByRole('region', { name: 'Reputação na nuvem' });
     const feed = within(section).getByRole('switch', { name: 'Aplicar a inteligência da SEGARK na prevenção' });
     expect(feed).not.toBeChecked();
-    expect(within(section).getByText('Não recomendado')).toBeInTheDocument();
+    expect(within(section).getByText('Fora do recomendado')).toBeInTheDocument();
     await user.click(feed);
     expect(feed).toBeChecked();
     // it depends on the lookup: turned off, the option cannot be changed
@@ -169,7 +174,7 @@ describe('Política: formulário de configurações', () => {
     expect(within(section).getByRole('checkbox', { name: 'Sáb' })).toBeDisabled();
     expect(within(section).getAllByText('Disponível quando “Atualização da versão do agente” estiver Agendada.')).toHaveLength(2);
     await user.selectOptions(mode, 'scheduled');
-    expect(within(section).getByText('Não recomendado')).toBeInTheDocument();
+    expect(within(section).getByText('Fora do recomendado')).toBeInTheDocument();
     expect(time).toBeEnabled();
     for (const day of ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex']) await user.click(within(section).getByRole('checkbox', { name: day }));
     fireEvent.change(time, { target: { value: '04:30' } });
@@ -270,7 +275,7 @@ describe('Política: formulário de configurações', () => {
     const dns = await screen.findByLabelText('Coletar Consultas DNS');
     await user.click(dns);
     const tables = screen.getByRole('group', { name: 'Tabelas de telemetria' });
-    expect(within(tables).getAllByText('Não recomendado').length).toBeGreaterThan(0);
+    expect(within(tables).getAllByText('Fora do recomendado').length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText('Janela de agregação de Conexões de rede'), { target: { value: '60' } });
     await user.click(screen.getByRole('switch', { name: 'Liberar consultas DNS' }));
     expect(within(tables).getByText('Bloqueada pela flag')).toBeInTheDocument();
@@ -595,17 +600,26 @@ describe('Política: histórico, aprovação e avançado', () => {
     expect(await screen.findByText(/Versão 1 publicada; 2 dispositivos/)).toBeInTheDocument();
   });
 
-  it('filters the settings by system and marks the Windows-only ones', async () => {
+  it('one tab per system, opening on the system with more hosts; only the exclusive settings are marked', async () => {
     const user = userEvent.setup();
+    // detail(): 2 Linux hosts and 1 Windows under the policy
     installFetch([...sessionRoutes('admin'), ...routes(detail('threat_protection'))]);
-    renderApp('/policies/p1');
-    const block = await screen.findByRole('group', { name: 'Bloquear arquivos maliciosos no acesso' });
-    expect(within(block).queryByText(/^Só /)).toBeNull();
-    const amsi = screen.getByRole('group', { name: 'Windows: quarentena automática' });
-    expect(within(amsi).getByText('Só Windows')).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Linux' }));
+    const { router } = renderApp('/policies/p1');
+    const linux = await screen.findByRole('tab', { name: /Linux/ });
+    expect(linux).toHaveAttribute('aria-selected', 'true');
+    expect(linux).toHaveTextContent('2');
+    const block = screen.getByRole('group', { name: 'Bloquear arquivos maliciosos no acesso' });
+    expect(within(block).queryByText(/^só /)).toBeNull();
     expect(screen.queryByRole('group', { name: 'Windows: quarentena automática' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: /Windows/ }));
+    const amsi = screen.getByRole('group', { name: 'Windows: quarentena automática' });
+    expect(within(amsi).getByText('só Windows')).toBeInTheDocument();
+    // a setting of both systems shows in both tabs (one value: changing it here changes it there)
     expect(screen.getByRole('group', { name: 'Bloquear arquivos maliciosos no acesso' })).toBeInTheDocument();
+    expect(router.state.location.search).toContain('os=windows');
+    // arrows move between the tabs
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: /Linux/ })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('viewers get a read-only form and history', async () => {

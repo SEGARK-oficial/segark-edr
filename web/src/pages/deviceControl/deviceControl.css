@@ -1,0 +1,27 @@
+/* "USB e periféricos" (DeviceControlPage.tsx, AccessDialog.tsx). */
+
+.dc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.dc-select select {
+  min-height: var(--control-h);
+}
+
+.dc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  font-size: var(--fs-sm);
+}
+
+.dc-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}

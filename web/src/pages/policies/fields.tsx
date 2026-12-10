@@ -3,12 +3,14 @@ import { useId, useState, type ReactNode } from 'react';
 import type {
   FieldMeta,
   FimRule,
+  Platform,
   PolicyContent,
   PolicyTypeMeta,
   Requirement,
   ScheduledQueries,
   ScheduledQueryCatalog,
 } from '../../api/policies';
+import { useHelpTip } from '../../components/HelpTip';
 import { PlatformBadges } from '../../components/policy/PolicyBadges';
 import { Badge } from '../../components/ui';
 import type { AsyncState } from '../../hooks/useAsync';
@@ -42,7 +44,13 @@ export interface FieldRowProps {
   secondApproval?: boolean;
   /** The unsaved change of this field weakens protection (PolicyForm). */
   weakened?: boolean;
+  /** The system tab the editor shows: a setting shared with the other system says so (editing it changes both). */
+  platform?: Platform;
+  /** The section already shows this field's `no_effect` note (PolicyForm groups the repeated ones). */
+  noteShown?: boolean;
 }
+
+const PLATFORM_NAME: Record<Platform, string> = { windows: 'Windows', linux: 'Linux' };
 
 const COMPOSITE = new Set<FieldMeta['type']>([
   'weekdays',
@@ -79,10 +87,14 @@ export function FieldRow({
   catalog,
   secondApproval = false,
   weakened = false,
+  platform,
+  noteShown = false,
 }: FieldRowProps) {
   const id = useId();
   const labelId = `${id}-label`;
-  const hintId = `${id}-hint`;
+  const tip = useHelpTip(field.label);
+  // The control points to the help panel: closed, it is hidden but still read by assistive technology.
+  const hintId = tip.id;
   const value = effectiveAt(meta, content, field.path);
   const deviates = fieldDeviates(field, content);
   const blockedBy =
@@ -215,6 +227,12 @@ export function FieldRow({
       control = <span className="muted">{formatValue(value)}</span>;
   }
 
+  // Most settings apply to both systems (the editor says so once, by the system tabs): only the exclusive ones are
+  // marked, so the mark means something.
+  const only = !!platform && field.platforms?.length === 1 ? field.platforms[0] : null;
+  const needs = field.requires.map((r) => requires[r] ?? REQUIREMENT_FALLBACK[r] ?? r);
+  const hasHelp = !!field.help || needs.length > 0 || field.risky || (field.advisory && !deviates);
+
   return (
     <div
       className={`pol-field ${deviates ? 'pol-field-deviates' : ''} ${composite ? 'pol-field-wide' : ''}`}
@@ -222,28 +240,25 @@ export function FieldRow({
       aria-labelledby={labelId}
     >
       <div className="pol-field-head">
-        {composite ? (
-          <span id={labelId} className="pol-field-label">
-            {field.label}
-          </span>
-        ) : (
-          <label id={labelId} className="pol-field-label" htmlFor={id}>
-            {field.label}
-          </label>
-        )}
+        <span className="pol-field-name">
+          {composite ? (
+            <span id={labelId} className="pol-field-label">
+              {field.label}
+            </span>
+          ) : (
+            <label id={labelId} className="pol-field-label" htmlFor={id}>
+              {field.label}
+            </label>
+          )}
+          {hasHelp ? tip.button : null}
+        </span>
+        {/* Only what asks for attention stays on the label; the rest is in the help. */}
         <span className="badge-row pol-badges">
-          <PlatformBadges platforms={field.platforms} />
-          {field.requires.map((r) => (
-            <Badge key={r} tone="info" title="Componente do agente necessário para este ajuste">
-              {requires[r] ?? REQUIREMENT_FALLBACK[r] ?? r}
-            </Badge>
-          ))}
-          {field.risky ? (
-            <Badge
-              tone={secondApproval ? 'warning' : 'neutral'}
-              title={field.risky_note ?? 'Mudança sensível: registrada na auditoria com o que mudou.'}
-            >
-              {secondApproval ? 'Requer aprovação' : 'Alteração sensível'}
+          {platform ? null : <PlatformBadges platforms={field.platforms} />}
+          {only ? <span className="pol-shared">só {PLATFORM_NAME[only]}</span> : null}
+          {field.risky && secondApproval ? (
+            <Badge tone="warning" title={field.risky_note ?? 'Publicar esta mudança espera outro administrador.'}>
+              Requer aprovação
             </Badge>
           ) : null}
           {field.locked ? (
@@ -253,21 +268,25 @@ export function FieldRow({
           ) : null}
           {deviates ? (
             <Badge tone="warning" title={`Recomendado: ${shown(field.recommended)}`}>
-              Não recomendado
-            </Badge>
-          ) : field.advisory ? (
-            <Badge tone="success" title="Valor recomendado (padrão seguro)">
-              Recomendado
+              Fora do recomendado
             </Badge>
           ) : null}
         </span>
       </div>
       <div className="pol-field-control">{control}</div>
-      {field.help ? (
-        <p id={hintId} className="field-hint">
-          {field.help}
-        </p>
-      ) : null}
+      {hasHelp
+        ? tip.panel(
+            <>
+              {field.help ? <p>{field.help}</p> : null}
+              {needs.length ? <p>Precisa de: {needs.join(', ')}.</p> : null}
+              {field.risky ? (
+                <p>{field.risky_note ?? 'Alteração sensível: registrada na auditoria com o que mudou.'}</p>
+              ) : null}
+              {field.advisory && !deviates && !composite ? <p>Valor atual: o recomendado.</p> : null}
+            </>,
+            'field-hint',
+          )
+        : null}
       {blockedBy ? (
         <p className="field-hint">
           Disponível quando “{dependencyLabel}” estiver {dependencyValue}.
@@ -279,7 +298,7 @@ export function FieldRow({
           {field.type === 'bool' || field.type === 'enum' ? ` (recomendado: ${shown(field.recommended)})` : ''}.
         </p>
       ) : null}
-      {field.no_effect ? <p className="pol-no-effect">{field.no_effect}</p> : null}
+      {field.no_effect && !noteShown ? <p className="pol-no-effect">{field.no_effect}</p> : null}
       {deviates && !readOnly && !field.locked ? (
         <button
           type="button"

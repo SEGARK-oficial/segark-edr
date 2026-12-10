@@ -181,7 +181,7 @@ describe('role-aware navigation', () => {
     renderApp('/users');
     expect(await screen.findByRole('heading', { name: 'Acesso negado' })).toBeInTheDocument();
     // Every role can open the action history.
-    for (const name of ['Visão geral', 'Detecções', 'Dispositivos', 'Políticas', 'Auditoria e histórico']) {
+    for (const name of ['Visão geral', 'Detecções', 'Dispositivos', 'Estações de trabalho', 'Servidores', 'Criptografia', 'Auditoria e histórico']) {
       expect(nav().getByRole('link', { name })).toBeInTheDocument();
     }
     // Search and investigation require analyst on the server.
@@ -189,6 +189,7 @@ describe('role-aware navigation', () => {
       'Data Lake',
       'Consultas ao vivo',
       'Reputação',
+      'USB e periféricos',
       'Implantação',
       'Usuários',
       'Auditoria',
@@ -244,7 +245,7 @@ describe('role-aware navigation', () => {
     expect(await screen.findByRole('heading', { name: 'web-01' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Administração do dispositivo' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Live Response' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Histórico de ações' }));
+    await user.click(screen.getByRole('tab', { name: 'Resposta' }));
     expect(screen.queryByText('Ações do dispositivo')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Ação' })).not.toBeInTheDocument();
   });

@@ -1,4 +1,5 @@
 import { Fragment, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { auditApi } from '../../api/endpoints';
 import type { AuditEvent, AuditVerify } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
@@ -72,9 +73,18 @@ const OUTCOME: Record<string, { text: string; tone: 'danger' | 'warning' }> = {
 
 /** The "Trilha de auditoria" tab (administrators): the tenant's hash-chained trail, newest first. */
 export function AuditLog() {
-  const [action, setAction] = useState('');
-  const [applied, setApplied] = useState<{ action?: string; actor_id?: string; target_id?: string; from?: string; to?: string }>({});
-  const [draft, setDraft] = useState({ actor: '', target: '', from: '', to: '' });
+  // A link from elsewhere opens the trail already filtered (e.g. who revealed recovery passwords, from "Criptografia").
+  const [params] = useSearchParams();
+  const initial = {
+    action: params.get('action') || undefined,
+    actor_id: params.get('actor_id') || undefined,
+    target_id: params.get('target_id') || undefined,
+  };
+  const [action, setAction] = useState(initial.action ?? '');
+  const [applied, setApplied] = useState<{ action?: string; actor_id?: string; target_id?: string; from?: string; to?: string }>(
+    Object.fromEntries(Object.entries(initial).filter(([, v]) => v)),
+  );
+  const [draft, setDraft] = useState({ actor: initial.actor_id ?? '', target: initial.target_id ?? '', from: '', to: '' });
   const [pages, setPages] = useState<AuditEvent[][]>([]);
   const [beforeId, setBeforeId] = useState<number | undefined>(undefined);
   const [open, setOpen] = useState<number | null>(null);

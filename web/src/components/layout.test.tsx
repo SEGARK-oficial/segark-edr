@@ -26,14 +26,21 @@ describe('navigation by area', () => {
     ]);
     renderApp('/alerts/a1');
     await screen.findByRole('alert');
-    const areas = ['Operações', 'Investigação', 'Endpoints', 'Proteção', 'Administração'];
+    const areas = ['Operações', 'Investigação', 'Endpoints', 'Políticas', 'Proteção', 'Administração'];
     expect(nav().getAllByRole('list').map((list) => list.getAttribute('aria-label'))).toEqual(areas);
     const operations = within(nav().getByRole('list', { name: 'Operações' }));
     expect(operations.getByRole('link', { name: 'Auditoria e histórico' })).toHaveAttribute('href', '/audit');
     expect(nav().getByRole('link', { name: 'Casos' })).toHaveAttribute('href', '/cases');
-    for (const name of ['Visão geral', 'Detecções', 'Dispositivos', 'Busca de eventos', 'Consultas', 'Reputação', 'Políticas', 'Implantação', 'Usuários', 'Auditoria e histórico']) {
+    for (const name of ['Visão geral', 'Detecções', 'Dispositivos', 'Busca de eventos', 'Consultas', 'Reputação', 'Implantação', 'Usuários', 'Auditoria e histórico']) {
       expect(nav().getByRole('link', { name })).toBeInTheDocument();
     }
+    // Policies: one list per device type, each with its own address (like Endpoint and Server elsewhere).
+    const policies = within(nav().getByRole('list', { name: 'Políticas' }));
+    expect(policies.getByRole('link', { name: 'Estações de trabalho' })).toHaveAttribute('href', '/policies/workstations');
+    expect(policies.getByRole('link', { name: 'Servidores' })).toHaveAttribute('href', '/policies/servers');
+    const protection = within(nav().getByRole('list', { name: 'Proteção' }));
+    expect(protection.getByRole('link', { name: 'USB e periféricos' })).toHaveAttribute('href', '/device-control');
+    expect(protection.getByRole('link', { name: 'Criptografia' })).toHaveAttribute('href', '/encryption');
     // Device tools remain on the device and the records share one entry.
     for (const name of ['Processos', 'Live Response', 'Ações', 'Auditoria', 'Resposta']) expect(nav().queryByRole('link', { name })).not.toBeInTheDocument();
     expect(nav().getByRole('link', { name: 'Detecções' })).toHaveAttribute('aria-current', 'page');

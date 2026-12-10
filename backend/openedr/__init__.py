@@ -8,4 +8,4 @@ Two ASGI applications share this package:
   agents directly and never holds signing keys.
 """
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"

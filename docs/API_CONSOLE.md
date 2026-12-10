@@ -122,6 +122,16 @@ applied: {rev, has_error, rollbacks, last_check}, in_sync}`.
 Fleet updates (any role): `GET /api/updates/fleet` → per release ring and platform, what the ring offers and where the
 tenant's endpoints stand against it ([fleet-updates.md](features/fleet-updates.md)).
 
+Host controls of the fleet ([politicas-de-controle.md §3.1](features/politicas-de-controle.md)):
+`GET /api/disk-encryption/devices?state=&device_type=&os=&q=&limit=&cursor=` (any role) →
+`{summary: {total, protected, pending, unprotected, not_supported, not_reported, attention, escrow_missing}, items,
+next_cursor}`, the summary counted with the same predicates as `state`; 413 `fleet_too_large` above 20 000 active
+devices. `GET /api/device-control/devices?days=&q=&category=&device_id=&limit=` (analyst) → the peripherals seen
+(`{items: [{key, vid, pid, serial, instance_id, name, category, platforms, hosts, events, blocked, read_only, audit, not_enforced,
+allowed, requested, last_result, last_seen, last_device_id, last_hostname, last_user}], from, to, truncated}`) and
+`GET /api/device-control/events?days=&device_id=&key=&result=&limit=&cursor=` (analyst), both feeds normalized (`result` empty for a Windows arrival; `layer`, `reason`);
+`days` 1 to 31 (400 `range_too_wide`).
+
 Updates (platform admin): `POST /api/updates/packages` (multipart), `GET /api/updates/packages`,
 `POST /api/updates/catalog {package_ids}`, `GET /api/updates/catalog`.
 

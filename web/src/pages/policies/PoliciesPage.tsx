@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import {
   POLICY_TYPES,
   policiesApi,
@@ -9,22 +9,25 @@ import {
 } from '../../api/policies';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotify } from '../../components/Notices';
-import {
-  DEVICE_TYPE_LABEL,
-  DeviceTypeBadge,
-  HostCounts,
-  ServerMark,
-  WorkstationMark,
-} from '../../components/policy/PolicyBadges';
-import { TabList, Tabs, tabId } from '../../components/Tabs';
+import { DEVICE_TYPE_LABEL, HostCounts } from '../../components/policy/PolicyBadges';
+import { TabList, tabId } from '../../components/Tabs';
 import { Badge, Card, Field, InlineError, Loadable, PageHeader, Time } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { usePageTitle } from '../../hooks/usePageTitle';
+import {
+  DEVICE_CONTROL_PATH,
+  ENCRYPTION_PATH,
+  GROUPS_PATH,
+  POLICY_SETTINGS_PATH,
+  policyHref,
+  policyListHref,
+} from '../../lib/routes';
 import { DeviceGroupsPanel } from '../groups/DeviceGroupsPanel';
 import { PolicySettingsPanel } from './PolicySettingsPanel';
 import {
   POLICY_TYPE_HINT,
   POLICY_TYPE_LABEL,
+  POLICY_TYPE_SHORT,
   countsOf,
   deviceTypeOf,
   policyStatus,
@@ -37,154 +40,111 @@ import { CardTable } from '../../components/CardTable';
 import { plural } from '../../lib/format';
 import { Icon } from '../../components/icons';
 
-type View = 'policies' | 'groups' | 'settings';
-
 function isPolicyType(value: string | null): value is PolicyType {
   return !!value && (POLICY_TYPES as readonly string[]).includes(value);
 }
 
-function viewOf(value: string | null): View {
-  return value === 'groups' || value === 'settings' ? value : 'policies';
+const PAGE_TITLE: Record<DeviceType, string> = {
+  workstation: 'Políticas de estações de trabalho',
+  server: 'Políticas de servidores',
+};
+
+/** Where the fleet view of a control lives (the policy configures it; the area shows what happens on the hosts). */
+const AREA_LINK: Partial<Record<PolicyType, { to: string; label: string }>> = {
+  device_control: { to: DEVICE_CONTROL_PATH, label: 'Ver os dispositivos USB vistos na frota' },
+  disk_encryption: { to: ENCRYPTION_PATH, label: 'Ver o estado da criptografia na frota' },
+};
+
+/**
+ * `/policies`: the old single page. Its addresses keep working: `?view=groups|settings` and `?device=workstation` move
+ * to their own pages; a bare `/policies` opens the workstations (most of a fleet), `?type=` alone the servers (what it
+ * meant before the split).
+ */
+export function PoliciesIndexRedirect() {
+  const [params] = useSearchParams();
+  const view = params.get('view');
+  if (view === 'groups') return <Navigate to={GROUPS_PATH} replace />;
+  if (view === 'settings') return <Navigate to={POLICY_SETTINGS_PATH} replace />;
+  const raw = params.get('type');
+  const type = isPolicyType(raw) ? raw : undefined;
+  const device: DeviceType =
+    params.get('device') === 'workstation' || (!type && params.get('device') !== 'server') ? 'workstation' : 'server';
+  return <Navigate to={policyListHref(device, type)} replace />;
 }
 
-export function PoliciesPage() {
-  usePageTitle('Políticas');
+/** One list of policies per device type (servers and workstations live apart, like Endpoint and Server elsewhere). */
+export function PoliciesPage({ deviceType }: { deviceType: DeviceType }) {
+  usePageTitle(PAGE_TITLE[deviceType]);
   const auth = useAuth();
   const isAdmin = auth.can('admin');
   const [params, setParams] = useSearchParams();
-  const view = viewOf(params.get('view'));
-  const deviceType: DeviceType = params.get('device') === 'workstation' ? 'workstation' : 'server';
   const available = typesFor(deviceType);
   const raw = params.get('type');
   const type: PolicyType = isPolicyType(raw) && available.includes(raw) ? raw : 'threat_protection';
   const [creating, setCreating] = useState(false);
+  const list = useAsync((signal) => policiesApi.list({ type, device_type: deviceType }, signal), [type, deviceType]);
+  // Answers from before the device split carry no device type: they are the servers' policies.
+  const items = (list.data?.items ?? []).filter((p) => deviceTypeOf(p) === deviceType);
+  // Each active device has exactly one effective policy of a type: the list's counts add up to the fleet of this type.
+  const fleet = items.reduce(
+    (acc, p) => {
+      const c = countsOf(p);
+      return { total: acc.total + c.total, linux: acc.linux + c.linux, windows: acc.windows + c.windows };
+    },
+    { total: 0, linux: 0, windows: 0 },
+  );
+  const area = AREA_LINK[type];
 
-  const go = (next: { view?: View; device?: DeviceType; type?: PolicyType }) => {
+  const onType = (t: PolicyType) => {
     setCreating(false);
-    const v = next.view ?? view;
-    const d = next.device ?? deviceType;
-    const t = next.type ?? type;
-    const q = new URLSearchParams();
-    if (v !== 'policies') q.set('view', v);
-    if (v === 'policies') {
-      q.set('type', typesFor(d).includes(t) ? t : 'threat_protection');
-      if (d === 'workstation') q.set('device', d);
-    }
-    setParams(q);
+    setParams(t === 'threat_protection' ? {} : { type: t });
   };
 
   return (
     <>
       <PageHeader
-        title="Políticas"
+        title={PAGE_TITLE[deviceType]}
         icon="policies"
-        subtitle="Políticas de servidores e de estações de trabalho. Para cada dispositivo vale a primeira política ativa da lista que se aplica a ele; se nenhuma se aplica, vale a base."
-        actions={
-          view === 'policies' && isAdmin && !creating ? (
-            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-              Nova política
-            </button>
+        meta={
+          list.data ? (
+            <span className="muted" aria-label="Dispositivos deste tipo">
+              <HostCounts counts={fleet} />
+            </span>
           ) : null
         }
+        actions={
+          <>
+            {isAdmin ? (
+              <Link className="btn btn-ghost" to={POLICY_SETTINGS_PATH}>
+                Configurações
+              </Link>
+            ) : null}
+            {isAdmin && !creating ? (
+              <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+                Nova política
+              </button>
+            ) : null}
+          </>
+        }
       />
-      <Tabs
-        label="Áreas de políticas"
-        current={view}
-        onChange={(v) => go({ view: v })}
-        tabs={[
-          { key: 'policies', label: 'Políticas' },
-          { key: 'groups', label: 'Grupos de dispositivos' },
-          { key: 'settings', label: 'Configurações' },
-        ]}
-      >
-        {view === 'policies' ? (
-          <PoliciesView
-            deviceType={deviceType}
-            type={type}
-            isAdmin={isAdmin}
-            creating={creating}
-            setCreating={setCreating}
-            onDevice={(d) => go({ device: d })}
-            onType={(t) => go({ type: t })}
-          />
-        ) : null}
-        {view === 'groups' ? <DeviceGroupsPanel /> : null}
-        {view === 'settings' ? <PolicySettingsPanel /> : null}
-      </Tabs>
-    </>
-  );
-}
-
-function DeviceTypeSwitch({ value, onChange }: { value: DeviceType; onChange: (d: DeviceType) => void }) {
-  return (
-    <fieldset className="pol-devswitch">
-      <legend className="sr-only">Tipo de dispositivo</legend>
-      {(['server', 'workstation'] as DeviceType[]).map((d) => (
-        <label
-          key={d}
-          className={`pol-devswitch-option ${value === d ? 'pol-devswitch-on' : ''}`}
-          title={d === 'server' ? 'Hosts que se declaram servidores' : 'Desktops e notebooks'}
-        >
-          <input type="radio" name="pol-device-type" value={d} checked={value === d} onChange={() => onChange(d)} />
-          {d === 'server' ? <ServerMark size={18} /> : <WorkstationMark size={18} />}
-          <span>
-            <strong>{DEVICE_TYPE_LABEL[d]}</strong>
-            <span className="pol-devswitch-hint">
-              {d === 'server' ? 'Hosts que se declaram servidores' : 'Desktops e notebooks'}
-            </span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function PoliciesView({
-  deviceType,
-  type,
-  isAdmin,
-  creating,
-  setCreating,
-  onDevice,
-  onType,
-}: {
-  deviceType: DeviceType;
-  type: PolicyType;
-  isAdmin: boolean;
-  creating: boolean;
-  setCreating: (v: boolean) => void;
-  onDevice: (d: DeviceType) => void;
-  onType: (t: PolicyType) => void;
-}) {
-  const list = useAsync((signal) => policiesApi.list({ type, device_type: deviceType }, signal), [type, deviceType]);
-  const types = typesFor(deviceType);
-  // Answers from before the device split carry no device type: they are the servers' policies.
-  const items = (list.data?.items ?? []).filter((p) => deviceTypeOf(p) === deviceType);
-
-  return (
-    <div className="stack">
-      {/* One row for both choices (policy type, device kind): the page had three stacked levels of
-          navigation before the first row of the list. */}
-      <div className="pol-nav-row">
       <TabList
         label="Tipos de política"
         idBase="pol-type"
         panelId={() => 'pol-type-panel'}
         current={type}
         onChange={onType}
-        tabs={types.map((t) => ({ key: t, label: POLICY_TYPE_LABEL[t] }))}
+        tabs={available.map((t) => ({ key: t, label: POLICY_TYPE_SHORT[t] }))}
       />
-      <DeviceTypeSwitch value={deviceType} onChange={onDevice} />
-      </div>
       <div role="tabpanel" id="pol-type-panel" aria-labelledby={tabId('pol-type', type)} className="stack">
-        <div className="pol-precedence" role="note">
-          <DeviceTypeBadge deviceType={deviceType} />
-          <span>
-            <strong>{POLICY_TYPE_LABEL[type]}:</strong> {POLICY_TYPE_HINT[type]} Para cada{' '}
-            {deviceType === 'server' ? 'servidor' : 'estação'}, vale a primeira política ativa, de cima para baixo, que
-            o tem como alvo (por grupo ou diretamente); se nenhuma se aplica, vale a política base.
-          </span>
-        </div>
+        <p className="pol-type-lead">
+          {POLICY_TYPE_HINT[type]}
+          {area ? (
+            <>
+              {' '}
+              <Link to={area.to}>{area.label}</Link>
+            </>
+          ) : null}
+        </p>
         {creating && list.data ? (
           <CreatePolicy type={type} deviceType={deviceType} policies={items} onCancel={() => setCreating(false)} />
         ) : null}
@@ -202,7 +162,32 @@ function PoliciesView({
         </Loadable>
         <Archived type={type} deviceType={deviceType} />
       </div>
-    </div>
+    </>
+  );
+}
+
+export const WorkstationPoliciesPage = () => <PoliciesPage deviceType="workstation" />;
+export const ServerPoliciesPage = () => <PoliciesPage deviceType="server" />;
+
+/** `/policies/settings`: the tenant's policy settings (second administrator's approval). */
+export function PolicySettingsPage() {
+  usePageTitle('Configurações das políticas');
+  return (
+    <>
+      <PageHeader title="Configurações das políticas" icon="settings" />
+      <PolicySettingsPanel />
+    </>
+  );
+}
+
+/** `/groups`: the device groups the policies target (static or by rule). */
+export function DeviceGroupsPage() {
+  usePageTitle('Grupos de dispositivos');
+  return (
+    <>
+      <PageHeader title="Grupos de dispositivos" icon="users" />
+      <DeviceGroupsPanel />
+    </>
   );
 }
 
@@ -297,9 +282,12 @@ function OrderedList({
       ) : null}
       <div className="table-wrap">
         <CardTable className="table pol-list-table">
-          <caption className="sr-only">
-            Políticas de {POLICY_TYPE_LABEL[type]} para {DEVICE_TYPE_LABEL[deviceType].toLowerCase()}, na ordem em que
-            são avaliadas
+          <caption className="pol-caption">
+            <span className="sr-only">
+              Políticas de {POLICY_TYPE_LABEL[type]} para {DEVICE_TYPE_LABEL[deviceType].toLowerCase()}, na ordem em que são avaliadas.{' '}
+            </span>
+            Cada {deviceType === 'server' ? 'servidor' : 'estação'} segue a primeira política ativa da lista que o tem
+            como alvo; a base vale para os demais.
           </caption>
           <thead>
             <tr>
@@ -309,7 +297,6 @@ function OrderedList({
               <th scope="col">Aplica-se a</th>
               <th scope="col">Dispositivos</th>
               <th scope="col">Última alteração</th>
-              <th scope="col">Não recomendado</th>
               {canReorder ? (
                 <th scope="col">
                   <span className="sr-only">Mover</span>
@@ -417,7 +404,7 @@ function PolicyCells({
   return (
     <>
       <td>
-        <Link to={`/policies/${p.id}`} className="pol-name">
+        <Link to={policyHref(p.id, deviceTypeOf(p))} className="pol-name">
           {p.name}
         </Link>
         {p.description ? <div className="muted small">{p.description}</div> : null}
@@ -443,6 +430,11 @@ function PolicyCells({
         ) : p.published_version !== null ? (
           <div className="muted small">em vigor: v{p.published_version}</div>
         ) : null}
+        {p.deviations > 0 ? (
+          <div className="pol-deviations small" title="Configurações publicadas fora dos valores recomendados">
+            <Icon name="warning" size={14} /> {plural(p.deviations, 'ajuste fora do recomendado', 'ajustes fora do recomendado')}
+          </div>
+        ) : null}
       </td>
       <td>
         <span className="pol-applies">{targetsSummary(p)}</span>
@@ -455,15 +447,6 @@ function PolicyCells({
         <div className="muted">
           {p.updated_by ? `por ${p.updated_by.username ?? 'usuário removido'}` : 'pela plataforma'}
         </div>
-      </td>
-      <td>
-        {p.deviations > 0 ? (
-          <Badge tone="warning" title="Configurações publicadas fora dos valores recomendados">
-            {p.deviations}
-          </Badge>
-        ) : (
-          <span className="muted">0</span>
-        )}
       </td>
     </>
   );
@@ -502,7 +485,7 @@ function CreatePolicy({
         clone_from: cloneFrom || undefined,
       });
       notify('success', 'Política criada com os valores recomendados. Escolha onde se aplica e publique.');
-      navigate(`/policies/${created.id}`);
+      navigate(policyHref(created.id, deviceType));
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -571,7 +554,7 @@ function Archived({ type, deviceType }: { type: PolicyType; deviceType: DeviceTy
                 .filter((p) => p.archived && deviceTypeOf(p) === deviceType)
                 .map((p) => (
                   <li key={p.id}>
-                    <Link to={`/policies/${p.id}`}>{p.name}</Link>{' '}
+                    <Link to={policyHref(p.id, deviceTypeOf(p))}>{p.name}</Link>{' '}
                     <span className="muted small">
                       {p.published_version !== null ? `última publicada v${p.published_version}` : 'nunca publicada'}
                     </span>
