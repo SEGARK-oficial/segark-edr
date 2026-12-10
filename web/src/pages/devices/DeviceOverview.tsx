@@ -15,6 +15,7 @@ import { formatNumber } from '../../lib/format';
 import { actionSupported, capabilities, deviceOs, OS_LABEL } from '../../lib/deviceOs';
 import { ISOLATION_EXPIRY_CHOICES, supportsIsolationExpiry } from './ActionLauncher';
 import { DeviceStatusDetails } from './DeviceSections';
+import { HostProtectionSummary } from './DeviceHostControlsTab';
 
 /** One labelled fact in the device summary. */
 function Fact({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -116,6 +117,7 @@ export function DeviceSummaryCard({ device: d, onDiagnostics }: { device: Consol
   const caps = capabilities(os);
   // <sensorMode> is the Linux installer's (--allow-degraded without the eBPF minimum): never on Windows.
   const degraded = caps.degradedSensorMode ? sensorMode(d.status) : null;
+  const protection = HostProtectionSummary({ status: d.status as Record<string, unknown> | null | undefined });
   return (
     <Card title="Identificação e estado" className="device-summary"
       actions={<Button size="sm" variant="ghost" icon="chevronRight" onClick={onDiagnostics}>Abrir diagnóstico</Button>}>
@@ -171,6 +173,11 @@ export function DeviceSummaryCard({ device: d, onDiagnostics }: { device: Consol
         {d.prevention ? (
           <Fact label="Prevenção" wide>
             <PreventionStatus prevention={d.prevention} />
+          </Fact>
+        ) : null}
+        {protection ? (
+          <Fact label="Proteção do host" wide>
+            {protection}
           </Fact>
         ) : null}
         {tags.length ? (

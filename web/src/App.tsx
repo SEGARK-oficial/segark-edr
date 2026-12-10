@@ -46,8 +46,14 @@ const ResponseLog = page(() => import('./pages/logs/LogsPage'), 'ResponseLog');
 const AuditLog = page(() => import('./pages/admin/AuditLog'), 'AuditLog');
 const NotFoundPage = page(() => import('./pages/NotFoundPage'), 'NotFoundPage');
 const PlatformPage = page(() => import('./pages/platform/PlatformPage'), 'PlatformPage');
-const PoliciesPage = page(() => import('./pages/policies/PoliciesPage'), 'PoliciesPage');
+const PoliciesIndexRedirect = page(() => import('./pages/policies/PoliciesPage'), 'PoliciesIndexRedirect');
+const WorkstationPoliciesPage = page(() => import('./pages/policies/PoliciesPage'), 'WorkstationPoliciesPage');
+const ServerPoliciesPage = page(() => import('./pages/policies/PoliciesPage'), 'ServerPoliciesPage');
+const PolicySettingsPage = page(() => import('./pages/policies/PoliciesPage'), 'PolicySettingsPage');
+const DeviceGroupsPage = page(() => import('./pages/policies/PoliciesPage'), 'DeviceGroupsPage');
 const PolicyDetailPage = page(() => import('./pages/policies/PolicyDetailPage'), 'PolicyDetailPage');
+const DeviceControlPage = page(() => import('./pages/deviceControl/DeviceControlPage'), 'DeviceControlPage');
+const EncryptionPage = page(() => import('./pages/encryption/EncryptionPage'), 'EncryptionPage');
 const LiveResponsePage = page(() => import('./pages/response/LiveResponsePage'), 'LiveResponsePage');
 const TerminalWorkspacePage = page(() => import('./pages/response/LiveResponsePage'), 'TerminalWorkspacePage');
 const QuarantinePage = page(() => import('./pages/response/QuarantinePage'), 'QuarantinePage');
@@ -217,8 +223,15 @@ export function AppRoutes() {
             </RequireRole>
           }
         />
-        <Route path="policies" element={<PoliciesPage />} />
+        <Route path="policies" element={<PoliciesIndexRedirect />} />
+        <Route path="policies/workstations" element={<WorkstationPoliciesPage />} />
+        <Route path="policies/servers" element={<ServerPoliciesPage />} />
+        <Route path="policies/settings" element={<RequireRole min="admin"><PolicySettingsPage /></RequireRole>} />
+        <Route path="policies/:cls/:id" element={<PolicyDetailPage />} />
         <Route path="policies/:id" element={<PolicyDetailPage />} />
+        <Route path="groups" element={<DeviceGroupsPage />} />
+        <Route path="device-control" element={<DeviceControlPage />} />
+        <Route path="encryption" element={<EncryptionPage />} />
         <Route
           path="settings"
           element={

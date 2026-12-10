@@ -125,7 +125,7 @@ services:
   # Prebuilt, signed image (docs/OPERATIONS.md "Signer image"); pin by digest in production.
   signer:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.2.0}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.3.0}
     command: ["run"]
     # The only container with private keys. No ports, internal network only.
     environment: &signer-env
@@ -167,7 +167,7 @@ services:
   # /home/nonroot is owned by the image user, so the named volume is writable by it.
   signer-keyrings:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.2.0}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.3.0}
     command: ["export-keyrings", "--out", "/home/nonroot"]
     environment: *signer-env
     volumes: ["keyrings:/home/nonroot"]

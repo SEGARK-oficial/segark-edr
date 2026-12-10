@@ -133,11 +133,15 @@ test('console: login, painel, dispositivos, detecções, busca de eventos e audi
       expect(await tabs.evaluate((element) => getComputedStyle(element).overflow)).toBe('visible');
       await page.setViewportSize(desktop);
     }
-    await tabs.getByRole('tab', { name: 'Políticas' }).click();
+    // One tab per task; "Proteção" gathers the host controls and the policies in force (a second row of links).
+    await tabs.getByRole('tab', { name: 'Proteção' }).click();
+    await expect(page).toHaveURL(/tab=controls/);
+    await page.getByRole('navigation', { name: 'Partes de Proteção' }).getByRole('link', { name: 'Políticas em vigor' }).click();
     await expect(page).toHaveURL(/tab=policies/);
     await expect(page.getByRole('heading', { name: 'Política: desejada × aplicada' })).toBeVisible();
     await expect(page.getByText(/Em sincronia|Fora de sincronia/).first()).toBeVisible();
-    await tabs.getByRole('tab', { name: 'Histórico de ações' }).click();
+    await tabs.getByRole('tab', { name: 'Resposta' }).click();
+    await expect(page).toHaveURL(/tab=actions/);
     await expect(page.getByRole('heading', { name: 'Histórico de ações' })).toBeVisible();
   });
 

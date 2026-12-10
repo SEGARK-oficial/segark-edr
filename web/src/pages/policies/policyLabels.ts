@@ -22,19 +22,28 @@ export const POLICY_TYPE_LABEL: Record<PolicyType, string> = {
   disk_encryption: 'Criptografia de disco',
 };
 
+/** Tab labels of the policy lists: short, the full name is the page and editor title. */
+export const POLICY_TYPE_SHORT: Record<PolicyType, string> = {
+  threat_protection: 'Proteção contra ameaças',
+  data_collection: 'Coleta de dados',
+  exclusions: 'Exclusões',
+  isolation: 'Isolamento',
+  file_integrity: 'Integridade (FIM)',
+  device_control: 'USB e periféricos',
+  firewall: 'Firewall',
+  disk_encryption: 'Criptografia',
+};
+
+/** One line under the type tabs: what the policy decides. */
 export const POLICY_TYPE_HINT: Record<PolicyType, string> = {
-  threat_protection:
-    'Varredura em tempo real, proteção contra ransomware, reputação na nuvem, PUA, autoproteção e atualização do agente.',
-  data_collection: 'Telemetria enviada ao Data Lake e consultas agendadas.',
-  exclusions: 'Caminhos, hashes e processos que o agente não examina ou não coleta.',
-  isolation: 'Redes que continuam acessíveis com o dispositivo isolado.',
-  file_integrity: 'Servidores Windows: arquivos, pastas e chaves do registro monitorados.',
-  device_control:
-    'USB, mídias ópticas, celulares, Bluetooth e adaptadores de rede removíveis: liberar, somente leitura ou bloquear, com exceções por dispositivo.',
-  firewall:
-    'Regras de entrada e saída por protocolo, porta, endereço e programa, aplicadas pelo firewall do Windows ou por uma tabela nftables própria no Linux.',
-  disk_encryption:
-    'BitLocker no Windows (com a senha de recuperação guardada na plataforma) e postura LUKS no Linux.',
+  threat_protection: 'Antimalware, ransomware, reputação na nuvem, autoproteção e atualização do agente.',
+  data_collection: 'Telemetria enviada ao data lake e consultas agendadas.',
+  exclusions: 'O que o agente deixa de examinar ou de coletar.',
+  isolation: 'Destinos que continuam acessíveis com o host isolado.',
+  file_integrity: 'Arquivos, pastas e chaves do registro monitorados no Windows Server.',
+  device_control: 'Acesso a USB, mídias, celulares e Bluetooth, com exceções por dispositivo.',
+  firewall: 'Regras de entrada e saída do host.',
+  disk_encryption: 'BitLocker no Windows e verificação do LUKS no Linux.',
 };
 
 /** Policy types that exist for a device type (file integrity: servers only). */

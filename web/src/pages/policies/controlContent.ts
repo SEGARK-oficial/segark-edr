@@ -151,7 +151,7 @@ export function exceptionV2Fields(rec: Rec): string[] {
   if (rec.bt_address !== undefined) out.push('endereço Bluetooth');
   if (rec.expires_at !== undefined) out.push('vencimento');
   if (Array.isArray(rec.categories) && rec.categories.some((c) => DEVICE_CATEGORIES_V2.includes(String(c))))
-    out.push('categoria v2');
+    out.push('categoria nova');
   return out;
 }
 

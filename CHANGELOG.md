@@ -6,6 +6,52 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-10
+
+### Added
+
+- "USB e periféricos" ([docs/features/politicas-de-controle.md](docs/features/politicas-de-controle.md) §3.1): the
+  peripherals the hosts saw (Windows and Linux device control events), with totals that filter the list, the events,
+  and "Definir acesso" (allow, read-only or block; this unit by serial or the whole model; an optional expiry), which
+  writes the exception into the device_control policy in force on the host as a new published version (the second
+  administrator's approval applies; a pending draft blocks it). `GET /api/device-control/devices` and `/events`.
+- "Criptografia": the fleet's disk encryption, with totals counted by the same predicates as the list
+  (`GET /api/disk-encryption/devices`), the recovery password found by its key ID across every device and revealed
+  there (MFA and reason, audited), and a link to the audit trail of the reveals (`/audit?action=…` opens filtered).
+- The device overview shows "Proteção do host" (disk encryption, USB, firewall); the host controls tab lists the
+  peripherals seen on the host with "Definir acesso".
+
+### Changed
+
+- Policies: one list per device type in the menu (Políticas › Estações de trabalho and Servidores, like the
+  endpoint/server split elsewhere); old `/policies` addresses redirect. Device groups have their own entry
+  (Endpoints › Grupos) and the policy settings their own page.
+- Policy editor: a tab per system (Windows | Linux, opening on the one with more hosts; shared settings show in both),
+  a section index, help on demand ("?"), only the labels that ask for attention ("Fora do recomendado", "Requer
+  aprovação"), agent-version notes grouped per section, no card inside a card. The threat protection editor went from
+  about 4,000 to 900 words on screen.
+- Agent-version notes checked against the agent repository: notes about capabilities every supported agent has were
+  removed; the remaining ones name the agent version required or say the agent does not apply the setting yet. No
+  internal milestones, commits or wire names in the console.
+- Device page: tabs by task (Visão geral, Detecções, Atividade, Usuários, Proteção, Resposta, Diagnóstico,
+  Administração; Contêineres on container hosts), each part keeping its `?tab=` address.
+- USB policy exceptions: a list with a dialog to add or edit (no horizontal scrolling).
+
+### Fixed
+
+- USB inventory read like the real agent events: a Windows arrival (`connected`) is not a decision; a block the agent
+  could not apply is `not_enforced` ("Não imposto", with the reason), not audit; a Linux event's time is the agent's
+  `event_ts`; Windows Bluetooth devices no longer share keys with USB VIDs.
+- `security_policy_events` without `eid` (Windows device control and disk encryption) get a natural key from the
+  journal (`win_subject`, `journal_seq`, time): a re-sent batch no longer duplicates events.
+- Accessibility: list semantics of the policy form errors and colour contrast of the new navigation (axe: no
+  violations on the policy, device, USB and encryption screens, light and dark).
+
+### Build
+
+- Signer image `ghcr.io/segark-oficial/segark-edr-signer:1.3.0` (`linux/amd64` and `linux/arm64`), no contract change.
+- Verified with agent `3.3.0-dev.870` (`docs/COMPATIBILITY.md`); no agent change is required.
+
 ## [1.2.0] - 2026-12-09
 
 ### Fixed
@@ -253,6 +299,7 @@ First public release of the SEGARK EDR platform source, under the Elastic Licens
 - Versioned REST API `/api/v1` for SOAR and SIEM with service accounts, scopes and rate limits.
 - SEGARK license key with seats and usage reports; free tier up to 50 endpoints.
 
+[1.3.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.3.0
 [1.2.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.2.0
 [1.1.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.1.0
 [1.0.3]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.0.3

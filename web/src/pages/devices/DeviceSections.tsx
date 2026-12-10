@@ -101,7 +101,7 @@ export function DevicePolicyCard({ deviceId }: { deviceId: string }) {
                       ],
                       ['Rollbacks', applied.rollbacks === null || applied.rollbacks === undefined ? null : String(applied.rollbacks)],
                       ['Última verificação', applied.last_check === null || applied.last_check === undefined ? null : <Time value={applied.last_check} />],
-                      ['Tipos anunciados', kinds || null],
+                      ['Partes da política que o agente aceita', kinds || null],
                     ]}
                   />
                 </div>

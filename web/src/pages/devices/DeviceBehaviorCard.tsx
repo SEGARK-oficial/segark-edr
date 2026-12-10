@@ -136,7 +136,7 @@ export function EngineHealth({ engine, versions, sent }: { engine: BehaviorEngin
         ['Falhas contidas do motor', n(engine.engineFailures)],
         ['Políticas recusadas', n(engine.policyRefused)],
         ['Política aplicada', engine.policyRev ? <Mono>{`${engine.policyRev} (seq ${engine.policySeq ?? '?'})`}</Mono> : null],
-        ['Versão do chunk aplicada', engine.policyVersion && engine.policyVersion !== '0' ? `v${engine.policyVersion}` : null],
+        ['Versão da política aplicada', engine.policyVersion && engine.policyVersion !== '0' ? `v${engine.policyVersion}` : null],
         ['Versões que o agente lê', announced],
         ['Regras em alerta / com modo noutra versão', pair(engine.rulesAlert, engine.rulesOverrideStale)],
         ['Alertas emitidos / descartados (teto por minuto)', pair(engine.alerts, engine.alertsDropped)],

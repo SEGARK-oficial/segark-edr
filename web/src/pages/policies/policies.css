@@ -73,10 +73,6 @@
   z-index: 2;
 }
 
-.pol-section-help {
-  margin-top: 0;
-}
-
 .pol-fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
@@ -179,31 +175,6 @@
 /* Host-control policies (controlFields.tsx). */
 .pol-ctl-id {
   width: 8rem;
-}
-
-.pol-ctl-hex {
-  width: 4.5rem;
-}
-
-.pol-ctl-class {
-  width: 7.5rem;
-}
-
-.pol-ctl-device {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-
-.pol-ctl-cats summary {
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.pol-ctl-cats .check {
-  display: flex;
-  gap: 0.3rem;
-  align-items: center;
 }
 
 .pol-row-problems td {
@@ -472,73 +443,6 @@
 
 /* ------------------------------------------------------------------ servers / workstations, summary (0042) */
 
-.pol-devswitch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.pol-devswitch-option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1 1 15rem;
-  max-width: 24rem;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.pol-devswitch-option input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.pol-devswitch-option > span {
-  display: flex;
-  flex-direction: column;
-}
-
-.pol-devswitch-hint {
-  color: var(--text-muted);
-  font-size: var(--fs-2xs);
-}
-
-.pol-devswitch-option:has(input:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.pol-devswitch-on {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  box-shadow: inset 3px 0 0 var(--primary);
-}
-
-.pol-precedence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: flex-start;
-  padding: var(--space-3);
-  border: 1px solid var(--info-border);
-  border-radius: var(--radius);
-  background: var(--info-soft);
-  color: var(--text);
-  font-size: var(--fs-sm);
-}
-
-.pol-precedence > span:last-child {
-  flex: 1 1 20rem;
-}
-
 .pol-rank {
   display: inline-grid;
   place-items: center;
@@ -622,50 +526,6 @@
   .pol-summary {
     grid-template-columns: 1fr;
   }
-}
-
-.pol-os-filter {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-
-.pol-os-filter legend {
-  float: left;
-  margin-right: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-}
-
-.pol-os-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-}
-
-.pol-os-option input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.pol-os-option:has(input:focus-visible) {
-  outline: 2px solid var(--focus);
-}
-
-.pol-os-on {
-  border-color: var(--primary);
-  background: var(--primary-soft);
 }
 
 .pol-weaken {
@@ -762,44 +622,3 @@
   background: var(--bg);
 }
 
-/* The policy types and the device kind on one row. The kind switch is compact here: its description
-   is the option's tooltip, not a second line. */
-.pol-nav-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border);
-}
-
-/* The tabs take their own width when there is room, with the device switch beside them; otherwise the
-   switch goes below and the tabs break onto a second line. Nothing scrolls: a scrolling strip hid the
-   last tab, and the active tab's underline (1px over the row's border) made a vertical scrollbar. */
-.pol-nav-row > .tabs {
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-  margin-bottom: 0;
-  border-bottom: 0;
-}
-
-.pol-nav-row > .tabs .tab {
-  white-space: nowrap;
-}
-
-.pol-nav-row .pol-devswitch {
-  flex: none;
-  flex-wrap: nowrap;
-  margin-bottom: var(--space-2);
-}
-
-.pol-nav-row .pol-devswitch-option {
-  flex: none;
-  padding: var(--space-1) var(--space-3);
-  min-height: var(--control-h);
-}
-
-.pol-nav-row .pol-devswitch-hint {
-  display: none;
-}

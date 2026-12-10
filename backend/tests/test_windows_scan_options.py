@@ -160,7 +160,7 @@ def test_the_console_form_marks_the_members_as_windows_only():
     for key in ("scan_memory", "scan_boot"):
         f = fields[("antimalware", "scheduled", key)]
         assert (f["type"], f["platforms"], f["recommended"], f["absent"]) == ("bool", ["windows"], False, False)
-        assert f["no_effect"]
+        assert "no_effect" not in f  # every supported Windows agent announces scanMemory/scanBoot
 
 
 def _chunk(device: dict[str, Any], kind: str = "antimalware") -> dict[str, Any] | None:

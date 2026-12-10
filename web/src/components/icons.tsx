@@ -70,6 +70,10 @@ const PATHS = {
   globe:
     'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z',
   server: 'M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.5M7.5 16h.5M11 8h6M11 16h6',
+  // Controle de dispositivos: a USB plug.
+  usb: 'M9 2h6v6H9zM10.5 4.5h.01M13.5 4.5h.01M7 8h10v7a5 5 0 0 1-10 0zM12 20v2',
+  // Criptografia: a key.
+  key: 'M8 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 11l9 9M16 16l2-2M18.5 18.5l1.5-1.5',
   minus: 'M5 12h14',
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 11.5v1',

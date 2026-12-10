@@ -210,7 +210,8 @@ def test_metadata_covers_every_setting_with_pt_br_text():
     tp = next(t for t in meta["types"] if t["type"] == "threat_protection")
     by_path = {tuple(f["path"]): f for s in tp["sections"] for f in s["fields"]}
     assert by_path[("flags", "onaccess.enabled")]["locked"] is True  # forced "always" by the agent package
-    assert by_path[("flags", "isolation.auto_enabled")]["no_effect"]  # no consumer in agent 6d152ee
+    # no consumer in the agent yet (agent POLICY_PROTOCOL.md: "continua sem consumidor")
+    assert "ainda não aplica" in by_path[("flags", "isolation.auto_enabled")]["no_effect"]
     assert by_path[("flags", "onaccess.block")]["risky"] and by_path[("flags", "onaccess.block")]["advisory"]
 
 

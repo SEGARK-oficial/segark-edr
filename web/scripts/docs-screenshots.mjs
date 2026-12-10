@@ -246,7 +246,7 @@ await step('edr/agente-linux/dispositivo-online', async () => {
 
 await step('edr/politicas/formulario', async () => {
   await page.goto(`${BASE}/policies/${STATE.pilot_policy}`);
-  const notRecommended = page.getByText('Não recomendado', { exact: true }).first();
+  const notRecommended = page.getByText('Fora do recomendado', { exact: true }).first();
   await notRecommended.waitFor();
   const section = page.locator('fieldset, section, .card').filter({ has: notRecommended }).last();
   // Below the sticky "Configurações da versão" bar.
@@ -283,7 +283,7 @@ await step('edr/investigacao/historia-do-incidente', async () => {
 
 await step('edr/comportamental/dispositivo', async () => {
   await page.goto(`${BASE}/devices/${STATE.devices['app-01']}`);
-  await page.getByRole('tablist', { name: 'Seções do dispositivo' }).getByRole('tab', { name: 'Eventos' }).click();
+  await page.getByRole('tablist', { name: 'Seções do dispositivo' }).getByRole('tab', { name: 'Atividade' }).click(); // opens on "Linha do tempo"
   const card = page.locator('.card').filter({ hasText: /motor comportamental/i }).last();
   await focus(page, card, 'edr/comportamental/dispositivo');
 });

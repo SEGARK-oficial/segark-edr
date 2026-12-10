@@ -1,0 +1,73 @@
+/* FilterTiles: totals that filter the list below (components/FilterTiles.tsx). */
+
+.ftiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.ftile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  min-height: 4.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong, var(--border));
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ftile:hover {
+  background: var(--hover-tint, var(--surface-2));
+}
+
+.ftile:focus-visible {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 2px;
+}
+
+.ftile[aria-pressed='true'] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  background: var(--primary-soft);
+}
+
+.ftile-value {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.ftile-label {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.ftile-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.ftile-danger {
+  border-left-color: var(--danger);
+}
+
+.ftile-warning {
+  border-left-color: var(--health-warning);
+}
+
+.ftile-success {
+  border-left-color: var(--health-good);
+}
+
+.ftile-info,
+.ftile-pending {
+  border-left-color: var(--info-border, var(--primary));
+}

@@ -26,7 +26,8 @@ describe('Política: proteção contra ransomware (RansomGuard)', () => {
     expect(mode).toHaveValue('off');
     expect(within(section).getByText('Recomendado: audit por 2 semanas, depois block.')).toBeInTheDocument();
     await user.selectOptions(mode, 'audit');
-    expect(within(within(section).getByRole('group', { name: 'Modo' })).getByText('Alteração sensível')).toBeInTheDocument();
+    // sensitive: said in the help of the field (one administrator publishes, so nothing waits for approval)
+    expect(within(within(section).getByRole('group', { name: 'Modo' })).getByRole('button', { name: 'Ajuda: Modo' })).toBeInTheDocument();
 
     // a value out of the contract's range is flagged before saving
     const shortFiles = within(section).getByRole('spinbutton', { name: 'Janela curta: arquivos' });

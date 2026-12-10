@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import {
   flag,
   num,
@@ -17,6 +18,7 @@ import { Badge, Card, Mono, Time, type Tone } from '../../components/ui';
 import { deviceOs } from '../../lib/deviceOs';
 import { formatNumber } from '../../lib/format';
 import { DEVICE_CATEGORY_LABEL } from '../policies/policyLabels';
+import { HostPeripherals } from '../deviceControl/HostPeripherals';
 import { RecoveryKeysCard } from './RecoveryKeysCard';
 
 /**
@@ -131,6 +133,16 @@ function Truncated({ value }: { value: unknown }) {
   );
 }
 
+/** What only matters when something goes wrong (revisions, schema, layers, raw counters): closed by default. */
+function TechDetails({ children }: { children: ReactNode }) {
+  return (
+    <details className="details hc-tech">
+      <summary>Detalhes técnicos</summary>
+      {children}
+    </details>
+  );
+}
+
 function NotReported({ title, what }: { title: string; what: string }) {
   return (
     <Card title={title} actions={<Badge tone="neutral">Não relatado</Badge>}>
@@ -163,15 +175,15 @@ function tamperText(tamper: string | undefined): string {
 
 // ------------------------------------------------------------------ device control
 
-export function DeviceControlSection({ status }: { status: DeviceControlStatus | null }) {
-  if (!status) return <NotReported title="USB e dispositivos" what="o controle de dispositivos" />;
+export function DeviceControlSection({ status, seen }: { status: DeviceControlStatus | null; seen?: ReactNode }) {
+  if (!status) return <NotReported title="USB e periféricos" what="o controle de dispositivos" />;
   const linux = status.platform === 'linux';
   const stale = flag(status.stale) === true;
   const running = flag(status.running);
   const conflicts = typeof status.conflicts === 'string' && num(status.conflicts) === null ? status.conflicts : count(status.conflicts);
   return (
     <Card
-      title="USB e dispositivos"
+      title="USB e periféricos"
       actions={
         <span className="badge-row">
           {status.mode ? <Badge tone={status.mode === 'enforce' ? 'success' : 'info'}>{lbl(MODE_LABEL, status.mode)}</Badge> : null}
@@ -201,6 +213,13 @@ export function DeviceControlSection({ status }: { status: DeviceControlStatus |
           ),
         ]}
       />
+      {categories(status.auditOnly) ? (
+        <p className="small">
+          <strong>Só reportado, sem bloqueio neste sistema:</strong> {categories(status.auditOnly)}.
+        </p>
+      ) : null}
+      {seen}
+      <TechDetails>
       <KnownFacts
         items={[
           ['Revisão da política', status.rev ? <Mono>{status.rev}</Mono> : null],
@@ -213,11 +232,11 @@ export function DeviceControlSection({ status }: { status: DeviceControlStatus |
           ['Em somente leitura', count(status.readOnly)],
           ['Erros', count(status.errors)],
           ['Impostas pelo agente', categories(status.enforceable)],
-          ['Só em auditoria', categories(status.auditOnly)],
           ['Conflitos (ex.: GPO)', conflicts && conflicts !== '0' ? conflicts : null],
           ['Atualizado em', updated(status.updatedAt)],
         ]}
       />
+      </TechDetails>
     </Card>
   );
 }
@@ -275,32 +294,24 @@ export function FirewallSection({ status }: { status: FirewallPolicyStatus | nul
           ),
         ]}
       />
-      <KnownFacts
-        items={[
-          ['Revisão da política', status.rev ? <Mono>{status.rev}</Mono> : null],
-          ['Regras impostas', count(status.applied)],
-          [
-            'Regras sem suporte neste sistema',
-            num(status.unsupported) ? (
-              <>
-                {count(status.unsupported)}
-                {status.unsupportedRules ? (
-                  <>
-                    {' '}
-                    (<Mono>{status.unsupportedRules}</Mono>)
-                  </>
-                ) : null}
-              </>
-            ) : null,
-          ],
-          ['Permissões de entrada ignoradas (bloquear tudo)', num(status.overridden) ? count(status.overridden) : null],
-          ['Reimposições', num(status.reimposed) ? count(status.reimposed) : null],
-          ['Pendentes', num(status.pending) ? count(status.pending) : null],
-          [audit ? 'Pacotes que seriam bloqueados' : 'Pacotes bloqueados', count(audit ? status.wouldBlock : (status.blocked ?? status.wouldBlock))],
-          ['Contadores desde', updated(status.countersSince)],
-          ['Atualizado em', updated(status.updatedAt)],
-        ]}
-      />
+      {count(status.applied) !== null || count(audit ? status.wouldBlock : (status.blocked ?? status.wouldBlock)) !== null ? (
+        <p className="hc-lead">
+          {count(status.applied) !== null ? <>{count(status.applied)} regras impostas</> : null}
+          {count(status.applied) !== null && count(audit ? status.wouldBlock : (status.blocked ?? status.wouldBlock)) !== null ? ' · ' : null}
+          {count(audit ? status.wouldBlock : (status.blocked ?? status.wouldBlock)) !== null ? (
+            <>
+              {count(audit ? status.wouldBlock : (status.blocked ?? status.wouldBlock))}{' '}
+              {audit ? 'pacotes seriam bloqueados' : 'pacotes bloqueados'}
+              {when(status.countersSince) !== null ? (
+                <>
+                  {' '}
+                  desde <Time value={when(status.countersSince)} />
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {hits.length ? (
         <div className="table-wrap">
           <CardTable className="table table-compact">
@@ -327,6 +338,34 @@ export function FirewallSection({ status }: { status: FirewallPolicyStatus | nul
           </CardTable>
         </div>
       ) : null}
+      <TechDetails>
+      <KnownFacts
+        items={[
+          ['Revisão da política', status.rev ? <Mono>{status.rev}</Mono> : null],
+          ['Regras impostas', count(status.applied)],
+          [
+            'Regras sem suporte neste sistema',
+            num(status.unsupported) ? (
+              <>
+                {count(status.unsupported)}
+                {status.unsupportedRules ? (
+                  <>
+                    {' '}
+                    (<Mono>{status.unsupportedRules}</Mono>)
+                  </>
+                ) : null}
+              </>
+            ) : null,
+          ],
+          ['Permissões de entrada ignoradas (bloquear tudo)', num(status.overridden) ? count(status.overridden) : null],
+          ['Reimposições', num(status.reimposed) ? count(status.reimposed) : null],
+          ['Pendentes', num(status.pending) ? count(status.pending) : null],
+          [audit ? 'Pacotes que seriam bloqueados' : 'Pacotes bloqueados', count(audit ? status.wouldBlock : (status.blocked ?? status.wouldBlock))],
+          ['Contadores desde', updated(status.countersSince)],
+          ['Atualizado em', updated(status.updatedAt)],
+        ]}
+      />
+      </TechDetails>
     </Card>
   );
 }
@@ -397,29 +436,7 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
           ),
         ]}
       />
-      <KnownFacts
-        items={[
-          ['Revisão da política', status.rev ? <Mono>{status.rev}</Mono> : null],
-          ['Modo efetivo', linux ? lbl(MODE_LABEL, status.effectiveMode) : null],
-          ['Esperado pela política', status.expected === 'protected' ? 'Protegido' : status.expected === 'none' ? 'Nada exigido' : null],
-          ['Motivo', status.reason ? <Mono>{status.reason}</Mono> : null],
-          ['TPM', lbl(TPM_LABEL, status.tpm)],
-          ['Quem gere o BitLocker', lbl(MANAGED_BY_LABEL, status.managedBy)],
-          ['Verificação da guarda', lbl(ESCROW_VERIFY_LABEL, status.escrowVerify)],
-          ['Verificada em', updated(status.escrowVerifiedAt)],
-          ['Reinício pendente', status.rebootPending ? yesNo(status.rebootPending) ?? <Mono>{String(status.rebootPending)}</Mono> : null],
-          ['Volume do sistema cifrado', linux ? yesNo(status.osEncrypted) : null],
-          ['Protetor do volume do sistema', linux && status.osProtector ? <Mono>{status.osProtector}</Mono> : null],
-          [
-            'Volumes de dados cifrados',
-            linux && num(status.dataVolumes) !== null ? `${count(status.dataEncrypted) ?? '0'} de ${count(status.dataVolumes)}` : null,
-          ],
-          [
-            'Contêineres LUKS (fechados)',
-            linux && num(status.luksVolumes) !== null ? `${count(status.luksVolumes)} (${count(status.luksClosed) ?? '0'})` : null,
-          ],
-        ]}
-      />
+      {volumes.length ? null : <DiskFacts status={status} linux={linux} />}
       {volumes.length ? (
         <div className="table-wrap">
           <CardTable className="table table-compact">
@@ -474,7 +491,88 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
           </CardTable>
         </div>
       ) : null}
+      {volumes.length ? (
+        <TechDetails>
+          <DiskFacts status={status} linux={linux} />
+        </TechDetails>
+      ) : null}
     </Card>
+  );
+}
+
+/** The posture facts: the Linux posture when there is no volume list, the technical details otherwise. */
+function DiskFacts({ status, linux }: { status: DiskEncryptionStatus; linux: boolean }) {
+  return (
+      <KnownFacts
+        items={[
+          ['Revisão da política', status.rev ? <Mono>{status.rev}</Mono> : null],
+          ['Modo efetivo', linux ? lbl(MODE_LABEL, status.effectiveMode) : null],
+          ['Esperado pela política', status.expected === 'protected' ? 'Protegido' : status.expected === 'none' ? 'Nada exigido' : null],
+          ['Motivo', status.reason ? <Mono>{status.reason}</Mono> : null],
+          ['TPM', lbl(TPM_LABEL, status.tpm)],
+          ['Quem gere o BitLocker', lbl(MANAGED_BY_LABEL, status.managedBy)],
+          ['Verificação da guarda', lbl(ESCROW_VERIFY_LABEL, status.escrowVerify)],
+          ['Verificada em', updated(status.escrowVerifiedAt)],
+          ['Reinício pendente', status.rebootPending ? yesNo(status.rebootPending) ?? <Mono>{String(status.rebootPending)}</Mono> : null],
+          ['Volume do sistema cifrado', linux ? yesNo(status.osEncrypted) : null],
+          ['Protetor do volume do sistema', linux && status.osProtector ? <Mono>{status.osProtector}</Mono> : null],
+          [
+            'Volumes de dados cifrados',
+            linux && num(status.dataVolumes) !== null ? `${count(status.dataEncrypted) ?? '0'} de ${count(status.dataVolumes)}` : null,
+          ],
+          [
+            'Contêineres LUKS (fechados)',
+            linux && num(status.luksVolumes) !== null ? `${count(status.luksVolumes)} (${count(status.luksClosed) ?? '0'})` : null,
+          ],
+        ]}
+      />
+  );
+}
+
+// ------------------------------------------------------------------ overview line
+
+/**
+ * "Proteção do host" on the device overview: disk encryption, USB and firewall in one line, each a link to the tab
+ * (what a technician checks first on a laptop). Nothing when the agent reports none of the three.
+ */
+export function HostProtectionSummary({ status }: { status: Record<string, unknown> | null | undefined }) {
+  const disk = section<DiskEncryptionStatus>(status ?? null, 'diskEncryption');
+  const usb = section<DeviceControlStatus>(status ?? null, 'deviceControl');
+  const fw = section<FirewallPolicyStatus>(status ?? null, 'firewallPolicy');
+  if (!disk && !usb && !fw) return null;
+  const blocked = usb ? num(usb.blocked) : null;
+  const items: ReactNode[] = [];
+  if (disk) {
+    const [text, tone] = disk.state ? (DISK_STATE[disk.state] ?? [disk.state, 'neutral' as Tone]) : ['Sem estado', 'neutral' as Tone];
+    items.push(
+      <span key="disk">
+        Criptografia <Badge tone={tone}>{text}</Badge>
+      </span>,
+    );
+  }
+  if (usb) {
+    items.push(
+      <span key="usb">
+        USB <Badge tone={usb.mode === 'enforce' ? 'success' : 'neutral'}>{lbl(MODE_LABEL, usb.mode) ?? 'Sem modo'}</Badge>
+        {blocked ? <span className="muted small"> {formatNumber(blocked)} bloqueados</span> : null}
+      </span>,
+    );
+  }
+  if (fw) {
+    const [text, tone] = fw.state ? (FW_STATE[fw.state] ?? [fw.state, 'neutral' as Tone]) : ['Sem estado', 'neutral' as Tone];
+    items.push(
+      <span key="fw">
+        Firewall <Badge tone={tone}>{text}</Badge>
+      </span>,
+    );
+  }
+  return (
+    <span className="hc-summary">
+      {items}
+      <Link to="?tab=controls" className="small">
+        Ver controles do host
+      </Link>
+    </span>
   );
 }
 
@@ -486,9 +584,10 @@ export function DeviceHostControlsTab({ device }: { device: Device }) {
   const disk = section<DiskEncryptionStatus>(status, 'diskEncryption');
   // BitLocker recovery passwords exist only on Windows (Linux reports LUKS posture, nothing is kept).
   const keys = auth.can('responder') && (deviceOs(device) === 'windows' || (disk !== null && disk.platform !== 'linux'));
+  const usb = section<DeviceControlStatus>(status, 'deviceControl');
   return (
     <>
-      <DeviceControlSection status={section<DeviceControlStatus>(status, 'deviceControl')} />
+      <DeviceControlSection status={usb} seen={usb ? <HostPeripherals deviceId={device.id} /> : null} />
       <FirewallSection status={section<FirewallPolicyStatus>(status, 'firewallPolicy')} />
       <DiskEncryptionSection status={disk} />
       {keys ? <RecoveryKeysCard deviceId={device.id} hostname={device.hostname} /> : null}

@@ -46,3 +46,246 @@
 .pol-diff-new {
   color: var(--success-fg);
 }
+
+/* ------------------------------------------------------------------ 2026-12: one list per device type, one tab per
+   system, help on demand. A field is a row of its section (no frame of its own: two borders around the same group
+   made a card inside a card); a field off the recommended value keeps its side mark. */
+
+.pol-type-lead {
+  margin: 0;
+  color: var(--text-muted, var(--neutral-fg));
+}
+
+.pol-caption {
+  caption-side: top;
+  text-align: start;
+  padding: 0 0 var(--space-2);
+  color: var(--text-muted, var(--neutral-fg));
+  font-size: var(--fs-sm);
+}
+
+.pol-deviations {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--warning-fg);
+}
+
+.pol-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  scroll-margin-top: calc(var(--topbar-h, 0px) + 4rem);
+}
+
+.pol-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pol-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.pol-section .pol-fields {
+  gap: 0 var(--space-6, 2rem);
+}
+
+.pol-section .pol-field {
+  border: 0;
+  border-left: 3px solid transparent;
+  border-top: 1px solid var(--border-soft, var(--border));
+  border-radius: 0;
+  background: transparent;
+  padding: var(--space-3) var(--space-2);
+}
+
+.pol-section .pol-field-deviates {
+  border-left-color: var(--health-warning);
+  background: var(--warning-soft);
+}
+
+.pol-field-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pol-shared {
+  font-size: var(--fs-xs);
+  color: var(--text-muted, var(--neutral-fg));
+}
+
+.pol-no-effect-scope {
+  font-weight: var(--fw-medium);
+}
+
+.pol-os-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.pol-os-tabs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.pol-os-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--text-muted, var(--neutral-fg));
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.pol-os-tab:hover {
+  color: var(--text, inherit);
+}
+
+.pol-os-tab-on {
+  border-bottom-color: var(--primary);
+  color: var(--text, inherit);
+}
+
+.pol-os-tab:focus-visible {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 2px;
+}
+
+.pol-os-note {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.pol-compat {
+  font-size: var(--fs-sm);
+}
+
+.pol-compat > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 24px;
+  color: var(--warning-fg);
+  cursor: pointer;
+}
+
+.pol-compat > .pol-no-effect {
+  margin-top: var(--space-1);
+}
+
+.pol-os-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-sm);
+  color: var(--warning-fg);
+}
+
+.pol-section-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.pol-section-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+/* device_control exceptions: a list (who, access, categories, until when) and a dialog to edit one. */
+.pol-exc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.pol-exc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid transparent;
+}
+
+.pol-exc + .pol-exc {
+  border-top: 1px solid var(--border-soft, var(--border));
+}
+
+.pol-exc-invalid {
+  border-left-color: var(--danger);
+}
+
+.pol-exc-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.pol-exc-id {
+  overflow-wrap: anywhere;
+}
+
+.pol-exc-side {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pol-exc-identity {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.pol-exc-cats {
+  /* One column: the dialog is narrow and the category names are long (two columns squeezed them word by word). */
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pol-exc-cats legend {
+  margin-bottom: var(--space-1);
+  font-weight: var(--fw-semibold);
+}
+
+.pol-exc-cats .check {
+  /* 28 px rows: the 24 px circle around each checkbox stays clear of the next one (WCAG 2.5.8). */
+  display: flex;
+  align-items: flex-start;
+  min-height: 28px;
+  margin-right: 0;
+}
+
+.pol-exc-cats .check input {
+  flex: none;
+  margin-top: 0.2rem;
+}

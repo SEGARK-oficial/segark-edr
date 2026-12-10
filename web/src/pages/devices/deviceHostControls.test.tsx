@@ -102,8 +102,9 @@ describe('Controles do host (aba do dispositivo)', () => {
   it('shows the three sections from the status snapshot, top hits and volumes, for a viewer without recovery keys', async () => {
     installFetch([...sessionRoutes('viewer'), ['GET', '/api/devices/d1', () => json(200, WIN)]]);
     renderApp('/devices/d1?tab=controls');
-    expect(await screen.findByRole('tab', { name: 'Controles do host', selected: true })).toBeInTheDocument();
-    const usb = screen.getByRole('heading', { name: 'USB e dispositivos' }).closest('section')!;
+    expect(await screen.findByRole('tab', { name: 'Proteção', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Controles do host' })).toHaveAttribute('aria-current', 'page');
+    const usb = screen.getByRole('heading', { name: 'USB e periféricos' }).closest('section')!;
     expect(within(usb).getByText('Imposição')).toBeInTheDocument();
     expect(within(usb).getByText('Plug and Play (desabilita o dispositivo)')).toBeInTheDocument();
     expect(within(usb).getByText(/Armazenamento removível .*; Mídia óptica e disquete/)).toBeInTheDocument();
@@ -141,7 +142,7 @@ describe('Controles do host (aba do dispositivo)', () => {
       ['GET', '/api/devices/d1', () => json(200, deviceFixture({ status } as object))],
     ]);
     renderApp('/devices/d1?tab=controls');
-    const usb = (await screen.findByRole('heading', { name: 'USB e dispositivos' })).closest('section')!;
+    const usb = (await screen.findByRole('heading', { name: 'USB e periféricos' })).closest('section')!;
     expect(within(usb).getByText('Adulteração ou serviço parado')).toBeInTheDocument();
     const alert = within(usb).getByRole('alert');
     expect(alert).toHaveTextContent('Estado desatualizado: o serviço do agente não está rodando');
@@ -265,9 +266,11 @@ describe('Controles do host (aba do dispositivo)', () => {
         () => json(200, [{ ...KEYS[0], id: 'k7', device_id: 'd7', device_hostname: 'notebook-07', mount: 'C:' }]),
       ],
     ]);
-    renderApp('/devices/d1?tab=controls');
-    await user.click(await screen.findByText('Buscar pela ID da chave em todos os dispositivos'));
-    const form = screen.getByRole('form', { name: 'Buscar senha pela ID da chave' });
+    // The device card points to the tenant-wide search, which lives in "Criptografia".
+    const { router } = renderApp('/devices/d1?tab=controls');
+    await user.click(await screen.findByRole('link', { name: 'Buscar uma senha pela ID da chave em todos os dispositivos' }));
+    expect(`${router.state.location.pathname}${router.state.location.search}`).toBe('/encryption?tab=keys');
+    const form = await screen.findByRole('form', { name: 'Buscar senha pela ID da chave' });
     const search = within(form).getByRole('button', { name: 'Buscar' });
     await user.type(within(form).getByLabelText(/ID da chave/), '1a2b');
     expect(search).toBeDisabled();

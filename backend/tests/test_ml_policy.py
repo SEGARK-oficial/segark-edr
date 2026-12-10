@@ -88,7 +88,8 @@ def test_the_console_has_one_field_per_system_and_changing_it_is_risky():
     assert [o["value"] for o in elf["options"]] == ["off", "report", "alert", "block"]
     assert (pe["type"], pe["recommended"], pe["absent"], pe["risky"]) == ("enum", "off", "off", True)
     assert [o["value"] for o in pe["options"]] == ["off", "report", "alert"]
-    assert elf["no_effect"] and pe["no_effect"]
+    # every supported agent (3.2.0-dev.574+) announces antimalwareMl (agent 3.2.0-dev.445): no "no effect" note
+    assert "no_effect" not in elf and "no_effect" not in pe
     # a console label never promises the block: it names the acceptance and the model's measured band
     block = next(o["label"] for o in elf["options"] if o["value"] == "block")
     assert "aceite de prevenção" in block and "senão, alerta" in block
@@ -145,7 +146,7 @@ def test_the_exec_gate_of_agent_pr_d_is_stored_but_never_in_the_shared_chunk():
         T.normalise_content("threat_protection", no_cloud)
     fields = {tuple(f["path"]): f for f in T.fields("threat_protection")}
     gate = fields[("antimalware", "exec_gate", "mode")]
-    assert gate["recommended"] == "auto" and gate["risky"] and "execGate" in gate["no_effect"]
+    assert gate["recommended"] == "auto" and gate["risky"] and "3.3.0-dev.870" in gate["no_effect"]
     assert fields[("antimalware", "exec_gate", "on_timeout")]["risky"], "fail-closed is a second explicit acceptance"
     risky = {
         tuple(c["path"])

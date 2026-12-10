@@ -116,3 +116,30 @@ export function logsHref(
 /** The detail of one remote action. */
 export const actionHref = (actionId: string) =>
   `${RESPONSE_PATH}/actions/${enc(actionId)}`;
+
+/** Policies live in two places, like the endpoint/server split of the other consoles: one list per device type. */
+export type PolicyDeviceClass = "server" | "workstation";
+const POLICY_CLASS_SEGMENT: Record<PolicyDeviceClass, string> = { server: "servers", workstation: "workstations" };
+
+/** The list of one device type, optionally on one policy type tab. */
+export function policyListHref(deviceType: PolicyDeviceClass, type?: string): string {
+  const base = `/policies/${POLICY_CLASS_SEGMENT[deviceType]}`;
+  return type && type !== "threat_protection" ? `${base}?type=${enc(type)}` : base;
+}
+
+/** One policy, under the list of its device type (`/policies/:id` redirects here once the policy is loaded). */
+export const policyHref = (id: string, deviceType: PolicyDeviceClass = "server") =>
+  `/policies/${POLICY_CLASS_SEGMENT[deviceType]}/${enc(id)}`;
+
+export function policyClassFromSegment(segment: string | undefined): PolicyDeviceClass | null {
+  return segment === "servers" ? "server" : segment === "workstations" ? "workstation" : null;
+}
+
+/** "Grupos de dispositivos" (Endpoints): the groups that policies target. */
+export const GROUPS_PATH = "/groups";
+/** Policy settings (the second administrator's approval). */
+export const POLICY_SETTINGS_PATH = "/policies/settings";
+/** The fleet's USB and peripherals: devices seen, events, exceptions. */
+export const DEVICE_CONTROL_PATH = "/device-control";
+/** The fleet's disk encryption: state per device and recovery keys. */
+export const ENCRYPTION_PATH = "/encryption";

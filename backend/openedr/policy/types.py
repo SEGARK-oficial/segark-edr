@@ -507,30 +507,21 @@ def _path_list(path: list[str], label: str, help_: str, max_items: int, **extra:
 
 # K5 (agent docs/contratos/autorreparo-autoprotecao.md §3): the kernel anti-tamper modes.
 TAMPER_MODES = (("audit", "Auditoria (só alerta)"), ("enforce", "Bloqueio"), ("off", "Desligada"))
+# `no_effect` is what the operator reads next to a setting the agents of the fleet do not apply. It speaks of agent
+# versions the operator can see on the device page, never of internal milestones, PRs, commits or wire names. A
+# capability every supported agent has (from 3.2.0-dev.574, the minimum of platform 1.0.0: reputation, update
+# schedule, self-protection and self-heal, RansomGuard, the behaviour engine on Linux and Windows, the ML mode, the
+# Windows memory/boot scan and scan exclusions) has no note: a host that still lacks one shows it on its own policy
+# page ("não anunciado"). Checked against the agent repository on 10/12/2026.
 _NO_EFFECT_PRELOAD = (
-    "Só agentes que informam a guarda do ld.so.preload (policySchema 3, a partir de 12/2026) recebem esta opção; os "
-    "anteriores não protegem o arquivo."
+    "Exige o agente 3.3.0-dev.745 ou mais novo (Linux). Os anteriores não protegem o arquivo; atualize o agente para "
+    "aplicar."
 )
-_NO_EFFECT_K5 = (
-    "Só agentes com autorreparo (que informam o autorreparo no status, a partir de 11/2026) recebem esta opção; os "
-    "anteriores seguem sem autorreparo e sem proteção no kernel."
-)
-
-
-# PR #137 do agente: só agentes Windows que anunciam scanMemory/scanBoot em <capabilities> recebem estes membros.
-_NO_EFFECT_SCAN_OPTION = (
-    "Só agentes Windows que anunciam a varredura de memória e de boot (a partir de 11/2026) recebem esta opção; os "
-    "anteriores e o Linux fazem a varredura agendada só dos arquivos."
-)
-# Agent PR #112: só agentes que anunciam ``<policy antimalwareMl>`` recebem o modo do ML (o esquema é estrito).
-_NO_EFFECT_ML = (
-    "Só agentes que informam o ML pela política (a partir de 11/2026) recebem esta opção; os anteriores seguem com o "
-    "ML desligado (no Windows, com o valor local do registro, se houver)."
-)
-# PR D do agente: o campo existe na política antes de existir no agente (nome provisório, docs/features/policies.md).
+# The exec gate reached the Linux agent in 3.3.0-dev.870 (commit eccba86, `<policy execGate="1">`); checked against the
+# agent's origin/main on 10/12/2026.
 _NO_EFFECT_EXEC_GATE = (
-    "Só agentes Linux que informam o portão de execução (execGate, a partir de 12/2026) recebem esta opção; os "
-    "anteriores executam o ELF novo sem esperar o veredito."
+    "Exige o agente Linux 3.3.0-dev.870 ou mais novo. Os anteriores executam o ELF novo sem esperar o veredito; "
+    "atualize o agente para aplicar."
 )
 _EXEC_GATE_RISKY_NOTE = (
     "O estrito nega todo ELF novo (até 1 h por padrão) que nenhuma fonte conhece como bom e que não seja de pacote do "
@@ -679,8 +670,8 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         risky=True,
                         risky_note=_RISK_PROTECTION,
                         requires=["sensor"],
-                        no_effect="O agente 6d152ee ainda não implementa o isolamento automático (a flag não tem "
-                        "consumidor). O isolamento continua disponível como ação de resposta.",
+                        no_effect="O agente ainda não aplica o isolamento automático: ligada, esta opção não tem "
+                        "efeito. Para isolar um host, use a ação Isolar na página do dispositivo.",
                     ),
                     _f(
                         ["flags", "response.container_isolation_enabled"],
@@ -779,7 +770,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         "bool",
                         depends_on=scheduled_on,
                         absent=False,
-                        no_effect=_NO_EFFECT_SCAN_OPTION,
                     ),
                     _f(
                         ["antimalware", "scheduled", "scan_boot"],
@@ -789,7 +779,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         "bool",
                         depends_on=scheduled_on,
                         absent=False,
-                        no_effect=_NO_EFFECT_SCAN_OPTION,
                     ),
                 ],
             },
@@ -842,7 +831,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         advisory=True,
                         risky=True,
                         risky_note=_ML_RISKY_NOTE,
-                        no_effect=_NO_EFFECT_ML,
                     ),
                     _f(
                         ["antimalware", "ml", "pe", "mode"],
@@ -856,7 +844,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         absent="off",
                         risky=True,
                         risky_note=_ML_RISKY_NOTE,
-                        no_effect=_NO_EFFECT_ML,
                     ),
                     _f(
                         ["antimalware", "exec_gate", "mode"],
@@ -935,8 +922,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         risky=True,
                         risky_note=_RISK_PROTECTION,
                         requires=["onaccess", "av"],
-                        no_effect="O agente 6d152ee ainda não consulta a reputação: só agentes W3.7, que anunciam o "
-                        "chunk av_reputation, recebem esta seção.",
                     ),
                     _f(
                         ["reputation", "lookup", "timeout_ms"],
@@ -1005,8 +990,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         "enum",
                         advisory=True,
                         options=[{"value": v, "label": label} for v, label in UPDATING_MODES],
-                        no_effect="Agentes anteriores à Onda 4 não recebem esta seção (não anunciam o chunk "
-                        "updating) e conferem a versão em toda verificação.",
                     ),
                     _f(
                         ["updating", "product", "days"],
@@ -1043,8 +1026,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         advisory=True,
                         risky=True,
                         risky_note=_RISK_PROTECTION,
-                        no_effect="Agentes anteriores à Onda 4 (rodada 2) não recebem esta seção (não anunciam o "
-                        "chunk self_protection) e desinstalam sem token.",
                     ),
                     _f(
                         ["self_protection", "integrity_self_heal"],
@@ -1057,7 +1038,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         "autorreparo não roda.",
                         "bool",
                         advisory=True,
-                        no_effect=_NO_EFFECT_K5,
                     ),
                     _f(
                         ["self_protection", "integrity_self_heal_max_per_24h"],
@@ -1068,7 +1048,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         max=SELF_HEAL_MAX_PER_24H,
                         unit="reparos",
                         depends_on=self_heal_on,
-                        no_effect=_NO_EFFECT_K5,
                     ),
                     _f(
                         ["self_protection", "mode"],
@@ -1083,7 +1062,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         risky=True,
                         risky_note=_RISK_PROTECTION,
                         options=[{"value": v, "label": label} for v, label in TAMPER_MODES],
-                        no_effect=_NO_EFFECT_K5,
                     ),
                     _f(
                         ["self_protection", "preload_guard"],
@@ -1129,8 +1107,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         risky=True,
                         risky_note=_RISK_PROTECTION,
                         requires=["onaccess"],
-                        no_effect="Só agentes que anunciam o chunk ransomguard recebem esta seção; os demais seguem "
-                        "sem a proteção.",
                     ),
                     _f(
                         ["ransomguard", "rollback"],
@@ -1331,9 +1307,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         advisory=True,
                         options=[{"value": v, "label": label} for v, label in BEHAVIOR_MODES],
                         requires=["sensor"],
-                        no_effect="Só agentes que anunciam o chunk behavior recebem esta seção (o agente Linux a "
-                        "partir de 11/2026); os demais seguem sem o motor. No Windows o modo ainda vem do registro "
-                        "local até o agente anunciar o chunk.",
                     ),
                     _f(
                         ["behavior", "disabled_rules"],
@@ -1376,8 +1349,6 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         placeholder="C:\\Pasta\\ ou *.vhdx",
                         risky=True,
                         risky_note=_RISK_BLIND,
-                        no_effect="Agentes Linux usam a lista acima; agentes Windows anteriores a esta versão não "
-                        "anunciam o chunk e varrem sem exclusões.",
                     ),
                 ],
             },
@@ -1702,15 +1673,14 @@ DEVICE_ACCESS_OPTIONS = [
     {"value": "read_only", "label": "Somente leitura"},
     {"value": "block", "label": "Bloquear"},
 ]
+# The v2 schemas reached the agent in 3.3.0-dev.819 (device_control) and 3.3.0-dev.817 (disk_encryption); checked in
+# the agent repository on 10/12/2026 (commits 1f500a5 and 3a56ab2).
 _DC_NO_V2 = (
-    "Só agentes que anunciam a versão 2 da política de dispositivos recebem: os demais recebem a versão 1, sem "
-    "as categorias novas, sem as exceções por padrão de série, classe USB, endereço Bluetooth ou validade, e sem os "
-    "textos por idioma (a política pode ficar mais restritiva neles)."
+    "Exige o agente Windows 3.3.0-dev.819 ou mais novo. No Linux e nos anteriores, a política chega sem as categorias "
+    "novas, sem as exceções por padrão de série, classe USB, endereço Bluetooth ou prazo e sem os textos por idioma "
+    "(nesses itens ela pode ficar mais restritiva)."
 )
-_DE_NO_V2 = (
-    "Só agentes Windows que anunciam a versão 2 da política de criptografia recebem esta opção; os demais aplicam a "
-    "versão 1, sem ela."
-)
+_DE_NO_V2 = "Exige o agente 3.3.0-dev.817 ou mais novo (Windows). Os anteriores aplicam a política sem esta opção."
 LANGUAGES = [
     {"value": "pt-BR", "label": "Português"},
     {"value": "en", "label": "Inglês"},

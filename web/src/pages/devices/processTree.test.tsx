@@ -383,9 +383,13 @@ describe("Árvore de processos por guid (aba Processos do dispositivo)", () => {
     expect(
       screen.getByRole("heading", { name: "web-01", level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Processos" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Atividade" })).toHaveAttribute(
       "aria-selected",
       "true",
+    );
+    expect(screen.getByRole("link", { name: "Processos" })).toHaveAttribute(
+      "aria-current",
+      "page",
     );
     await user.click(
       screen.getByRole("button", { name: "Processos recentes" }),

@@ -243,3 +243,63 @@
   margin: 0;
   padding-left: 1.1rem;
 }
+
+/* What decides first; revisions, schemas and counters closed under "Detalhes técnicos". */
+.hc-lead {
+  margin: 0 0 var(--space-2);
+}
+
+.hc-subtitle {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.hc-tech {
+  margin-top: var(--space-2);
+}
+
+/* The overview's "Proteção do host" line. */
+.hc-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+/* A tab that gathers several parts (Atividade, Proteção, Resposta): a quiet second row of links. */
+.device-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.device-subnav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill, 999px);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.device-subnav a:hover {
+  background: var(--hover-tint, var(--surface-2));
+  color: var(--text);
+}
+
+.device-subnav a[aria-current="page"] {
+  /* The current part: text colour at full contrast on the soft fill, plus a border and weight (not colour alone). */
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.device-subnav a:focus-visible {
+  outline: 2px solid var(--focus, var(--primary));
+  outline-offset: 2px;
+}

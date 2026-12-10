@@ -174,7 +174,7 @@ describe('Dispositivo por sistema operacional', () => {
     expect(screen.queryByText(/eBPF/)).not.toBeInTheDocument();
     expect(screen.queryByText(/sensor-updater\.timer|systemd|sensor-responder/)).not.toBeInTheDocument();
 
-    expect(screen.getByRole('tab', { name: 'Integridade (FIM)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Proteção' })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Visão geral' }));
     const summary = screen.getByRole('region', { name: 'Identificação e estado' });
     await userEvent.setup().click(within(summary).getByText('Mais detalhes'));

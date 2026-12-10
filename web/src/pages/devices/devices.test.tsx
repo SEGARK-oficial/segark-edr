@@ -316,18 +316,23 @@ describe('Dispositivos', () => {
     const trail = screen.getByRole('navigation', { name: 'Trilha de navegação' });
     expect(within(trail).getByText('Diagnóstico')).toHaveAttribute('aria-current', 'page');
 
-    // investigation tabs first; the operational and admin tools after a quiet "Operação" label (same links)
-    const names = screen.getAllByRole('tab').map((t) => t.textContent);
-    expect(names.indexOf('Políticas')).toBeLessThan(names.indexOf('Histórico de ações'));
-    expect(screen.getByRole('tab', { name: 'Diagnóstico' })).toHaveClass('tab-secondary');
-    expect(screen.getByRole('tab', { name: 'Políticas' })).not.toHaveClass('tab-secondary');
-    expect(screen.getByText('Operação')).toHaveAttribute('aria-hidden', 'true');
-    await user.click(screen.getByRole('tab', { name: 'Políticas' }));
+    // one tab per task (analyst): 7 tabs plus Contêineres on a container host, in one row like the other consoles
+    const names = screen.getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''));
+    // (the fixture is a Linux host that may run containers, so Contêineres shows too)
+    expect(names).toEqual(['Visão geral', 'Detecções', 'Atividade', 'Usuários', 'Contêineres', 'Proteção', 'Resposta', 'Diagnóstico']);
+    // "Proteção" gathers what the host enforces and the policies behind it: a second row of links, each its address
+    await user.click(screen.getByRole('tab', { name: 'Proteção' }));
+    const parts = screen.getByRole('navigation', { name: 'Partes de Proteção' });
+    expect(within(parts).getByRole('link', { name: 'Controles do host' })).toHaveAttribute('aria-current', 'page');
+    await user.click(within(parts).getByRole('link', { name: 'Políticas em vigor' }));
+    expect(within(parts).getByRole('link', { name: 'Políticas em vigor' })).toHaveAttribute('aria-current', 'page');
+    expect(within(screen.getByRole('navigation', { name: 'Trilha de navegação' })).getByText('Proteção · Políticas em vigor')).toBeInTheDocument();
     expect(await screen.findByRole('table', { name: 'Política efetiva por tipo' })).toBeInTheDocument();
     expect(await screen.findByText('Fora de sincronia')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Base' })[0]).toHaveAttribute('href', '/policies/p1');
 
-    await user.click(screen.getByRole('tab', { name: 'Eventos' }));
+    await user.click(screen.getByRole('tab', { name: 'Atividade' }));
+    expect(within(screen.getByRole('navigation', { name: 'Partes de Atividade' })).getByRole('link', { name: 'Linha do tempo' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('img', { name: /2 intervalos/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /Detecções/ }));
@@ -489,7 +494,8 @@ describe('Dispositivos', () => {
     installFetch([...sessionRoutes('responder'), ...deviceRoutes()]);
     // an older device link (Portuguese, response tab) opens the actions history
     renderApp('/dispositivos/d1?aba=resposta');
-    expect(await screen.findByRole('tab', { name: 'Histórico de ações' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Resposta' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('navigation', { name: 'Partes de Resposta' })).getByRole('link', { name: 'Histórico de ações' })).toHaveAttribute('aria-current', 'page');
     await user.click(screen.getByText('Ações do dispositivo', { exact: true }));
     expect(screen.getByRole('button', { name: 'Live Response' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Liberar isolamento' })).not.toBeInTheDocument();

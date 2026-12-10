@@ -95,33 +95,48 @@ describe('Política de controle de dispositivos', () => {
     await user.click(await screen.findByRole('radio', { name: 'Armazenamento removível (pendrive, disco USB, cartão SD): Somente leitura' }));
     expect(screen.queryByRole('radio', { name: 'Rádio Bluetooth: Somente leitura' })).toBeNull();
     expect(screen.queryByRole('radio', { name: /Só auditar/ })).toBeNull();
-    expect(screen.queryByText(/Recursos da versão 2 em uso/)).toBeNull();
+    expect(screen.queryByText(/Itens que só o agente Windows/)).toBeNull();
     await user.click(screen.getByRole('radio', { name: 'Impressoras USB: Bloquear' }));
-    expect(screen.getByText(/Recursos da versão 2 em uso/).closest('div')).toHaveTextContent('padrão de "Impressoras USB"');
+    expect(screen.getByText(/Itens que só o agente Windows/).closest('div')).toHaveTextContent('padrão de "Impressoras USB"');
+
+    // An exception is added in a dialog: nothing reaches the policy until "Adicionar", and only when valid.
+    await user.click(screen.getByRole('button', { name: 'Adicionar exceção' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Nova exceção' });
+    expect(within(dialog).getAllByText(/Identifique o dispositivo/).length).toBeGreaterThan(0);
+    await user.type(within(dialog).getByLabelText('VID'), '78');
+    expect(within(dialog).getByText('VID: 4 dígitos hexadecimais (ex.: 0781).')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
+    await user.clear(within(dialog).getByLabelText('VID'));
+    await user.type(within(dialog).getByLabelText('VID'), '0781');
+    await user.type(within(dialog).getByLabelText('PID (opcional)'), '5581');
+    await user.type(within(dialog).getByLabelText('Número de série (opcional)'), '4C53*');
+    await user.click(within(dialog).getByRole('radio', { name: 'Somente leitura' }));
+    await user.type(within(dialog).getByLabelText('Nome'), 'pendrives do financeiro');
+    await user.click(within(dialog).getByRole('button', { name: 'Adicionar' }));
+    const list = screen.getByRole('list', { name: 'Exceções por dispositivo' });
+    expect(within(list).getByText('pendrives do financeiro')).toBeInTheDocument();
+    expect(within(list).getByText('VID 0781 · PID 5581 · série 4C53*')).toBeInTheDocument();
+
+    // cancelling a dialog leaves the policy as it was
+    await user.click(screen.getByRole('button', { name: 'Adicionar exceção' }));
+    dialog = await screen.findByRole('dialog', { name: 'Nova exceção' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Adicionar exceção' }));
-    expect(screen.getAllByText(/Identifique o dispositivo/).length).toBeGreaterThan(0);
-    await user.type(screen.getByLabelText('VID da exceção 1'), '78');
-    expect(screen.getAllByText('VID: 4 dígitos hexadecimais (ex.: 0781).').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Salvar como nova versão' })).toBeDisabled();
-    await user.clear(screen.getByLabelText('VID da exceção 1'));
-    await user.type(screen.getByLabelText('VID da exceção 1'), '0781');
-    await user.type(screen.getByLabelText('PID da exceção 1'), '5581');
-    await user.type(screen.getByLabelText('Número de série da exceção 1'), '4C53*');
-    await user.selectOptions(screen.getByLabelText('Acesso da exceção 1'), 'read_only');
-    await user.type(screen.getByLabelText('Rótulo da exceção 1'), 'pendrives do financeiro');
-
-    await user.click(screen.getByRole('button', { name: 'Adicionar exceção' }));
-    await user.selectOptions(screen.getByLabelText('Identificar a exceção 2 por'), 'bluetooth');
-    await user.type(screen.getByLabelText('Endereço Bluetooth da exceção 2'), '00:1a:7d:da:71:13');
-    await user.click(screen.getByLabelText('Transferência de arquivos por Bluetooth (exceção 2)'));
+    dialog = await screen.findByRole('dialog', { name: 'Nova exceção' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Bluetooth' }));
+    await user.type(within(dialog).getByLabelText('Endereço Bluetooth'), '00:1a:7d:da:71:13');
+    await user.click(within(dialog).getByRole('checkbox', { name: /Transferência de arquivos por Bluetooth/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Adicionar' }));
+    expect(within(list).getByText('Bluetooth 001A7DDA7113')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Mensagem ao usuário: Português (Brasil)'), 'Dispositivo bloqueado pela TI.');
-    const notice = screen.getByText(/Recursos da versão 2 em uso/).closest('div')!;
+    const notice = screen.getByText(/Itens que só o agente Windows/).closest('div')!;
     expect(notice).toHaveTextContent('exceções com padrão de série');
     expect(notice).toHaveTextContent('exceções com endereço Bluetooth');
     expect(notice).toHaveTextContent('mensagens por idioma');
-    expect(notice).toHaveTextContent(/mais restritiva/);
+    expect(notice).toHaveTextContent(/mais restritivo/);
 
     await user.type(screen.getByLabelText('Nota da versão (obrigatória)'), 'usb');
     await user.click(screen.getByRole('button', { name: 'Salvar como nova versão' }));
@@ -160,7 +175,7 @@ describe('Política de controle de dispositivos', () => {
     await user.type(screen.getByLabelText('Nota da versão (obrigatória)'), 'impressoras');
     await user.click(screen.getByRole('button', { name: 'Salvar e publicar' }));
     const review = screen.getByRole('dialog', { name: 'Revisar impacto da publicação' });
-    const row = await within(review).findByText('Recebem a versão reduzida (sem o esquema v2)');
+    const row = await within(review).findByText('Recebem a política sem os itens novos (agente antigo)');
     expect(row.parentElement).toHaveTextContent('3');
   });
 });

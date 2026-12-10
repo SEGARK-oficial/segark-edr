@@ -20,24 +20,29 @@ NOW = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)
 
 
 def win_device(action: str, **columns: str) -> dict[str, str]:
-    """Uma linha ``security_policy_events`` do controle de dispositivos do Windows (crate 27 events.rs)."""
+    """Uma linha ``security_policy_events`` do controle de dispositivos do Windows: o ``row`` de
+    27_device_control/events.rs (coluna vazia é omitida, VID/PID em 4 hex maiúsculos, série só se real) mais o que o
+    uploader (13_cloud_agent/uploader.rs) acrescenta: ``win_subject`` e ``journal_seq`` (não há ``eid``)."""
     return {
         "module": "device_control",
         "action": action,
-        "detail": f"{action} USB",
+        "detail": f"{action} Kingston DataTraveler 3.0 (removable_storage)",
         "device_category": "removable_storage",
         "device_vid": "0951",
         "device_pid": "1666",
         "device_serial": "001A",
         "device_instance_id": r"USB\VID_0951&PID_1666\001A",
-        "device_devnode": r"USBSTOR\DISK&VEN_KINGSTON",
-        "device_name": "Kingston DataTraveler",
+        "device_devnode": r"USBSTOR\DISK&VEN_KINGSTON&PROD_DATATRAVELER_3.0&REV_PMAP\001A&0",
+        "device_name": "Kingston DataTraveler 3.0",
         "device_layer": "pnp_disable",
         "device_access": "block",
         "device_mode": "enforce",
         "device_policy_rev": "r9",
         "device_user": "CORP\\ana",
+        "device_bus": "usb",
         "time": "1765188000",
+        "win_subject": "UnauthorizedActions",
+        "journal_seq": "1",
         **columns,
     }
 
@@ -58,23 +63,27 @@ def win_disk(action: str, severity: str = "alert", **columns: str) -> dict[str, 
     }
 
 
+LINUX_PRODUCER = "5f0c1d3e-7a42-4c1b-9d0e-2b6a8f4e1c37"
+
+
 def linux_device(event_type: str, seq: int, **columns: str) -> dict[str, str]:
-    """Uma linha do feed ``device_control`` do Linux (sensor_wire::usb_control event_row)."""
+    """Uma linha do feed ``device_control`` do Linux (usb_control.rs ``event_row``): todas as colunas, ``""`` quando
+    vazio, VID/PID em 4 hex minúsculos, ``instance_id`` = nome do dispositivo no sysfs, ``producer`` = UUID."""
     return {
         "event_type": event_type,
         "category": "removable_storage",
         "vendor_id": "0951",
         "product_id": "1666",
         "serial": "001A",
-        "instance_id": "1-1.2:1.0",
-        "name": "Kingston DataTraveler",
+        "instance_id": "1-2",
+        "name": "Kingston DataTraveler 3.0",
         "exception_id": "",
-        "layer": "usb_authorized",
+        "layer": "usb_device",
         "reason": "",
         "policy_rev": "r9",
         "event_ts": "1765188000",
         "seq": str(seq),
-        "producer": "agentd",
+        "producer": LINUX_PRODUCER,
         **columns,
     }
 
@@ -155,7 +164,7 @@ def test_the_linux_feed_reads_as_the_windows_columns():
     [alert] = candidates([_row("device_control", linux_device("blocked", 5))])
     assert alert["policy_id"] == "device_control.blocked" and alert["severity"] == "low"
     event = alert["summary"]["event"]
-    assert event["device_vid"] == "0951" and event["device_instance_id"] == "1-1.2:1.0"
+    assert event["device_vid"] == "0951" and event["device_instance_id"] == "1-2"
     assert event["module"] == "device_control" and event["action"] == "blocked" and event["vendor_id"] == "0951"
     assert "Kingston" in alert["title"]
 
@@ -217,16 +226,16 @@ def test_feed_rows_become_alerts_with_details_and_typed_columns(api, gw, org):
         gw,
         dev,
         [
-            ar.item("security_policy_events", {**win_device("blocked"), "eid": "b1:1:0"}, now),
-            ar.item("security_policy_events", {**win_device("blocked"), "eid": "b1:2:0"}, now + 1),
-            ar.item("security_policy_events", {**win_device("would_block"), "eid": "b1:3:0"}, now + 2),
-            ar.item("security_policy_events", {**win_disk("unknown_recovery_password"), "eid": "b1:4:0"}, now + 3),
-            ar.item("device_control", linux_device("blocked", 9, instance_id="2-1"), now + 4),
+            ar.item("security_policy_events", win_device("blocked", journal_seq="1"), now),
+            ar.item("security_policy_events", win_device("blocked", journal_seq="2"), now + 1),
+            ar.item("security_policy_events", win_device("would_block", journal_seq="3"), now + 2),
+            ar.item("security_policy_events", win_disk(journal_seq="4", action="unknown_recovery_password"), now + 3),
+            ar.item("device_control", linux_device("blocked", 9, instance_id="2-1.3"), now + 4),
         ],
         1,
     )
     # o mesmo evento Linux reenviado noutro lote (producer + seq): uma linha só no data lake
-    _post(gw, dev, [ar.item("device_control", linux_device("blocked", 9, instance_id="2-1"), now + 4)], 2)
+    _post(gw, dev, [ar.item("device_control", linux_device("blocked", 9, instance_id="2-1.3"), now + 4)], 2)
     items = _alerts(api, org["analyst"], source="policy")
     assert sorted(a["policy_id"] for a in items) == [
         "device_control.blocked",
@@ -256,9 +265,9 @@ def test_feed_rows_become_alerts_with_details_and_typed_columns(api, gw, org):
         "WHERE device_id = {d:String}",
         parameters={"d": dev["device_id"]},
     ).result_rows
-    assert linux == [("blocked", "0951", "2-1", 9, "agentd")]
+    assert linux == [("blocked", "0951", "2-1.3", 9, LINUX_PRODUCER)]
     # e a busca tipada
-    body = {"feed": "device_control", "filters": [{"field": "instance_id", "op": "eq", "value": "2-1"}]}
+    body = {"feed": "device_control", "filters": [{"field": "instance_id", "op": "eq", "value": "2-1.3"}]}
     r = api.post("/api/search/events", json=body, headers=auth(org["analyst"]))
     assert r.status_code == 200 and len(r.json()["items"]) == 1, r.text
     body = {"feed": "security_policy_events", "filters": [{"field": "device_vid", "op": "eq", "value": "0951"}]}

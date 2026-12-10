@@ -126,12 +126,33 @@ describe('Políticas: servidores, estações e configurações', () => {
         (call) => json(200, { items: call.query.get('device_type') === 'workstation' ? [ws] : [summary()] }),
       ],
     ]);
-    renderApp('/policies');
-    expect(await screen.findByRole('tab', { name: 'Integridade de arquivos (FIM)' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: /Estações de trabalho/ }));
+    // Servers and workstations are two pages (two menu entries), not a switch inside one page.
+    const { router } = renderApp('/policies/servers');
+    expect(await screen.findByRole('heading', { name: 'Políticas de servidores', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Integridade (FIM)' })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
+    await user.click(within(nav).getByRole('link', { name: 'Estações de trabalho' }));
     expect(await screen.findByRole('link', { name: 'Estações financeiro' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Integridade de arquivos (FIM)' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Políticas de estações de trabalho', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Integridade (FIM)' })).toBeNull();
+    expect(router.state.location.pathname).toBe('/policies/workstations');
     expect(mock.to('GET', '/api/policies').at(-1)?.query.get('device_type')).toBe('workstation');
+  });
+
+  it('old addresses of the single policies page land on the new pages', async () => {
+    installFetch([...sessionRoutes('admin'), ['GET', '/api/policies', () => json(200, { items: [] })]]);
+    const cases: [string, string][] = [
+      ['/policies', '/policies/workstations'],
+      ['/policies?type=exclusions', '/policies/servers?type=exclusions'],
+      ['/policies?type=firewall&device=workstation', '/policies/workstations?type=firewall'],
+      ['/policies?view=groups', '/groups'],
+    ];
+    for (const [from, to] of cases) {
+      const { router, unmount } = renderApp(from);
+      await screen.findByRole('heading', { level: 1 });
+      expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(to);
+      unmount();
+    }
   });
 
   it('the enabled switch in the list turns a policy off', async () => {
@@ -141,7 +162,7 @@ describe('Políticas: servidores, estações e configurações', () => {
       ['GET', '/api/policies', () => json(200, { items: [summary()] })],
       ['PATCH', '/api/policies/p1', () => json(200, { ...summary({ enabled: false }), versions: [] })],
     ]);
-    renderApp('/policies');
+    renderApp('/policies/servers');
     await user.click(await screen.findByRole('switch', { name: 'Desativar Servidores web' }));
     expect(await screen.findByText('Política Servidores web desativada.')).toBeInTheDocument();
     expect(mock.to('PATCH', '/api/policies/p1')[0].body).toEqual({ enabled: false });

@@ -360,11 +360,8 @@ def evaluate(
         global_blockers.append(
             "o motor comportamental está desligado nesta política (modo off): ligue a sombra antes de promover"
         )
-    if report.plataforma == "windows":
-        warnings.append(
-            "medição do Windows: o agente Windows ainda não recebe o chunk behavior nem emite alerta L2; a promoção "
-            "só vale para os agentes que anunciam a v2"
-        )
+    # The Windows agent reads the behaviour policy v1 and v2 since 17/11/2026 (13_cloud_agent/policy.rs,
+    # behaviorPolicyVersions="1,2"): a Windows measurement promotes like a Linux one.
     if report.pacote_referencia is None:
         warnings.append("o relatório não diz o pacote de regras medido")
     elif packs and report.pacote_referencia not in packs:

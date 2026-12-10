@@ -228,7 +228,7 @@ export function EffectivePoliciesPanel({ deviceId }: { deviceId: string }) {
                             </ul>
                           </details>
                         ) : null}
-                        {t.chunks.length ? <div className="muted small">chunks: {t.chunks.join(', ')}</div> : null}
+
                       </td>
                       <td>
                         <Rev value={t.desired_rev} /> × <Rev value={t.applied_rev} />
