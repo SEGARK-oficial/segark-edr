@@ -73,9 +73,20 @@
   copied into ``summary``; ``summary.context`` holds the parsed block (process, parent, ``lineage`` [0] = the process,
   user, target, container), built from the legacy columns for older agents (``source`` = ``legacy``). Invalid
   ``lineage`` JSON yields an empty list, never an error. Only the alert detail serves ``context``.
-* ``av_events`` ``ransomware_*`` (agent contract ``docs/contratos/ransomguard.md`` §2 and §4): one HIGH alert per
-  ``(device, rg_detection_id)``, created by ``ransomware_detected`` (``result=contain``: contained; ``audit``: audit
-  only) under ``external_id`` ``ransomware:<rg_detection_id>``. ``ransomware_extended`` (new files after the
+* ``av_events`` ``ransomware_*`` (agent contract ``docs/contratos/ransomguard.md`` §2 and §4): one alert per
+  ``(device, rg_detection_id)``, created by ``ransomware_detected`` under ``external_id``
+  ``ransomware:<rg_detection_id>``.
+  ``result=contain`` is the agent ASKING for containment, never "contido" (lab ubuntu24, 2026-12-09: the console said
+  "contido / rolled_back" with no process killed). The state, the title and the severity are assessed by
+  :func:`ransom_assess` from what came after, every time something arrives, in any order: the sensor's kill report
+  (``detections`` ``RESPONSE:openedr.ransomguard``, linked by :func:`ransom_link_kills`), the on-access response
+  (``rg_killed``, ``rg_kill_failed``, the "já tinham saído" warning, the rollback counters) and the group's activity
+  after the kill (``ransomware_extended``): ``detected`` (block asked, nothing confirmed), ``containment_failed``,
+  ``containment_partial``, ``contained``, ``rolled_back``, ``partially_rolled_back``, ``irreversible``, ``audit``,
+  ``suppressed``. Failed/partial containment and irreversible damage are CRITICAL (raised, never lowered by itself) and
+  the alert's case hears about it (:func:`openedr.auto_cases.escalate`). Every ``RESPONSE:<rule>`` alert says what the
+  response did (``mortos=[]`` with every target ``gone`` is "Resposta ativa falhou", never a success).
+  ``ransomware_extended`` (new files after the
   confirmation), ``ransomware_suppressed``, ``ransomware_cleared`` and ``ransomware_response`` (rollback result)
   update THAT alert (``summary.ransomware``, ``last_seen``, a history entry). ``extended`` reopens a closed alert (the
   attack goes on). An ``extended`` whose detection has no visible alert opens one (:func:`_ransom_continues`): under
@@ -193,6 +204,10 @@ AGENT_TAMPER_POLICIES = frozenset(
         SENSOR_SELF_HEALED,
         SENSOR_SELF_HEAL_FAILED,
         SENSOR_GATEWAY_DNS_FALLBACK,
+        # The sensor's planned restart that did not come back (agent PR A) and the platform's own alert of the sensor
+        # out while an incident is open (sensor_out_from_status).
+        "SENSOR-RESTART-FAILED",
+        "SENSOR-OUT-DURING-INCIDENT",
     }
 )
 # Políticas de controle (docs/features/politicas-de-controle.md §4): por policy_id conhecido (CONTROL_POLICY_IDS).
@@ -211,7 +226,21 @@ _REQUESTER_TOKENS = {
 }
 AUTH_BASES = ("token", "installer", "none")  # authorized_by / base=
 AUTH_KINDS = ("maintenance", "update", "uninstall", "repair", "install", "promote")  # authorization / autorizacao=
-TAMPER_CATEGORIES = ("stop", "unit", "file", "bpf", "inject", "preload", "netblock", "freeze", "clock", "stopping")
+TAMPER_CATEGORIES = (
+    "stop",
+    "unit",
+    "file",
+    "bpf",
+    "inject",
+    "preload",
+    "netblock",
+    "freeze",
+    "clock",
+    "stopping",
+    # agent PR A (SENSOR-TAMPER-POLICY): the agent's policy or state files renamed, removed or rewritten
+    "policy",
+    "state",
+)
 # Contract §18.1: the tamper-intent rules (HIGH, before the service goes down) and their titles.
 TAMPER_INTENT_LABEL = {
     "SENSOR-TAMPER-STOP": "tentativa de parar o agente",
@@ -223,7 +252,11 @@ TAMPER_INTENT_LABEL = {
     "SENSOR-TAMPER-NETBLOCK": "bloqueio de rede para a plataforma",
     "SENSOR-TAMPER-FREEZE": "agente congelado (SIGSTOP / cgroup freeze)",
     "SENSOR-TAMPER-CLOCK": "relógio do sistema alterado",
+    # Agent PR A (lab 2026-12-09: the policy chunks, keys and state of the agent renamed by the ransomware, which left
+    # the on-access with "política (nenhuma)"): CRITICAL, the protection may be off.
+    "SENSOR-TAMPER-POLICY": "política ou estado do agente adulterados (a proteção pode estar desligada)",
 }
+SENSOR_TAMPER_POLICY = "SENSOR-TAMPER-POLICY"
 SENSOR_TAMPER_STOP = "SENSOR-TAMPER-STOP"
 # Agent unit watch (contract §18.10, ``via=systemd``): a component that ended without its last gasp. An error exit, a
 # hang the systemd watchdog killed or the kernel's OOM killer are the component failing, not someone stopping the
@@ -352,6 +385,48 @@ RANSOM_MAX_RESPONSES = 8  # one per rollback (the console may redo it)
 RANSOM_MAX_EVENTS = 256  # applied event ids (idempotency)
 RANSOM_PATH_LIMIT = 1024
 _RANSOM_TOKEN = re.compile(r"[A-Za-z0-9_.:\-]{1,32}")
+# Honest containment (lab ubuntu24, Gunra Linux, 2026-12-09: the console said "contido / rolled_back" with no process
+# killed, 50 "already exited" and every rollback step skipped). ``result=contain`` is the agent's INTENT; the state of a
+# detection is assessed from what came after it (:func:`ransom_assess`): the sensor's kill report
+# (``RESPONSE:openedr.ransomguard``, ``mortos=[…] recusados=[pid:motivo…]``), the on-access response (``rg_killed``,
+# ``rg_kill_failed``, ``rg_warnings`` "N processo(s) … já tinham saído", the rollback counters) and the group's activity
+# afterwards (``ransomware_extended``).
+RANSOM_POLICY = "openedr.ransomguard"
+RESPONSE_PREFIX = "RESPONSE:"  # sensor_ingest.rs response_alert: the sensor's active-response report as a detection
+RANSOM_KILL_POLICY = f"{RESPONSE_PREFIX}{RANSOM_POLICY}"
+RANSOM_REKILL = "OpenEDR.Ransom.Rekill"  # agent PR B: the watch kills an actor again (an extra containment attempt)
+# Activity of the group up to this long after a confirmed kill is the kill itself (second-resolution timestamps).
+RANSOM_GRACE_S = 5
+# Activity this long after the detection without any containment evidence: the containment did not happen.
+RANSOM_UNCONFIRMED_S = 30
+RANSOM_MAX_KILLS = 16  # sensor kill reports kept on the alert
+RANSOM_MAX_PIDS = 256  # pids of one kill report, and actor pids remembered to match later reports
+RANSOM_LINK_WINDOW = timedelta(hours=1)  # a kill report follows its detection within this
+RANSOM_LINK_SKEW = timedelta(seconds=60)
+# summary.ransomware.state: the honest composite (console labels in web/src/pages/alerts/RansomwareCard.tsx).
+RANSOM_TITLE = {
+    "audit": "Ransomware detectado (só auditoria)",
+    "detected": "Ransomware detectado: bloqueio pedido, contenção não confirmada",
+    "containment_failed": "Ransomware: contenção falhou",
+    "containment_partial": "Ransomware: contenção parcial",
+    "contained": "Ransomware contido",
+    "rolled_back": "Ransomware contido e revertido",
+    "partially_rolled_back": "Ransomware contido, revertido parcialmente",
+    "irreversible": "Ransomware contido, com dano irreversível",
+    "suppressed": "Ransomware suprimido (programas liberados)",
+}
+RANSOM_STATES = tuple(RANSOM_TITLE)
+RANSOM_CRITICAL_STATES = ("containment_failed", "containment_partial", "irreversible")
+# Refusals of a kill that mean the process is not there any more (17_sensor_wire/response.rs reasons).
+# ``alive_after_kill`` (agent PR B): the signal was sent and the process is still there — alive.
+KILL_GONE_REASONS = ("gone", "reused")
+KILL_SKIPPED_REASONS = ("init_or_invalid",)
+_GONE_WARNING = re.compile(r"(\d{1,6})\s+processo\(s\) da detec\w+ j\w tinham sa\w+")
+_SYSTEM_DESTROYED = re.compile(r"(\d{1,9})\s+arquivo\(s\) de sistema destru\w+")
+# Agent PR B (#226): the containment list of a detection goes in batches, each a ``ransomware_extended`` of the same
+# detection with ``rg_reason`` "lista de contenção da detecção N: lote i/n" — more ACTORS to contain, not activity.
+_CONTAINMENT_BATCH = re.compile(r"lista de conten\w+ da detec\w+ \d+: lote (\d{1,6})/(\d{1,6})")
+_RESPONSE_LIST = re.compile(r"\b([a-z_]{1,32})=\[([^\]]{0,65536})\]")
 PLATFORM_SOURCE = "platform"
 POSSIBLE_CLONE = "device.possible_clone"
 INSERT_CHUNK = 500  # rows per INSERT (each row binds ~20 parameters)
@@ -677,6 +752,10 @@ DOWN_REASON_LABEL = {
     "failed": "falhou",
     "start-limit-hit": "desistência do systemd",
     "unresponsive": "travado (sem resposta)",
+    # agent PR A (#227): the planned restart could not run the binary again (lab 2026-12-09: loader renamed)
+    "reexec_failed": "reinício planejado falhou (re-exec)",
+    "exec_failed": "não conseguiu executar o binário",
+    "spawn_failed": "o systemd não conseguiu iniciar o processo",
     "unknown": "motivo desconhecido",
 }
 
@@ -1116,7 +1195,7 @@ def _sensor_tamper_intent(policy: str, c: dict[str, str], row: FeedRow) -> dict[
     title = f"Adulteração do agente: {what}" + (f" ({comp})" if comp else "") + (f" por {who}" if who else "")
     if fields["tamper_operation"] == INJECTED_LIBRARY:
         title = INJECTED_LIBRARY_TITLE + (f" ({comp})" if comp else "")
-    severity = "critical" if _severity(c.get("severity")) == "critical" else "high"
+    severity = "critical" if _severity(c.get("severity")) == "critical" or policy == SENSOR_TAMPER_POLICY else "high"
     death = fields["tamper_operation"] if policy == SENSOR_TAMPER_STOP and fields["tamper_via"] == "systemd" else ""
     if death in UNIT_DEATH_LABEL:
         title = UNIT_DEATH_TITLE + (f" ({comp})" if comp else "") + f": {UNIT_DEATH_LABEL[death]}"
@@ -1148,6 +1227,28 @@ def _sensor_tamper_intent(policy: str, c: dict[str, str], row: FeedRow) -> dict[
     }
 
 
+# Agent PR D (segark-edr-agent #225, docs/contratos/exec-elf-novo.md §6): the exec gate's own detections. Policy
+# signals about a NEW ELF nobody knows (``rule_id`` ``exec_gate:*``, ``threat_source=rules``, ``detect_only``), not
+# confirmed malware: medium when the exec was denied, low when it ran without a verdict.
+EXEC_GATE_PREFIX = "ExecGate/"
+EXEC_GATE_NEW_UNKNOWN = "ExecGate/NewUnknown-ELF"
+EXEC_GATE_UNVERIFIED = "ExecGate/Unverified-ELF"
+
+
+def _exec_gate_title(name: str, blocked: bool) -> tuple[str, str]:
+    if name == EXEC_GATE_NEW_UNKNOWN:
+        what = "ELF novo e desconhecido negado (modo estrito)" if blocked else "ELF novo e desconhecido"
+    elif name == EXEC_GATE_UNVERIFIED:
+        what = (
+            "ELF novo negado: sem veredito no prazo (fail-closed)"
+            if blocked
+            else "ELF novo executado sem veredito no prazo"
+        )
+    else:
+        what = _title_text(name.removeprefix(EXEC_GATE_PREFIX), 120) + (" (negado)" if blocked else "")
+    return ("medium" if blocked else "low"), f"Portão de execução: {what}"
+
+
 def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
     if silent(c):
         return None
@@ -1158,6 +1259,8 @@ def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
         return _sensor_self(policy, c, row)
     if policy in (SENSOR_SELF_HEALED, SENSOR_SELF_HEAL_FAILED):
         return _sensor_self_heal(policy, c, row)
+    if policy == SENSOR_RESTART_FAILED:
+        return _sensor_restart_failed(c, row)
     if policy == SENSOR_TAMPER_BLOCKED:
         return _sensor_tamper_blocked(c, row)
     if policy.startswith(SENSOR_TAMPER_PREFIX):
@@ -1166,17 +1269,28 @@ def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
     severity, title = _severity(c.get("severity")), c.get("name") or policy or "Detecção"
     av = _av_forwarded(c)
     detect_only = av is not None and av.get("detectOnly", "").lower() == "true"
+    blocked = False
+    gate = False
     if av is not None:
         blocked = av.get("bloqueado", "").lower() in {"true", "sim", "1", "yes"}
         # The engine's own severity (02_fanotify_on_access/engine_link.rs av_severity: 2 low ..
         # 5 critical); a detection without one is still malware.
         severity = _AV_SEVERITY.get(av.get("avSeverity", ""), "high")
-        suffix = " (somente detecção)" if detect_only else "" if blocked else " (não bloqueado)"
-        title = f"Malware: {av.get('detectionName', 'ameaça')}{suffix}"
+        name = av.get("detectionName", "ameaça")
+        if detect_only and blocked:
+            # Agent PR D (exec-elf-novo.md §5): the exec was denied, with no quarantine nor kill.
+            suffix = " (exec negado, sem remediação)"
+        else:
+            suffix = " (somente detecção)" if detect_only else "" if blocked else " (não bloqueado)"
+        title = f"Malware: {name}{suffix}"
+        gate = name.startswith(EXEC_GATE_PREFIX) or (c.get("rule_id") or "").startswith("exec_gate:")
+        if gate:
+            # A prevention policy signal (the ELF is new and nobody knows it), never confirmed malware.
+            severity, title = _exec_gate_title(name, blocked)
     sha256 = (c.get("sha256") or "").lower()
     if not sha256 and av is not None and re.fullmatch(r"[0-9A-Fa-f]{64}", av.get("sha256", "")):
         sha256 = av["sha256"].lower()
-    return {
+    out = {
         "source": "detection",
         "external_id": _clip(c.get("alert_id") or row.event_id, 160),
         "group_key": _clip(group, 200),
@@ -1217,9 +1331,10 @@ def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
             ),
             **(
                 {
-                    "blocked": "false",  # nothing was blocked, killed or quarantined
+                    # nothing was killed or quarantined; the exec may have been denied (agent PR D)
+                    "blocked": "true" if blocked else "false",
                     "detect_only": "true",
-                    "detect_only_reason": detect_only_reason(detected_file(c)),
+                    "detect_only_reason": "exec_gate" if gate else detect_only_reason(detected_file(c)),
                 }
                 if detect_only
                 else {}
@@ -1229,6 +1344,9 @@ def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
             **({"behavior": b} if (b := behavior_alert_block(c)) else {}),
         },
     }
+    if policy.startswith(RESPONSE_PREFIX):
+        return _response_alert(policy, c, row, out)
+    return out
 
 
 # ------------------------------------------------------------------------------ RansomGuard
@@ -1316,11 +1434,17 @@ def ransom_detail(c: dict[str, str]) -> dict[str, Any]:
 
 
 RANSOM_COUNTS = ("killed", "restored", "removed", "conflicts", "unrecoverable", "restore_failed", "sessions_dropped")
+_TRUTHY = ("true", "yes", "1", "sim")
 
 
 def ransom_response(c: dict[str, str], row: FeedRow) -> dict[str, Any]:
-    """What a ``ransomware_response`` reports: containment observed and the rollback (``rg_*`` R4/R5 columns)."""
+    """What a ``ransomware_response`` reports: containment observed and the rollback (``rg_*`` R4/R5 columns).
+
+    ``gone``: the detection's processes that had already exited when the response began (they are not kills), read
+    from the agent's warning "N processo(s) da detecção já tinham saído" (there is no column for it)."""
     result = (c.get("result") or "").strip().lower()
+    warnings = _lines(c.get("rg_warnings"), RANSOM_MAX_LINES, 600)
+    gone = sum(int(m.group(1)) for w in warnings if (m := _GONE_WARNING.search(w)))
     return {
         "event_id": row.event_id,
         "at": iso(row.observed_at),
@@ -1328,25 +1452,146 @@ def ransom_response(c: dict[str, str], row: FeedRow) -> dict[str, Any]:
         "succeeded": (c.get("succeeded") or "").strip().lower() == "true",
         "rollback": (c.get("rg_rollback") or "").strip().lower() == "yes",
         **{k: _count(c.get(f"rg_{k}")) for k in RANSOM_COUNTS},
+        "gone": gone,
         "kill_failed": _lines(c.get("rg_kill_failed"), RANSOM_MAX_LINES, 256),
         "steps": ransom_steps(c.get("rg_rollback_steps")),
-        "warnings": _lines(c.get("rg_warnings"), RANSOM_MAX_LINES, 600),
+        "warnings": warnings,
         "blocked_ips": _csv_tokens(c.get("rg_blocked_ips"), RANSOM_MAX_LINES),
         "block_failed": _lines(c.get("rg_block_failed"), RANSOM_MAX_LINES, 256),
     }
 
 
+def _pids(text: str) -> list[int]:
+    out = [int(p) for p in text.split(",") if p.strip().isdigit() and len(p.strip()) <= 10]
+    return list(dict.fromkeys(out))[:RANSOM_MAX_PIDS]
+
+
+def response_report(details: str) -> dict[str, Any]:
+    """The sensor's active-response report (``response`` v2, 14_agent_daemon/sensor_ingest.rs ``response_alert``):
+    ``acao=… modo=… mortos=[…] auditados=[…] recusados=[pid:motivo(errno),…] truncado=… cap_kill=…`` and, since agent
+    PR B (#226), ``contidos_no_kernel=[…]`` (denied by the kernel before the kill). Tolerant: an absent field is empty,
+    an unknown one ignored (an older agent has no ``contidos_no_kernel``)."""
+    lists = {k: v for k, v in _RESPONSE_LIST.findall(details or "")}
+    kv = _kv(_RESPONSE_LIST.sub(" ", details or ""))
+    refused: list[dict[str, Any]] = []
+    for item in lists.get("recusados", "").split(","):
+        pid, _, reason = item.strip().partition(":")
+        if not pid.isdigit() or len(pid) > 10 or len(refused) >= RANSOM_MAX_PIDS:
+            continue
+        reason = reason.split("(", 1)[0].strip()
+        refused.append({"pid": int(pid), "reason": reason if _WORD.fullmatch(reason or "-") else "other"})
+    mode = kv.get("modo", "")
+    truncated = kv.get("truncado")
+    return {
+        "action": kv.get("acao", ""),
+        "mode": mode if mode in ("off", "audit", "enforce") else "",
+        "killed": _pids(lists.get("mortos", "")),
+        "would_kill": _pids(lists.get("auditados", "")),
+        "refused": refused,
+        "gone": sum(1 for r in refused if r["reason"] in KILL_GONE_REASONS),
+        "truncated": None if truncated is None else truncated.lower() in _TRUTHY,
+        "cap_kill": kv.get("cap_kill", ""),
+        "kernel_contained": _pids(lists.get("contidos_no_kernel", "")),
+    }
+
+
+def response_outcome(report: dict[str, Any]) -> str:
+    """``killed`` (every target ended), ``partial`` (some ended, some refused while still alive), ``failed`` (an
+    enforced kill that ended nobody: every target had exited, was refused or was the wrong process), ``audit``
+    (dry run) or ``off``."""
+    if report["mode"] == "audit":
+        return "audit"
+    if report["mode"] == "off":
+        return "off"
+    alive = [r for r in report["refused"] if r["reason"] not in (*KILL_GONE_REASONS, *KILL_SKIPPED_REASONS)]
+    if not report["killed"]:
+        return "failed"
+    return "partial" if alive or report["truncated"] else "killed"
+
+
+def _response_alert(policy: str, c: dict[str, str], row: FeedRow, base: dict[str, Any]) -> dict[str, Any]:
+    """A ``RESPONSE:<rule>`` row says what the active response DID, never a success by itself: ``mortos=[]`` with
+    every target ``gone`` is a failed containment (lab 2026-12-09: the console showed "Resposta ativa (enforce)" as
+    if the ransomware had been stopped)."""
+    report = response_report(c.get("details") or "")
+    outcome = response_outcome(report)
+    rule = _title_text(c.get("name"), 200)
+    rule = rule.split(": ", 1)[1] if rule.startswith("Resposta ativa") and ": " in rule else rule
+    rule = rule or policy.removeprefix(RESPONSE_PREFIX)
+    ransom = policy == RANSOM_KILL_POLICY
+    severity = base["severity"] if base["severity"] in ALERT_SEVERITIES and base["severity"] != "unknown" else "high"
+    alive = sum(1 for r in report["refused"] if r["reason"] not in (*KILL_GONE_REASONS, *KILL_SKIPPED_REASONS))
+    if outcome == "failed":
+        extra = []
+        if report["gone"]:
+            extra.append(f"{report['gone']} já tinham saído")
+        if alive:
+            extra.append(f"{alive} recusado(s)")
+        title = f"Resposta ativa falhou: nenhum processo encerrado ({rule})" + (
+            f" — {', '.join(extra)}" if extra else ""
+        )
+        severity = "critical" if ransom else _max_severity(severity, "high")
+    elif outcome == "partial":
+        title = (
+            f"Resposta ativa parcial: {len(report['killed'])} processo(s) encerrado(s), {alive} ainda vivo(s) ({rule})"
+        )
+        if report["truncated"]:
+            title = f"Resposta ativa parcial: lista de processos truncada ({rule})"
+        severity = "critical" if ransom else _max_severity(severity, "high")
+    elif outcome == "killed":
+        title = f"Resposta ativa: {len(report['killed'])} processo(s) encerrado(s) ({rule})"
+    elif outcome == "audit":
+        title = f"Resposta ativa em auditoria: {len(report['would_kill'])} processo(s) seriam encerrados ({rule})"
+    else:
+        title = f"Resposta ativa desligada ({rule})"
+    summary = dict(base["summary"])
+    summary["response"] = report
+    summary["response_outcome"] = outcome
+    summary["rule"] = _clip(rule, 200)
+    return {**base, "severity": severity, "title": _clip(title, 300), "summary": summary}
+
+
+def _max_severity(a: str, b: str) -> str:
+    return a if SEVERITY_RANK.get(a, 0) >= SEVERITY_RANK.get(b, 0) else b
+
+
+def _ransom_name(c: dict[str, str], detail: dict[str, Any]) -> str:
+    algorithm = detail["algorithms"][0] if detail["algorithms"] else ""
+    return _title_text(c.get("threat_name")) or (f"OpenEDR.Ransom.{algorithm}" if algorithm else "ransomware")
+
+
+def containment_batch(reason: str) -> bool:
+    """A ``ransomware_extended`` that only carries more actors of the containment list (agent PR B), not activity."""
+    return _CONTAINMENT_BATCH.search(reason or "") is not None
+
+
+def _ransom_facts(rg: dict[str, Any], c: dict[str, str], detail: dict[str, Any]) -> None:
+    """What a ``ransomware_detected|extended`` row adds to the facts the state is assessed from (in place). Since
+    agent PR B the ``processes`` of a detection are only its actors (the trigger first) and the event ``pid`` is the
+    one that closed the trigger; an older agent's list may hold bystanders (the lab's 16 setup writers)."""
+    pids = [p["pid"] for p in detail["processes"] if p.get("pid")]
+    if c.get("kind") == RANSOM_DETECTED and (trigger := _uint(c.get("pid"))):
+        pids.append(trigger)
+        image = next((p["image"] for p in detail["processes"] if p.get("pid") == trigger), "")
+        rg["actor"] = {"pid": trigger, "start": _uint(c.get("pid_start_ticks")), "image": image}
+    rg["actor_pids"] = list(dict.fromkeys([*(rg.get("actor_pids") or []), *pids]))[-RANSOM_MAX_PIDS:]
+    if containment_batch(detail["reason"]):
+        return  # more actors to contain, never destruction
+    destroyed = _SYSTEM_DESTROYED.search(detail["reason"])
+    if destroyed:
+        rg["system_destroyed"] = int(rg.get("system_destroyed") or 0) + int(destroyed.group(1))
+
+
 def _ransom_alert(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
-    """The alert of a ``ransomware_detected`` row (None without a valid ``rg_detection_id``)."""
+    """The alert of a ``ransomware_detected`` row (None without a valid ``rg_detection_id``). ``result=contain`` is
+    the agent asking for containment: the state is ``detected`` until the kill is confirmed (:func:`ransom_assess`)."""
     detection_id = ransom_detection_id(c)
     if detection_id is None:
         log.warning("ransomware_detected without a valid rg_detection_id: no alert (event %s)", row.event_id)
         return None
     detail = ransom_detail(c)
-    contained = (c.get("result") or "").strip().lower() == "contain"
-    algorithm = detail["algorithms"][0] if detail["algorithms"] else ""
-    name = _title_text(c.get("threat_name")) or (f"OpenEDR.Ransom.{algorithm}" if algorithm else "ransomware")
-    title = f"Ransomware contido: {name}" if contained else f"Ransomware detectado (só auditoria): {name}"
+    requested = (c.get("result") or "").strip().lower() == "contain"
+    name = _ransom_name(c, detail)
     summary: dict[str, Any] = {
         k: _clip_key(k, c.get(k)) for k in ("kind", "threat_name", "threat_type", "path", "result", "trigger", "pid")
     }
@@ -1357,33 +1602,198 @@ def _ransom_alert(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
         rg_files_total=str(detail["files_total"]),
         rg_remote_clients=",".join(detail["remote_clients"]),
         rg_reason=detail["reason"],
-        contained="true" if contained else "false",
+        rg_requested="true" if requested else "false",
         **{k: _clip_key(k, (c.get(k) or "").strip()) for k in CONTEXT_KEYS},
     )
     if any(c.get(k) for k in ("process_guid", "lineage", "target_kind")):
         summary["context"] = context(c, c.get("sha256") or "")
-    summary["ransomware"] = {
+    rg: dict[str, Any] = {
         **detail,
-        "state": "contained" if contained else "audit",
+        "name": name,
+        "requested": requested,
         "detected_at": iso(row.observed_at),
         "updates": [],
         "responses": [],
+        "kills": [],
         "events": [row.event_id],
     }
+    _ransom_facts(rg, c, detail)
+    rg.update(ransom_assess(rg))
+    summary["ransomware"] = rg
+    _ransom_flat(summary, rg)
     group = detail["group"]
     return {
         "source": "av",
         "external_id": ransom_external_id(detection_id),
         "group_key": _clip(f"ransomware:{group}" if group else f"ransomware:{detection_id}", 200),
-        "severity": "high",
-        "title": _clip(title, 300),
-        "policy_id": "openedr.ransomguard",
+        "severity": rg["severity"],
+        "title": _clip(f"{RANSOM_TITLE[rg['state']]}: {name}", 300),
+        "policy_id": RANSOM_POLICY,
         "mitre": ["T1486"],
         "summary": summary,
     }
 
 
-RANSOM_STATE = {
+def _ransom_flat(summary: dict[str, Any], rg: dict[str, Any]) -> None:
+    """The flat summary columns the alert list and the SIEM read (the detail is ``summary.ransomware``)."""
+    summary["rg_state"] = rg["state"]
+    summary["rg_containment"] = rg["containment"]
+    summary["rg_recovery"] = rg["recovery"]
+    summary["contained"] = "true" if rg["containment"] == "contained" else "false"
+
+
+def _ts(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return to_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
+    except ValueError:
+        return None
+
+
+def ransom_assess(rg: dict[str, Any]) -> dict[str, Any]:
+    """The honest state of a RansomGuard detection from the facts stored on its alert (pure, order-independent: a
+    kill report, a response and the group's later activity may arrive in any order and in any batch).
+
+    * ``containment``: ``audit`` (the policy only audits), ``requested`` (block asked, nothing confirmed yet),
+      ``failed`` (no process of the attack ended — the targets had exited, were refused, or the kill was not
+      allowed —, or the group acted after the kill, or kept acting with no containment evidence),
+      ``partial`` (some ended, some stayed alive, or the agent's list was truncated) or ``contained`` (at least one
+      process ended, none alive, and no activity of the group after the kill).
+    * ``recovery``: ``none``, ``rolled_back`` (restored, nothing failed or lost), ``partial`` (restored some) or
+      ``irreversible`` (nothing restored and something lost: unrecoverable files, failed or skipped steps, system
+      files destroyed without a copy).
+    * ``state``: the composite (:data:`RANSOM_TITLE`), ``severity`` (critical when containment failed or was partial,
+      or the damage is irreversible) and ``why`` (short reasons in pt-BR for the console)."""
+    requested = bool(rg.get("requested"))
+    kills = [k for k in rg.get("kills") or [] if isinstance(k, dict)]
+    responses = [r for r in rg.get("responses") or [] if isinstance(r, dict)]
+    enforced = [k for k in kills if k.get("mode") == "enforce"]
+    killed_pids = sorted({p for k in enforced for p in k.get("killed") or []})
+    response_killed = max((r.get("killed") or 0 for r in responses), default=0)
+    kill_times = [t for k in enforced if k.get("killed") and (t := _ts(k.get("at")))]
+    kill_times += [t for r in responses if (r.get("killed") or 0) > 0 and (t := _ts(r.get("at")))]
+    kill_at = max(kill_times) if kill_times else None
+    alive_refused = {
+        r["pid"]
+        for k in enforced
+        for r in k.get("refused") or []
+        if isinstance(r, dict) and r.get("reason") not in (*KILL_GONE_REASONS, *KILL_SKIPPED_REASONS)
+    } - set(killed_pids)
+    latest = responses[-1] if responses else None
+    alive_after = len((latest or {}).get("kill_failed") or [])
+    gone = max(
+        sum(int(k.get("gone") or 0) for k in enforced), max((int(r.get("gone") or 0) for r in responses), default=0)
+    )
+    audit_only = [k for k in kills if k.get("mode") in ("audit", "off")]
+    attempted = bool(kills) or any(
+        (r.get("killed") or 0) > 0 or r.get("kill_failed") or (r.get("gone") or 0) > 0 for r in responses
+    )
+    # the latest report says whether its list was cut (the later batches of agent PR B complete an earlier one)
+    truncated = bool(enforced) and bool(enforced[-1].get("truncated"))
+    last_activity = _ts(rg.get("last_activity_at"))
+    detected_at = _ts(rg.get("detected_at"))
+    system_destroyed = int(rg.get("system_destroyed") or 0)
+    why: list[str] = []
+
+    if not requested:
+        containment = "audit"
+        why.append("A política só audita: nenhum processo é encerrado.")
+    elif not attempted:
+        late = (
+            last_activity is not None
+            and detected_at is not None
+            and last_activity > detected_at + timedelta(seconds=RANSOM_UNCONFIRMED_S)
+        )
+        if late:
+            containment = "failed"
+            why.append(
+                f"O ataque continuou {int((last_activity - detected_at).total_seconds())} s depois da detecção sem "
+                "nenhuma confirmação de encerramento."
+            )
+        else:
+            containment = "requested"
+            why.append("Bloqueio pedido; o agente ainda não confirmou o encerramento de nenhum processo.")
+    elif not killed_pids and response_killed == 0:
+        containment = "failed"
+        why.append("Nenhum processo do ataque foi encerrado.")
+        if gone:
+            why.append(f"{gone} processo(s) da lista de contenção já tinham saído (não eram o atacante ativo).")
+        if alive_refused or alive_after:
+            why.append(f"{max(len(alive_refused), alive_after)} processo(s) seguiram vivos (recusa ou falha do kill).")
+        if audit_only and not enforced:
+            why.append("O agente só auditou o encerramento (sem aceite de prevenção ou resposta ativa desligada).")
+    elif (
+        last_activity is not None
+        and kill_at is not None
+        and last_activity > kill_at + timedelta(seconds=RANSOM_GRACE_S)
+    ):
+        containment = "failed"
+        after = int((last_activity - kill_at).total_seconds())
+        why.append(f"O ataque continuou depois do encerramento: atividade do grupo {after} s após o último encerrado.")
+    elif alive_refused or alive_after or truncated:
+        containment = "partial"
+        if alive_refused or alive_after:
+            why.append(f"{max(len(alive_refused), alive_after)} processo(s) do ataque seguiram vivos.")
+        if truncated:
+            why.append("A lista de processos do agente foi truncada: nem todos os atores foram alvo.")
+    else:
+        containment = "contained"
+        n = max(len(killed_pids), response_killed)
+        why.append(f"{n} processo(s) encerrado(s) e nenhuma atividade do grupo depois.")
+
+    rollbacks = [r for r in responses if r.get("rollback")]
+    recovery = "none"
+    if rollbacks:
+        r = rollbacks[-1]
+        restored = r.get("restored") or 0
+        lost = (r.get("unrecoverable") or 0) + (r.get("restore_failed") or 0) + (r.get("conflicts") or 0)
+        bad_steps = [s for s in r.get("steps") or [] if str(s.get("result", "")).split(":", 1)[0] != "done"]
+        if restored > 0 and not lost and not bad_steps and r.get("result") == "done" and not system_destroyed:
+            recovery = "rolled_back"
+            why.append(f"Rollback restaurou {restored} arquivo(s) sem falhas.")
+        elif restored > 0:
+            recovery = "partial"
+            why.append(f"Rollback restaurou {restored} arquivo(s), com perdas ou falhas.")
+        elif lost or bad_steps or system_destroyed or r.get("result") in ("partial", "failed"):
+            recovery = "irreversible"
+            why.append("O rollback não restaurou nenhum arquivo.")
+    if system_destroyed:
+        if recovery == "none":
+            recovery = "irreversible"
+        why.append(
+            f"{system_destroyed} arquivo(s) de sistema destruído(s) sem cópia: o host pode precisar de restauração."
+        )
+
+    if rg.get("lifecycle") == "suppressed":
+        state = "suppressed"
+    elif containment == "audit":
+        state = "audit"
+    elif containment == "requested":
+        state = "detected"
+    elif containment == "failed":
+        state = "containment_failed"
+    elif containment == "partial":
+        state = "containment_partial"
+    else:
+        state = {"rolled_back": "rolled_back", "partial": "partially_rolled_back", "irreversible": "irreversible"}.get(
+            recovery, "contained"
+        )
+    critical = state in RANSOM_CRITICAL_STATES or recovery == "irreversible" or system_destroyed > 0
+    return {
+        "state": state,
+        "containment": containment,
+        "recovery": recovery,
+        "severity": "critical" if critical and state != "suppressed" else "high",
+        "why": why[:8],
+        "killed_pids": killed_pids[:RANSOM_MAX_PIDS],
+        "gone": gone,
+        "kill_at": iso(kill_at) if kill_at else None,
+        "kernel_contained": sorted({p for k in enforced for p in k.get("kernel_contained") or []})[:RANSOM_MAX_PIDS],
+    }
+
+
+RANSOM_LIFECYCLE = {
     "ransomware_suppressed": "suppressed",
     "ransomware_cleared": "cleared",
 }
@@ -1410,20 +1820,86 @@ def _apply_ransom_update(rg: dict[str, Any], c: dict[str, str], row: FeedRow) ->
         out["remote_clients"] = list(dict.fromkeys([*(out.get("remote_clients") or []), *detail["remote_clients"]]))[
             :RANSOM_MAX_REMOTES
         ]
+        batch = _CONTAINMENT_BATCH.search(detail["reason"])
+        if batch:
+            # Agent PR B: another batch of the containment list (same detection), not the group acting.
+            out["containment_batches"] = max(int(out.get("containment_batches") or 0), int(batch.group(2)))
+            change["batch"] = f"{batch.group(1)}/{batch.group(2)}"
+        else:
+            previous = _ts(out.get("last_activity_at"))
+            if previous is None or row.observed_at > previous:
+                out["last_activity_at"] = iso(row.observed_at)
+            out["activity_count"] = int(out.get("activity_count") or 0) + 1
+        _ransom_facts(out, c, detail)
         change["files_total"] = out["files_total"]
     elif kind == "ransomware_response":
         response = ransom_response(c, row)
         out["responses"] = [*(out.get("responses") or []), response][-RANSOM_MAX_RESPONSES:]
         out["response"] = response
-        out["state"] = "rolled_back" if response["rollback"] and response["result"] == "done" else "responded"
         change.update(result=response["result"], rollback=response["rollback"])
     else:
-        out["state"] = RANSOM_STATE[kind]
+        out["lifecycle"] = RANSOM_LIFECYCLE[kind]
     entry = {"kind": kind, "at": iso(row.observed_at), "event_id": row.event_id}
     out["updates"] = [*(out.get("updates") or []), entry][-RANSOM_MAX_EVENTS:]
     out["events"] = [*(out.get("events") or []), row.event_id][-RANSOM_MAX_EVENTS:]
     out["_change"] = change
     return out
+
+
+def apply_kill_report(rg: dict[str, Any], report: dict[str, Any], event_id: str, at: datetime) -> dict[str, Any]:
+    """``summary.ransomware`` with one sensor kill report (``RESPONSE:openedr.ransomguard``) added (pure)."""
+    out = dict(rg)
+    entry = {**report, "event_id": event_id, "at": iso(at)}
+    out["kills"] = [*(out.get("kills") or []), entry][-RANSOM_MAX_KILLS:]
+    out["events"] = [*(out.get("events") or []), event_id][-RANSOM_MAX_EVENTS:]
+    return out
+
+
+def _legacy_requested(rg: dict[str, Any], summary: dict[str, Any]) -> bool:
+    """An alert stored before the honest states: ``result=contain`` was saved as ``state=contained`` and
+    ``summary.contained=true`` (both meant "asked", never "done")."""
+    if "requested" in rg:
+        return bool(rg["requested"])
+    if summary.get("rg_requested") in ("true", "false"):
+        return summary["rg_requested"] == "true"
+    return summary.get("contained") == "true" or rg.get("state") in ("contained", "responded", "rolled_back")
+
+
+def _ransom_commit(
+    db: Session, alert: Alert, summary: dict[str, Any], rg: dict[str, Any], change: dict[str, Any], at: datetime
+) -> None:
+    """Re-assess the detection after new facts and write it back: state, title, severity (never lowered), the flat
+    columns, a history entry and, when it got worse, the case."""
+    rg["requested"] = _legacy_requested(rg, summary)
+    previous = rg.get("state") if rg.get("containment") else None  # legacy alerts had no assessment
+    rg.update(ransom_assess(rg))
+    summary["ransomware"] = rg
+    _ransom_flat(summary, rg)
+    if "response" in rg:
+        summary["rg_rollback"] = "yes" if rg["response"]["rollback"] else "no"
+        summary["rg_response"] = rg["response"]["result"]
+    summary["rg_files_total"] = str(rg.get("files_total", ""))
+    alert.summary = summary
+    alert.last_seen = max(to_utc(alert.last_seen), at)
+    alert.updated_at = utc_now()
+    if rg["state"] != previous:
+        change["state"] = [previous, rg["state"]]
+        change["why"] = rg["why"]
+    if not summary.get("rg_continues"):
+        name = rg.get("name") or _title_text(summary.get("threat_name")) or "ransomware"
+        alert.title = _clip(f"{RANSOM_TITLE[rg['state']]}: {name}", 300)
+    escalated = SEVERITY_RANK.get(rg["severity"], 0) > SEVERITY_RANK.get(alert.severity, 0)
+    if escalated:
+        change["severity"] = [alert.severity, rg["severity"]]
+        alert.severity, alert.severity_rank = rg["severity"], SEVERITY_RANK[rg["severity"]]
+    if rg["state"] != previous and (escalated or rg["state"] in RANSOM_CRITICAL_STATES):
+        auto_cases.escalate(
+            db,
+            alert,
+            "containment_changed",
+            {"alert_id": str(alert.id), "title": alert.title, "state": rg["state"], "why": rg["why"]},
+            utc_now(),
+        )
 
 
 def _ransom_alert_of(
@@ -1475,13 +1951,13 @@ def _ransom_continues(
     deleted: bool,
 ) -> bool:
     """A ``ransomware_extended`` of a detection without a visible alert: the attack goes on, so it gets its own
-    HIGH alert (the files and new processes of the row; the ones of the original detection are in the data lake).
+    alert (the files and new processes of the row; the ones of the original detection are in the data lake).
     True when it was created."""
     if not external_id:
         return False
     c = row.columns
     detail = ransom_detail(c)
-    contained = (c.get("result") or "").strip().lower() == "contain"
+    requested = (c.get("result") or "").strip().lower() == "contain"
     why = "o alerta anterior foi excluído" if deleted else "sem o alerta da detecção"
     title = f"Ransomware: o ataque continua na detecção {detection_id} ({why})"
     summary: dict[str, Any] = {
@@ -1494,20 +1970,28 @@ def _ransom_continues(
         rg_files_total=str(detail["files_total"]),
         rg_remote_clients=",".join(detail["remote_clients"]),
         rg_reason=detail["reason"],
-        rg_state="contained" if contained else "audit",
+        rg_requested="true" if requested else "false",
         rg_continues="after_delete" if deleted else "without_alert",
-        contained="true" if contained else "false",
         **{k: _clip_key(k, (c.get(k) or "").strip()) for k in CONTEXT_KEYS},
     )
-    entry = {"kind": c.get("kind", ""), "at": iso(row.observed_at), "event_id": row.event_id}
-    summary["ransomware"] = {
+    at = iso(row.observed_at)
+    entry = {"kind": c.get("kind", ""), "at": at, "event_id": row.event_id}
+    rg: dict[str, Any] = {
         **detail,
-        "state": "contained" if contained else "audit",
-        "detected_at": iso(row.observed_at),
+        "name": _ransom_name(c, detail),
+        "requested": requested,
+        "detected_at": at,
+        "last_activity_at": at,
+        "activity_count": 1,
         "updates": [entry],
         "responses": [],
+        "kills": [],
         "events": [row.event_id],
     }
+    _ransom_facts(rg, c, detail)
+    rg.update(ransom_assess(rg))
+    summary["ransomware"] = rg
+    _ransom_flat(summary, rg)
     group = detail["group"]
     values = {
         "tenant_id": tenant_id,
@@ -1515,10 +1999,10 @@ def _ransom_continues(
         "source": "av",
         "external_id": external_id,
         "group_key": _clip(f"ransomware:{group}" if group else f"ransomware:{detection_id}", 200),
-        "severity": "high",
-        "severity_rank": SEVERITY_RANK["high"],
+        "severity": rg["severity"],
+        "severity_rank": SEVERITY_RANK[rg["severity"]],
         "title": _clip(title, 300),
-        "policy_id": "openedr.ransomguard",
+        "policy_id": RANSOM_POLICY,
         "mitre": ["T1486"],
         "summary": summary,
         "event_id": row.event_id,
@@ -1558,15 +2042,7 @@ def ransom_update(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, row: 
         return False  # redelivered
     rg = _apply_ransom_update(rg, c, row)
     change = rg.pop("_change")
-    summary["ransomware"] = rg
-    if "response" in rg:
-        summary["rg_rollback"] = "yes" if rg["response"]["rollback"] else "no"
-        summary["rg_response"] = rg["response"]["result"]
-    summary["rg_state"] = rg["state"]
-    summary["rg_files_total"] = str(rg.get("files_total", ""))
-    alert.summary = summary
-    alert.last_seen = max(alert.last_seen, row.observed_at)
-    alert.updated_at = utc_now()
+    _ransom_commit(db, alert, summary, rg, change, row.observed_at)
     if c.get("kind") == "ransomware_extended" and alert.status in CLOSED_STATUSES:
         previous = alert.status
         alert.status, alert.closed_at, alert.closed_by = "new", None, None
@@ -1579,10 +2055,320 @@ def ransom_update(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, row: 
             tenant_id=tenant_id,
             target_type="alert",
             target_id=str(alert.id),
-            detail={"policy_id": "openedr.ransomguard", "previous_status": previous, "event_id": row.event_id},
+            detail={"policy_id": RANSOM_POLICY, "previous_status": previous, "event_id": row.event_id},
         )
     db.add(AlertHistory(alert_id=alert.id, tenant_id=tenant_id, actor="agent", change=change))
     return True
+
+
+def _ransom_alert_for_kill(db: Session, kill: Alert) -> Alert | None:
+    """The ransomware alert a sensor kill report belongs to (locked): a detection of the same device seen up to
+    :data:`RANSOM_LINK_WINDOW` before whose actors include the report's pid (the sensor reports the first process it
+    was given), else the latest one with the same threat; the watch's re-kill (``OpenEDR.Ransom.Rekill``, agent PR B)
+    goes to the latest detection of the device."""
+    s = kill.summary or {}
+    at = to_utc(kill.observed_at)
+    query = (
+        select(Alert)
+        .where(
+            Alert.tenant_id == kill.tenant_id,
+            Alert.device_id == kill.device_id,
+            Alert.source == "av",
+            Alert.policy_id == RANSOM_POLICY,
+            Alert.observed_at >= at - RANSOM_LINK_WINDOW,
+            Alert.observed_at <= at + RANSOM_LINK_SKEW,
+        )
+        .order_by(Alert.observed_at.desc())
+        .limit(20)
+        .with_for_update()
+    )
+    candidates_ = db.execute(query).scalars().all()
+    if not candidates_:
+        return None
+    pid = _uint(s.get("pid"))
+    if pid:
+        for a in candidates_:
+            rg = (a.summary or {}).get("ransomware") or {}
+            pids = set(rg.get("actor_pids") or []) | {
+                p.get("pid") for p in rg.get("processes") or [] if isinstance(p, dict)
+            }
+            if pid in pids:
+                return a
+    rule = str(s.get("rule") or "")
+    for a in candidates_:
+        if rule and rule == (a.summary or {}).get("threat_name"):
+            return a
+    return candidates_[0] if rule == RANSOM_REKILL else None
+
+
+def ransom_link_kills(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, now: datetime | None = None) -> int:
+    """Attach the device's recent sensor kill reports (``RESPONSE:openedr.ransomguard`` alerts not linked yet) to their
+    ransomware alert and re-assess it. Run after every batch that carried either side: the kill report (feed
+    ``detections``) and the detection (feed ``av_events``) travel in different batches, in any order. Returns how
+    many were linked."""
+    now = now or utc_now()
+    pending = (
+        db.execute(
+            select(Alert)
+            .where(
+                Alert.tenant_id == tenant_id,
+                Alert.device_id == device_id,
+                Alert.policy_id == RANSOM_KILL_POLICY,
+                Alert.created_at >= now - RANSOM_LINK_WINDOW * 2,
+                Alert.summary["ransomware_alert_id"].astext.is_(None),
+            )
+            .order_by(Alert.observed_at)
+            .limit(64)
+            .with_for_update(skip_locked=True)
+        )
+        .scalars()
+        .all()
+    )
+    linked = 0
+    for kill in pending:
+        target = _ransom_alert_for_kill(db, kill)
+        if target is None:
+            continue
+        summary = dict(target.summary or {})
+        rg = dict(summary.get("ransomware") or {})
+        kill_summary = dict(kill.summary or {})
+        kill_summary["ransomware_alert_id"] = str(target.id)
+        kill.summary = kill_summary
+        linked += 1
+        if kill.event_id in (rg.get("events") or []):
+            continue
+        report = kill_summary.get("response") if isinstance(kill_summary.get("response"), dict) else {}
+        rg = apply_kill_report(rg, report, kill.event_id or str(kill.id), to_utc(kill.observed_at))
+        change: dict[str, Any] = {
+            "ransomware": "kill_report",
+            "outcome": kill_summary.get("response_outcome", ""),
+            "killed": len(report.get("killed") or []),
+            "alert_id": str(kill.id),
+        }
+        _ransom_commit(db, target, summary, rg, change, to_utc(kill.observed_at))
+        db.add(AlertHistory(alert_id=target.id, tenant_id=tenant_id, actor="agent", change=change))
+    return linked
+
+
+# ------------------------------------------------------------------------------ the sensor during an incident
+
+# Lab 2026-12-09: the Gunra renamed the dynamic loader; the sensor's planned restart (to apply the policy) never came
+# back, and the platform only showed a SENSOR-DOWN 5 min later, as a separate HIGH alert. While a ransomware or tamper
+# incident is open, the sensor going down is the incident getting worse: CRITICAL, at once, in the incident's case.
+SENSOR_RESTART_FAILED = "SENSOR-RESTART-FAILED"  # agent PR A: the planned restart did not come back
+SENSOR_OUT_DURING_INCIDENT = "SENSOR-OUT-DURING-INCIDENT"  # platform alert from the computerStatus
+INCIDENT_WINDOW = timedelta(hours=6)
+INCIDENT_SUFFIX = " — durante incidente aberto"
+SENSOR_OUT_STATES = ("disconnected", "never_connected")
+
+
+def open_incident(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, at: datetime) -> Alert | None:
+    """The device's open incident a sensor outage aggravates: its worst open (``new``/``in_progress``) ransomware or
+    agent-tamper alert of HIGH or more seen in the last :data:`INCIDENT_WINDOW`, None without one."""
+    return db.execute(
+        select(Alert)
+        .where(
+            Alert.tenant_id == tenant_id,
+            Alert.device_id == device_id,
+            Alert.status.in_(("new", "in_progress")),
+            Alert.severity_rank >= SEVERITY_RANK["high"],
+            Alert.last_seen >= at - INCIDENT_WINDOW,
+            # the settling of a published update (UPDATE_SETTLE_WINDOW) is not an incident
+            Alert.summary["after_platform_update"].astext.is_(None),
+            or_(
+                Alert.policy_id.in_((RANSOM_POLICY, RANSOM_KILL_POLICY)),
+                Alert.policy_id.like(f"{SENSOR_TAMPER_PREFIX}%"),
+            ),
+        )
+        .order_by(Alert.severity_rank.desc(), Alert.last_seen.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def _incident_kind(alert: Alert) -> str:
+    return "ransomware" if alert.policy_id in (RANSOM_POLICY, RANSOM_KILL_POLICY) else "adulteração do agente"
+
+
+def _aggravates(v: dict[str, Any]) -> bool:
+    policy, s = v["policy_id"], v["summary"]
+    if policy in (SENSOR_DOWN, SENSOR_RESTART_FAILED):
+        return s.get("authorized") != "true"
+    return policy == SENSOR_STOPPING and s.get("authorized") == "false" and s.get("host_shutdown") != "true"
+
+
+def _during_incident(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]]) -> None:
+    """A SENSOR-DOWN, SENSOR-RESTART-FAILED or unauthorized SENSOR-STOPPING while an incident is open: CRITICAL, the
+    title says so and the summary names the incident (``incident_alert_id``; :func:`_attach_to_incident` puts it in
+    the incident's case after the insert)."""
+    targets = [v for v in values if _aggravates(v)]
+    if not targets:
+        return
+    incident = open_incident(db, tenant_id, device_id, max(v["observed_at"] for v in targets))
+    if incident is None:
+        return
+    for v in targets:
+        v["severity"], v["severity_rank"] = "critical", SEVERITY_RANK["critical"]
+        if not v["title"].endswith(INCIDENT_SUFFIX):
+            v["title"] = _clip(v["title"], 300 - len(INCIDENT_SUFFIX)) + INCIDENT_SUFFIX
+        v["summary"] = {
+            **v["summary"],
+            "incident_alert_id": str(incident.id),
+            "incident_title": _clip(incident.title, 300),
+            "incident_kind": _incident_kind(incident),
+        }
+
+
+def _attach_to_incident(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]]) -> None:
+    """After the insert: the alerts :func:`_during_incident` marked join the incident's case (when it has one), and
+    the incident alert records the outage (``summary.sensor_out_*``, a history entry)."""
+    for v in values:
+        incident_id = v["summary"].get("incident_alert_id")
+        if not incident_id:
+            continue
+        alert = db.execute(
+            select(Alert).where(
+                Alert.tenant_id == tenant_id,
+                Alert.device_id == device_id,
+                Alert.source == v["source"],
+                Alert.external_id == v["external_id"],
+            )
+        ).scalar_one_or_none()
+        incident = db.get(Alert, uuid.UUID(incident_id))
+        if alert is None or incident is None:
+            continue
+        _mark_sensor_out(db, incident, alert, v["observed_at"])
+
+
+def _mark_sensor_out(db: Session, incident: Alert, alert: Alert, at: datetime) -> None:
+    """The incident alert records the outage; the outage joins the incident's case, whose priority follows."""
+    summary = dict(incident.summary or {})
+    if summary.get("sensor_out_alert_id") == str(alert.id):
+        return
+    summary.update(sensor_out_at=iso(at), sensor_out_alert_id=str(alert.id), sensor_out_title=_clip(alert.title, 300))
+    incident.summary = summary
+    incident.updated_at = utc_now()
+    db.add(
+        AlertHistory(
+            alert_id=incident.id,
+            tenant_id=incident.tenant_id,
+            actor="system:incident",
+            change={"sensor": "out", "alert_id": str(alert.id), "title": alert.title},
+        )
+    )
+    if incident.case_id is not None and alert.case_id is None:
+        auto_cases.attach(db, incident.case_id, alert, "sensor fora durante o incidente")
+    auto_cases.escalate(db, alert, "sensor_out", {"alert_id": str(alert.id), "title": alert.title}, at)
+
+
+def sensor_out_from_status(
+    db: Session, device: Device, before: dict[str, Any], snapshot: dict[str, Any], now: datetime | None = None
+) -> bool:
+    """The gateway's ``computerStatus``: the sensor reported ``disconnected`` (or the agent announced/performed a
+    planned restart) while an incident is open on the device. A platform alert at once (CRITICAL when the sensor is
+    out, HIGH for a planned restart that came back), one per incident, sensor boot and kind,
+    in the incident's case. The agent's own SENSOR-DOWN comes 30 s to 5 min later (after the planned-restart window),
+    if the agentd still talks. True when it was created.
+
+    Planned restart: ``services@sensorPlannedRestarts`` went up since the previous status."""
+    now = now or utc_now()
+    sh = snapshot.get("sensorHealth") if isinstance(snapshot.get("sensorHealth"), dict) else {}
+    services = snapshot.get("services") if isinstance(snapshot.get("services"), dict) else {}
+    old_services = before.get("services") if isinstance(before.get("services"), dict) else {}
+    state = str(sh.get("state") or "")
+    restarts = _uint(services.get("sensorPlannedRestarts")) or 0
+    planned = restarts > (_uint(old_services.get("sensorPlannedRestarts")) or 0)
+    out = state in SENSOR_OUT_STATES
+    if not (out or planned):
+        return False
+    incident = open_incident(db, device.tenant_id, device.id, now)
+    if incident is None:
+        return False
+    kind = "out" if out else "planned"
+    severity = "critical" if out else "high"
+    what = _incident_kind(incident)
+    if out:
+        title = f"Sensor fora durante incidente aberto ({what}): o host está sem detecção nem contenção"
+        details = (
+            "O agente informou o sensor desconectado enquanto há um incidente aberto neste dispositivo. Sem o sensor "
+            "não há detecção, contenção nem rollback. Verifique o host pela console (isolamento, resposta remota) "
+            "ou fisicamente: o ataque pode ter danificado dependências do agente."
+        )
+    else:
+        title = f"Sensor em reinício planejado durante incidente aberto ({what}): proteção interrompida"
+        details = (
+            "O sensor reiniciou (ou anunciou que vai reiniciar) para aplicar a política enquanto há um incidente "
+            "aberto. Durante o reinício não há detecção nem contenção; confirme que ele voltou."
+        )
+    boot = _clip(str(sh.get("bootId") or "-"), 40)
+    values = {
+        "tenant_id": device.tenant_id,
+        "device_id": device.id,
+        "source": PLATFORM_SOURCE,
+        "external_id": _clip(f"{SENSOR_OUT_DURING_INCIDENT}:{incident.id.hex[:12]}:{kind}:{boot}", 160),
+        "group_key": _clip(incident.group_key or f"policy:{SENSOR_OUT_DURING_INCIDENT}", 200),
+        "severity": severity,
+        "severity_rank": SEVERITY_RANK[severity],
+        "title": _clip(title, 300),
+        "policy_id": SENSOR_OUT_DURING_INCIDENT,
+        "mitre": ["T1562.001"],
+        "summary": {
+            "hostname": _clip(device.hostname, 255),
+            "sensor_state": _clip(state, 32),
+            "planned_restart": "true" if planned else "false",
+            "incident_alert_id": str(incident.id),
+            "incident_title": _clip(incident.title, 300),
+            "incident_kind": what,
+            "details": details,
+        },
+        "raw": {},
+        "event_id": "",
+        "observed_at": now,
+        "first_seen": now,
+        "last_seen": now,
+    }
+    created = db.execute(
+        pg_insert(Alert).values(**values).on_conflict_do_nothing(constraint="uq_alert_external").returning(Alert.id)
+    ).first()
+    if created is None:
+        return False
+    ALERTS_CREATED.inc()
+    alert = db.get(Alert, created.id)
+    if alert is not None:
+        _mark_sensor_out(db, incident, alert, now)
+    log.warning(
+        "sensor %s during the open incident %s on device %s: alert %s", kind, incident.id, device.id, created.id
+    )
+    return True
+
+
+def _sensor_restart_failed(c: dict[str, str], row: FeedRow) -> dict[str, Any]:
+    """Agent PR A: ``SENSOR-RESTART-FAILED``, the sensor's planned restart did not come back (lab 2026-12-09: the
+    re-exec failed because the attack renamed the dynamic loader). CRITICAL, one per device, component and 10 min."""
+    details = c.get("details") or ""
+    kv = _detail_tokens(details)
+    reason = _title_text(kv.get("motivo") or kv.get("erro") or "", 120)
+    comp = _title_text(kv.get("componente") or kv.get("component") or "", 64)
+    observed = int(row.observed_at.timestamp())
+    title = (
+        "Sensor não voltou do reinício planejado" + (f" ({comp})" if comp else "") + (f": {reason}" if reason else "")
+    )
+    return {
+        "source": "detection",
+        "external_id": _clip(f"{SENSOR_RESTART_FAILED}:{comp or '-'}:{observed // SELF_PROTECTION_WINDOW_S}", 160),
+        "group_key": SENSOR_RESTART_FAILED,
+        "severity": "critical",
+        "title": _clip(title, 300),
+        "policy_id": SENSOR_RESTART_FAILED,
+        "mitre": ["T1562.001"],
+        "summary": {
+            "details": _clip(details),
+            "rule_id": SENSOR_RESTART_FAILED,
+            "component": comp,
+            "restart_error": reason,
+            "pid": _clip(c.get("pid")),
+            "exe": _clip(c.get("exe")),
+        },
+    }
 
 
 def is_amsi(row: FeedRow) -> bool:
@@ -2206,14 +2992,19 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
     _label_after_update(db, tenant_id, device_id, values)
     anchors = [v["observed_at"] for v in values if v["policy_id"] == SENSOR_STOPPING and _is_update_stop(v["summary"])]
     updates = [r for r in rows if r.feed == "av_events" and r.columns.get("kind") in RANSOM_UPDATES]
+    # Either side of a sensor kill report (the report, a detection or its later events) may complete the pair.
+    kills = bool(updates) or any(v["policy_id"] in (RANSOM_POLICY, RANSOM_KILL_POLICY) for v in values)
     if not values:
         for row in sorted(updates, key=lambda r: r.observed_at):
             ransom_update(db, tenant_id, device_id, row)
         if updates:
+            ransom_link_kills(db, tenant_id, device_id)
             auto_cases.correlate(db, tenant_id, device_id)  # an update may have opened the detection's next alert
         return 0
     for v in values:
         v.update(tenant_id=tenant_id, device_id=device_id)
+    # The sensor going down (or failing to come back) while a ransomware or tamper incident is open: critical.
+    _during_incident(db, tenant_id, device_id, values)
     # The same rule on a process and on its children (``bash`` → ``sudo`` → ``sh``) is one alert of the chain.
     values = _fold_chains(db, tenant_id, device_id, values)
     tamper = [v for v in values if _counted(v["policy_id"])]
@@ -2234,6 +3025,9 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
     # After the inserts: a detection and its update in the same batch both apply, in the agent's order.
     for row in sorted(updates, key=lambda r: r.observed_at):
         ransom_update(db, tenant_id, device_id, row)
+    if kills:
+        ransom_link_kills(db, tenant_id, device_id)
+    _attach_to_incident(db, tenant_id, device_id, values)
     # The stops confirmed in this batch also explain what was already stored in their window (a late batch).
     _label_stored_after_update(db, tenant_id, device_id, anchors, utc_now())
     # The alerts of one attack in one case, with the reason of each link (openedr/auto_cases.py).

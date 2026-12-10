@@ -126,7 +126,7 @@ On the agent port, exactly §7.3. The agent calls it from agentd (the path comes
 | Kind | Produced from | To whom |
 |---|---|---|
 | `av_reputation` | threat protection policy, section **Reputação na nuvem** (`reputation`: `{"v":1,"lookup":{enabled, timeout_ms 1000–10000, max_lookups_per_sec 1–1000, cache_entries 0–100000}}`) | agents announcing `av_reputation` |
-| `av_blocklist` | compiled per device: the tenant's active block entries minus that device's effective `allowlists.sha256_allow` | agents announcing `av_blocklist` |
+| `av_blocklist` | compiled per device: the tenant's active block entries and, when the device's threat protection policy applies `intel_prevention`, the SEGARK feed's `malware` entries (migration 0073); minus that device's effective `allowlists.sha256_allow` and, for the feed, the tenant's active allow entries | agents announcing `av_blocklist` |
 
 * Recommended (base policy): lookup **on**, 10 000 ms, 50 lookups/s, 10 000 cache entries, as in the
   reference; only hashes leave the host. "Consultar a reputação…" is a protection setting: advisory
@@ -140,8 +140,9 @@ On the agent port, exactly §7.3. The agent calls it from agentd (the path comes
   the agent. Entries carry `sha256` and `name` (omitted when it is the default "Blocked by
   Administrator"); `comment` is audit-only (§7.4) and stays on the platform, leaving the 1 MiB budget to
   hashes. Capped at **10 000 entries and 1 MiB** (agentd/on-access `MAX_EXCEPTIONS_BYTES`): above it the
-  newest entries are kept and a warning is logged; `GET /api/devices/{id}/effective-policies` reports
-  `blocklist: {entries, excluded_by_allowlist, capped}`.
+  newest entries are kept (the tenant's own before the feed's) and a warning is logged;
+  `GET /api/devices/{id}/effective-policies` reports `blocklist: {entries, excluded_by_allowlist, capped,
+  from_intel_feed, intel_feed_excepted, intel_prevention}`.
 * Changing the block list recompiles the tenant's devices in the same transaction (one blocklist load
   and one shared `ChunkCache` per batch); so do status reports that change the announced kinds, group
   and tag edits, and `openedr migrate`.
@@ -343,6 +344,41 @@ condemned: a daily `snapshot` and `delta`s. The installation applies one ring, w
   with the diff; with the tenant's second administrator required, the publication waits for one), advisory, on in the
   recommended values (new policies and new tenants' base policies), off in every version stored before migration
   0064 (opt-in). Never in the agent chunk.
+* **Prevention before execution (migration 0073).** The lookup is asynchronous: on a cache miss the agent lets the
+  first exec run and the verdict arrives after (lab, 2026-12-09: a ransomware the feed could have named ran on its
+  first exec). So, with the same conditions as the lookup's prevention (the device's policy applies
+  `intel_prevention`, the feed is on, applied, not suspended and still valid), the feed's **`malware`** entries also go
+  in the device's **`av_blocklist`** (with the entry's name), which the on-access checks before the exec, offline too.
+  `pua` entries never do (PUA stays a lookup score). Order and cap: the tenant's own block entries first (a hash the
+  tenant blocks keeps the tenant's name), then the feed's newest first, within the 10 000 entries / 1 MiB of the chunk
+  (at most 15 000 feed entries are read per compilation). **The tenant's exceptions:** the exclusions policy's
+  `sha256_allow` (as for any block) and the tenant's **active allow entries** (`hash_list_entry`, the reputation
+  page): adding, approving, removing or expiring an allow entry recompiles the tenant. **Provenance** stays on the
+  platform (the chunk carries hash and name only): `compiler.BlockEntry.source` (`tenant` | `intel_feed`), the
+  effective policy's `blocklist.from_intel_feed` / `intel_feed_excepted`, shown in the device's effective policies;
+  the feed entry itself (seq, `reason_id`, version, expiry) is in the verdict view. Detections still say
+  `threat_source=blocklist`. **Recompilation:** the feed service, at the end of every cycle (and `openedr intel
+  import` after an applied package), compares a digest of what the feed blocks with
+  `intel_feed_state.block_digest` and, when it changed (a package added or removed a malware entry, an entry expired,
+  the feed was suspended, outlived its validity or was turned off), recompiles every active tenant in one transaction
+  (a device is re-signed only if its manifest changed); log event `intel_feed.blocklists`.
+
+### Publishing a known threat (process)
+
+1. A SEGARK reviewer condemns the hash as `malware` in the SEGARK Labs (with the reason, `reason_id`), in the ring
+   `internal`, then `pilot`, then `stable` as the Labs' review allows.
+2. The Labs publishes the next signed delta of the ring (and the next daily snapshot carries it).
+3. Each installation's `intel-feed` service applies it within `OPENEDR_INTEL_FEED_INTERVAL_S` (an offline installation:
+   `openedr intel import FILE`), opens the retrospective alerts (C6) and recompiles the tenants: every device whose
+   policy applies `intel_prevention` receives the hash in its `av_blocklist` on its next policy check.
+4. A tenant that must allow the file adds an allow entry (or `sha256_allow` in an exclusions policy): the hash leaves
+   that tenant's block lists at once. A wrong condemnation is withdrawn by the Labs (a removal in the next delta) or,
+   in an emergency, the feed is suspended (`suspended: true`): both take the entries out of every block list on the
+   next cycle.
+
+Nothing is hard-coded in the platform: no hash list ships with it, and the feed starts empty. Before the feed has the
+hash (or in an installation without it), the immediate path is per tenant: a **block entry** on the reputation page
+("Bloquear hash"), active at once, which reaches the tenant's `av_blocklist` in the same transaction.
 * **Retrospective correlation (C6).** A hash new to the feed is correlated in every active tenant of the installation
   (alerts and the data lake's indicator index): the retrospective `intel.global_reputation` alert on each device that
   saw it, except in a tenant that allows the hash (allow entry or exclusions policy). The data lake down defers it.
@@ -369,7 +405,10 @@ condemned: a daily `snapshot` and `delta`s. The installation applies one ring, w
   anti-rollback and the delta base, the last valid package kept, ring change, suspension and resumption, the offline
   import, the sync cycle against a fake `dist` (license bearer, deltas, missing link, refused delta, errors), the lookup
   with the option on and off, suspended and expired feed, expired entry, the tenant's allow entry winning, the policy
-  option (risky, recommended on, never in the chunk), C6 in every tenant, console and gauges.
+  option (risky, recommended on, never in the chunk), C6 in every tenant, console and gauges; the feed's malware in
+  the `av_blocklist` only with `intel_prevention` (not PUA, not with the option off or absent, the feed suspended or
+  turned off), the tenant's allow entry as the exception, the tenant's own entry winning, the order and cap, and
+  `refresh_blocklists` recompiling only when what the feed blocks changes (synthetic hashes only).
 * `signer/tests/policy.rs`, `signer/tests/db_integration.rs`: both kinds signed in order and checked
   with the agent's parsers.
 * `web/src/pages/reputation/reputation.test.tsx`, `web/src/pages/alerts/alerts.test.tsx`,

@@ -236,7 +236,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="SEGARK EDR management API",
-    version="1.1.0",
+    version="1.2.0",
     lifespan=_lifespan,
     docs_url=None,
     redoc_url=None,

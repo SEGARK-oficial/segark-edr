@@ -34,9 +34,11 @@ def _as_of_0012(policy_type: str, content: dict[str, Any]) -> dict[str, Any]:
         result["flags"] = {k: v for k, v in result["flags"].items() if k not in later}
     if policy_type == "threat_protection" and isinstance(result.get("antimalware"), dict):
         # Added after 0012 (Windows scan exclusions, OpenEDR #21): absent from the content of that revision.
-        # E o modo do ML (agent PR #112), também posterior.
+        # E o modo do ML (agent PR #112) e o exec_gate (PR D do agente), também posteriores.
         result["antimalware"] = {
-            k: v for k, v in result["antimalware"].items() if k not in ("windows_on_demand_exclusions", "ml")
+            k: v
+            for k, v in result["antimalware"].items()
+            if k not in ("windows_on_demand_exclusions", "ml", "exec_gate")
         }
         # Também depois da 0012 (memória/boot do Windows na agenda, agent PR #137).
         scheduled = result["antimalware"].get("scheduled")
@@ -247,11 +249,11 @@ def test_migration_0012_converts_old_policies_and_downgrades(scratch):
             _rows(conn, "SELECT count(*) AS n FROM policy WHERE is_base AND device_type = 'workstation'")[0]["n"] == 8
         )
         # 0015: every threat protection version gets the reputation section, explicit and valid (the versions 0042
-        # wrote, with the secure defaults, are checked by its own test)
+        # wrote, with the secure defaults, and the ones 0073 wrote from them are checked by their own tests)
         tp = _rows(
             conn,
             "SELECT v.content FROM policy_version v JOIN policy p ON p.id = v.policy_id"
-            " WHERE p.type = 'threat_protection' AND position('0042' in v.note) = 0",
+            " WHERE p.type = 'threat_protection' AND position('0042' in v.note) = 0 AND position('0073' in v.note) = 0",
         )
         # 0064: with the SEGARK feed's prevention OFF (opt-in), unlike the recommended values of a new policy
         stored_reputation = {**T.recommended("threat_protection")["reputation"], T.INTEL_PREVENTION: False}
@@ -267,7 +269,13 @@ def test_migration_0012_converts_old_policies_and_downgrades(scratch):
         assert all(r["content"]["flags"].get("windows.quarantine.auto", False) is False for r in tp)
         # Stored before AMSI existed: no keys, so the Windows agent applies its default (on and blocking).
         assert all("amsi.enabled" not in r["content"]["flags"] for r in tp)
-        assert all(T.normalise_content("threat_protection", r["content"]) == r["content"] for r in tp)
+        # Stored before the ML field (agent PR #112): sent again, a version takes the recommended ML (an absent `ml`
+        # never turns it off, types.normalise_content); everything else is a fixed point.
+        rec_ml = T.recommended("threat_protection")["antimalware"]["ml"]
+        for r in tp:
+            expected = json.loads(json.dumps(r["content"]))
+            expected["antimalware"].setdefault("ml", rec_ml)
+            assert T.normalise_content("threat_protection", r["content"]) == expected
     command.downgrade(cfg, "0017")
     with engine.connect() as conn:
         tp = _rows(
@@ -543,3 +551,116 @@ def test_migration_0052_renames_the_agents_former_query_names_and_downgrades(scr
             "net_arp_neighbors_custom2",
             "net_arp_neighbors_custom",
         ]
+
+
+def _tp_policy(
+    conn: Connection, tenant: uuid.UUID, name: str, device_type: str, is_base: bool, content: Any
+) -> uuid.UUID:
+    pid = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO policy (id, tenant_id, name, type, device_type, description, priority, enabled, is_base,"
+            " created_at, updated_at) VALUES (:id, :t, :n, 'threat_protection', :dt, NULL, :pr, true, :b, now(), now())"
+        ),
+        {"id": pid, "t": tenant, "n": name, "dt": device_type, "pr": 0 if is_base else 1, "b": is_base},
+    )
+    _insert_version(conn, pid, tenant, 1, content, "published")
+    return pid
+
+
+def _content_0072(ml: Any) -> dict[str, Any]:
+    """A threat protection version as stored before 0073: no ``exec_gate``; ``ml`` as given (None = absent)."""
+    content = T.recommended("threat_protection")
+    content["antimalware"].pop("exec_gate", None)
+    if ml is None:
+        content["antimalware"].pop("ml", None)
+    else:
+        content["antimalware"]["ml"] = ml
+    return content
+
+
+def test_migration_0073_puts_the_elf_ml_in_block_only_in_bases_at_the_former_default(scratch):
+    """Lab, 2026-12-09: the ``antimalware`` chunk went without ``ml`` (ELF ML off). Base policies at the former
+    default get a published version with ``ml.elf.mode=block``, audited in the tenant's chain; an administrator's
+    choice and the customized policies are left as they are."""
+    from openedr.audit import GENESIS, _digest, _fields
+
+    cfg = _alembic()
+    command.upgrade(cfg, "0072")
+    engine = create_engine(scratch)
+    acme, other = uuid.uuid4(), uuid.uuid4()
+    off = {"elf": {"mode": "off", "features": False}, "pe": {"mode": "report"}}
+    with engine.begin() as conn:
+        for tenant, slug in ((acme, "acme"), (other, "other")):
+            conn.execute(
+                text("INSERT INTO tenant (id, slug, name, created_at) VALUES (:id, :s, :s, now())"),
+                {"id": tenant, "s": slug},
+            )
+        legacy = _tp_policy(conn, acme, "base-srv", "server", True, _content_0072(None))
+        former = _tp_policy(conn, acme, "base-ws", "workstation", True, _content_0072(off))
+        custom = _tp_policy(conn, acme, "custom", "server", False, _content_0072(off))
+        chosen = _tp_policy(
+            conn, other, "base-srv", "server", True, _content_0072({"elf": {"mode": "alert", "features": False}})
+        )
+
+    command.upgrade(cfg, "0073")
+    with engine.connect() as conn:
+
+        def published(pid: uuid.UUID) -> dict[str, Any]:
+            return _rows(
+                conn,
+                "SELECT v.version, v.content, v.note, v.state, v.created_by FROM policy p JOIN policy_version v"
+                " ON v.policy_id = p.id AND v.version = p.published_version WHERE p.id = :p",
+                p=pid,
+            )[0]
+
+        for pid, pe in ((legacy, {"mode": "off"}), (former, {"mode": "report"})):
+            v = published(pid)
+            assert v["version"] == 2 and v["state"] == "published" and v["created_by"] is None
+            assert v["note"].endswith("substitui a v1")
+            assert v["content"]["antimalware"]["ml"] == {"elf": {"mode": "block", "features": False}, "pe": pe}
+            assert "exec_gate" not in v["content"]["antimalware"]  # absent = off, as every agent does today
+            assert T.normalise_content("threat_protection", v["content"]) == v["content"]  # a fixed point
+            old = _rows(conn, "SELECT state FROM policy_version WHERE policy_id = :p AND version = 1", p=pid)
+            assert old == [{"state": "superseded"}]
+        assert published(custom)["version"] == 1, "a customized policy is never touched"
+        assert published(chosen)["version"] == 1, "an administrator's choice (alert) is kept"
+        audit = _rows(conn, "SELECT * FROM audit_event WHERE chain_key = :c ORDER BY id", c=str(acme))
+        assert {(a["action"], a["actor_id"]) for a in audit} == {("policy.migrate", "migration:0073")}
+        diffs = {a["target_id"]: a["detail"]["diff"] for a in audit}
+        assert diffs == {
+            str(legacy): [
+                {"path": "antimalware.ml.elf.mode", "before": None, "after": "block"},
+                {"path": "antimalware.ml.pe.mode", "before": None, "after": "off"},
+            ],
+            str(former): [{"path": "antimalware.ml.elf.mode", "before": "off", "after": "block"}],
+        }
+        assert all(a["detail"]["previous_version"] == 1 and a["detail"]["version"] == 2 for a in audit)
+        prev = GENESIS
+        for a in audit:  # the tenant's hash chain stays verifiable
+            fields = _fields(
+                tenant_id=a["tenant_id"],
+                at=a["at"],
+                actor_type=a["actor_type"],
+                actor_id=a["actor_id"],
+                action=a["action"],
+                target_type=a["target_type"],
+                target_id=a["target_id"],
+                outcome=a["outcome"],
+                ip=a["ip"],
+                detail=a["detail"],
+            )
+            assert a["prev_hash"] == prev and a["hash"] == _digest(prev, fields)
+            prev = a["hash"]
+        assert not _rows(conn, "SELECT id FROM audit_event WHERE chain_key = :c", c=str(other))
+
+    command.downgrade(cfg, "0072")
+    with engine.connect() as conn:
+        for pid in (legacy, former):
+            rows = _rows(conn, "SELECT version, state FROM policy_version WHERE policy_id = :p ORDER BY version", p=pid)
+            assert rows == [{"version": 1, "state": "published"}]
+            assert _rows(conn, "SELECT published_version FROM policy WHERE id = :p", p=pid) == [
+                {"published_version": 1}
+            ]
+    command.upgrade(cfg, "head")
+    engine.dispose()

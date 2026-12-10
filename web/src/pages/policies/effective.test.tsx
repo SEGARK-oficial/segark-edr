@@ -82,6 +82,62 @@ describe('EffectivePoliciesPanel', () => {
   });
 });
 
+describe('EffectivePoliciesPanel: prevention before execution', () => {
+  const show = async (extra: Partial<EffectivePolicies>) => {
+    installFetch([['GET', '/api/devices/d1/effective-policies', () => json(200, { ...EFFECTIVE, ...extra })]]);
+    render(
+      <MemoryRouter>
+        <EffectivePoliciesPanel deviceId="d1" />
+      </MemoryRouter>,
+    );
+    await screen.findByText('Aplicação pendente');
+  };
+
+  it('says how many hashes come from the SEGARK feed and how many the company excepted', async () => {
+    await show({
+      blocklist: {
+        entries: 12,
+        excluded_by_allowlist: 0,
+        capped: 0,
+        from_intel_feed: 9,
+        intel_feed_excepted: 1,
+        intel_prevention: true,
+      },
+    });
+    expect(screen.getByText(/12 hashes; 9 vêm do pacote global de inteligência da SEGARK; 1 hash do pacote global omitido por permissão da empresa/)).toBeInTheDocument();
+  });
+
+  it('never promises an ML block: without the acceptance the agent only alerts', async () => {
+    await show({ ml_elf: { policy_mode: 'block', sent_mode: 'alert', announced: true, downgraded: true } });
+    expect(screen.getByText(/o agente recebe/)).toHaveTextContent(/o agente recebe alerta\. A política pede bloqueio, mas falta o aceite de prevenção/);
+  });
+
+  it('with the acceptance says the block holds only in the model’s measured band', async () => {
+    await show({ ml_elf: { policy_mode: 'block', sent_mode: 'block', announced: true, downgraded: false } });
+    expect(screen.getByText(/o agente recebe/)).toHaveTextContent(/bloqueio \(nega o exec só na faixa de bloqueio que o modelo publicado declarar medida; sem ela, alerta\)/);
+  });
+
+  it('the exec gate shows the effective mode, and alert when the acceptance is missing', async () => {
+    await show({ exec_gate: { policy_mode: 'block_unknown_new', effective_mode: 'alert', announced: true, sent: true, on_timeout: 'allow' } });
+    expect(screen.getByText(/ELF novo antes de executar/)).toHaveTextContent(/avaliação \(só alerta\)\. A política pede bloqueio, mas falta o aceite/);
+  });
+
+  it('the strict exec gate says when it is fail-closed, and an old agent says it does not wait', async () => {
+    await show({ exec_gate: { policy_mode: 'block_unknown_new', effective_mode: 'block_unknown_new', announced: true, sent: true, on_timeout: 'block' } });
+    expect(screen.getByText(/ELF novo antes de executar/)).toHaveTextContent(/estrito .*fail-closed/);
+  });
+
+  it('an agent without the exec gate runs a new ELF without waiting', async () => {
+    await show({ exec_gate: { policy_mode: 'auto', effective_mode: null, announced: false, sent: false, on_timeout: 'allow' } });
+    expect(screen.getByText(/não informa o portão de execução/)).toBeInTheDocument();
+  });
+
+  it('an agent that does not announce the ML keeps it off', async () => {
+    await show({ ml_elf: { policy_mode: 'block', sent_mode: null, announced: false, downgraded: false } });
+    expect(screen.getByText(/não informa o ML pela política e segue com o ML desligado/)).toBeInTheDocument();
+  });
+});
+
 describe('EffectivePoliciesPanel on Windows (received, not imposed)', () => {
   it('never shows "Em sincronia" or "Aplicada" for kinds the agent does not impose', async () => {
     const windows: EffectivePolicies = {

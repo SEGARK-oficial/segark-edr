@@ -273,6 +273,19 @@ export function AlertDetailPage() {
                   }}
                 />
               ) : null}
+              {s.incident_alert_id ? (
+                <p className="state state-error" role="alert">
+                  <strong>Durante incidente aberto</strong>
+                  {s.incident_kind ? ` (${s.incident_kind})` : ''}: o sensor fora deixa o host sem detecção nem contenção.{' '}
+                  <Link to={`/alerts/${encodeURIComponent(s.incident_alert_id)}`}>{s.incident_title || 'Ver o incidente'}</Link>
+                </p>
+              ) : null}
+              {s.ransomware_alert_id ? (
+                <p className={s.response_outcome === 'killed' ? 'state state-info' : 'state state-error'} role="status">
+                  Relatório de encerramento do sensor para uma detecção de ransomware.{' '}
+                  <Link to={`/alerts/${encodeURIComponent(s.ransomware_alert_id)}`}>Ver a detecção e o estado da contenção</Link>
+                </p>
+              ) : null}
               {s.suppressed_by ? (
                 <p className="state state-info" role="status">
                   Encerrada ao chegar pela exceção <strong>{s.suppressed_name || 'de detecção'}</strong> (falso positivo

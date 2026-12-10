@@ -311,7 +311,14 @@ def test_block_entries_a_device_allows_are_left_out_of_its_blocklist(api, gw, or
     allow = _chunk(org["web"], "allowlists")["sha256_allow"]
     assert H1 in allow and not set(allow) & set(_blocked(org["web"]))  # agentd refuses both (§7.4)
     view = api.get(f"/api/devices/{org['web']['device_id']}/effective-policies", headers=auth(org["viewer"])).json()
-    assert view["blocklist"] == {"entries": 1, "excluded_by_allowlist": 1, "capped": 0}
+    assert view["blocklist"] == {
+        "entries": 1,
+        "excluded_by_allowlist": 1,
+        "capped": 0,
+        "from_intel_feed": 0,  # no SEGARK feed applied in this suite
+        "intel_feed_excepted": 0,
+        "intel_prevention": True,  # the recommended value of the base policy
+    }
 
 
 def test_blocklist_is_capped_keeping_the_newest(api, org, monkeypatch, caplog):

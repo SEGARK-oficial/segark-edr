@@ -431,7 +431,8 @@ def policies_allowing(db: Session, tenant_id: uuid.UUID, sha256: str) -> list[di
 
 def expire_due(db: Session) -> set[uuid.UUID]:
     """Live entries past ``expires_at`` become ``removed`` (audited as the system). Returns the tenants
-    whose block list changed (their devices need a recompile). Safe in every API worker (SKIP LOCKED)."""
+    whose block list changed (their devices need a recompile): an active block entry left, or an active allow entry
+    (the tenant's exception to the SEGARK feed in av_blocklist). Safe in every API worker (SKIP LOCKED)."""
     now = utc_now()
     rows = (
         db.execute(
@@ -454,7 +455,7 @@ def expire_due(db: Session) -> set[uuid.UUID]:
         e.state = "removed"
         e.removed_at = now
         e.updated_at = now
-        if e.list == "block" and previous == "active":
+        if previous == "active":
             tenants.add(e.tenant_id)
         audit.record(
             db,

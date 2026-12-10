@@ -30,6 +30,7 @@ import { rootCauseApi } from '../../api/rootCause';
 import { RootCauseCard } from '../investigation/RootCause';
 import { AlertPreview } from '../alerts/AlertPreview';
 import { previewClick } from './previewClick';
+import { RANSOMWARE_STATE_LABEL } from '../alerts/RansomwareCard';
 
 const STATES = [
   { value: 'open', label: 'Em investigação' }, { value: 'closed', label: 'Encerrados' }, { value: 'all', label: 'Todos' },
@@ -139,6 +140,14 @@ function describeEvent(event: CaseEvent): { title: string; text?: string; icon: 
     case 'unlinked_alert': return { title: 'Detecção desvinculada', text: d.title, icon: 'detections', to: `/alerts/${encodeURIComponent(d.id)}` };
     case 'linked_action': return { title: 'Ação solicitada', text: actionLabel(d.app_id, d.kind), icon: 'actions', to: actionHref(d.id) };
     case 'action_transition': return { title: ACTION_STATE_LABEL[d.state as ActionState] ?? d.state, text: actionLabel(d.app_id, d.kind), icon: 'actions', to: actionHref(d.id) };
+    // backend auto_cases.escalate: a ransomware detection's containment was re-assessed, or the sensor went down
+    case 'containment_changed': return {
+      title: RANSOMWARE_STATE_LABEL[String(d.state)] ? `Ransomware: ${RANSOMWARE_STATE_LABEL[String(d.state)].toLowerCase()}` : 'Estado da contenção mudou',
+      text: Array.isArray(d.why) ? (d.why as unknown as string[]).join('\n') : d.title,
+      icon: 'warning',
+      to: d.alert_id ? `/alerts/${encodeURIComponent(d.alert_id)}` : undefined,
+    };
+    case 'sensor_out': return { title: 'Sensor fora durante o incidente', text: d.title, icon: 'warning', to: d.alert_id ? `/alerts/${encodeURIComponent(d.alert_id)}` : undefined };
     case 'priority_changed': return { title: 'Prioridade alterada', text: SEVERITY_LABEL[d.priority as CasePriority], icon: 'warning' };
     case 'assigned': return { title: 'Responsável alterado', text: d.assignee ? `Novo responsável: ${d.assignee}` : 'Sem responsável', icon: 'users' };
     case 'note': return { title: 'Nota adicionada', text: 'Ver notas da investigação', icon: 'audit', to: '?tab=notes' };

@@ -159,14 +159,14 @@ The step-by-step guide is
 [docs.segark.com/en/edr/instalacao/plataforma](https://docs.segark.com/en/edr/instalacao/plataforma).
 
 ```bash
-git clone --branch v1.1.0 https://github.com/SEGARK-oficial/segark-edr.git
+git clone --branch v1.2.0 https://github.com/SEGARK-oficial/segark-edr.git
 cd segark-edr/deploy
 
 docker build -t openedr/backend:dev ../backend
 cp .env.example .env && chmod 600 .env
 
 # Signer image, secrets and signing keys
-SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.1.0     # pin it by digest in production
+SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.2.0     # pin it by digest in production
 docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
 docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
 (umask 077; docker run --rm --network none "$SIGNER_IMAGE" gen-keys > signer-keys.offline)

@@ -478,7 +478,9 @@ def _intent_row(alert_id: str, ts: int, policy: str, **columns: Any) -> dict[str
 @pytest.mark.parametrize(("policy", "label"), sorted(alerts.TAMPER_INTENT_LABEL.items()))
 def test_every_contract_intent_rule_has_its_title(policy, label):
     [a] = _candidates([_intent_row("i-1", 1_762_400_000, policy)])
-    assert a["severity"] == "high" and a["mitre"][0] == "T1562.001"
+    # SENSOR-TAMPER-POLICY (agent PR A): the agent's policy or state tampered with, the protection may be off
+    expected = "critical" if policy == alerts.SENSOR_TAMPER_POLICY else "high"
+    assert a["severity"] == expected and a["mitre"][0] == "T1562.001"
     assert a["title"] == f"Adulteração do agente: {label} por uid 0"
     assert alerts.alert_category(policy) == "agent_tamper"
 

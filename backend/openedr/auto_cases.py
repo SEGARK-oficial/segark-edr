@@ -546,3 +546,47 @@ def forget(db: Session, case: InvestigationCase, leaving: uuid.UUID) -> None:
 
 def is_auto(db: Session, case_id: uuid.UUID) -> bool:
     return bool(db.scalar(select(CaseCorrelation.auto).where(CaseCorrelation.case_id == case_id)))
+
+
+def attach(db: Session, case_id: uuid.UUID, alert: Alert, reason: str) -> bool:
+    """Put ``alert`` in the case of the incident it aggravates (the sensor out during a ransomware or tamper incident,
+    ``openedr.alerts``), with the reason as the link's: an open, visible case only, never one the analyst took the alert
+    out of. Unlike :func:`correlate` it needs no shared key nor time proximity: the platform knows the link."""
+    case = db.get(InvestigationCase, case_id)
+    if case is None or case.status != "open" or case.deleted_at is not None or alert.case_unlinked_at is not None:
+        return False
+    alert.case_id, alert.left_case_id = case.id, None
+    corr = db.scalar(select(CaseCorrelation).where(CaseCorrelation.case_id == case.id).with_for_update())
+    if corr is not None:
+        corr.alert_count = (corr.alert_count or 0) + 1
+        corr.devices = sorted({*(corr.devices or []), str(alert.device_id)})
+        corr.first_alert_at = min(corr.first_alert_at, alert.observed_at)
+        corr.last_alert_at = max(corr.last_alert_at, alert.observed_at)
+    now = utc_now()
+    case.updated_at = now
+    linked = {
+        "id": str(alert.id),
+        "title": alert.title,
+        "severity": alert.severity,
+        "device_id": str(alert.device_id),
+        "observed_at": iso(alert.observed_at),
+        "reasons": [reason],
+    }
+    _event(db, case, "auto_linked", {"alerts": [linked], "total": 1}, now)
+    return True
+
+
+def escalate(db: Session, alert: Alert, kind: str, detail: dict[str, Any], at: datetime) -> None:
+    """An alert of a case got worse (a ransomware containment that failed, the sensor out during an incident): the case
+    gets an event ``kind`` with ``detail`` and, when it is automatic, a priority no lower than the alert's severity (an
+    analyst's case keeps the priority the analyst chose; the event tells them)."""
+    if alert.case_id is None:
+        return
+    case = db.get(InvestigationCase, alert.case_id)
+    if case is None or case.deleted_at is not None:
+        return
+    _event(db, case, kind, detail, at)
+    case.updated_at = utc_now()
+    if is_auto(db, case.id) and SEVERITY_RANK.get(alert.severity, 0) > PRIORITY_RANK.get(case.priority, 0):
+        case.priority = _priority(alert.severity)
+        _event(db, case, "priority_changed", {"priority": case.priority, "alert_id": str(alert.id)}, at)

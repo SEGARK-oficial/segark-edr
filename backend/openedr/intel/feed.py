@@ -30,6 +30,11 @@ The lookup (``openedr.reputation.verdicts``) reads the entries after the tenant'
 ``intel_prevention`` on (:func:`prevention_on`) and the feed usable (:func:`prevention_allowed`: applied, not
 suspended, the last manifest still valid) a ``malware`` entry answers 10 and a ``pua`` 25 (``source=intel_feed``);
 otherwise the entry only alerts (score 40, the platform alert ``intel.global_reputation``).
+
+Prevention before execution (the lookup is asynchronous: a cache miss lets the first exec run): with the same
+conditions, the ``malware`` entries also go in the ``av_blocklist`` chunk of the device (``compiler.blocklist_chunk``),
+after the tenant's own block entries and minus the tenant's exceptions (``sha256_allow`` of the exclusions policy and
+active allow entries). :func:`refresh_blocklists` recompiles the tenants when what the feed blocks changes.
 """
 
 import argparse
@@ -872,7 +877,10 @@ def import_file(path: Path, settings: Settings | None = None, *, operator: str |
         with session_scope() as db:
             record_reject(db, exc, source="import", actor_type="operator", actor_id=operator, settings=s)
         return Result("rejected", exc.code, exc.message)
-    return process(data, source="import", actor_type="operator", actor_id=operator, settings=s)
+    result = process(data, source="import", actor_type="operator", actor_id=operator, settings=s)
+    if result.outcome == "applied":
+        refresh_blocklists()  # mode C has no service cycle: the block lists follow the import at once
+    return result
 
 
 # -------------------------------------------------------------------------------------------------- lookup
@@ -1056,11 +1064,38 @@ def _alive() -> None:
         ALIVE_FILE.touch()
 
 
+def refresh_blocklists() -> int | None:
+    """Prevention before execution: the feed's ``malware`` entries reach the ``av_blocklist`` of every device whose
+    threat protection policy applies ``intel_prevention`` (``compiler.blocklist_chunk``). When what the feed blocks
+    changed since the last run (a package applied, an entry expired, the feed suspended, no longer valid or turned
+    off: ``intel_feed_state.block_digest``), every active tenant is recompiled in one transaction (a device is only
+    re-signed when its manifest changed). Returns how many manifests changed, None when nothing had to be done."""
+    from openedr.policy import compiler  # the compiler reads the feed's tables: no import at module load
+
+    with session_scope() as db:
+        state = _state(db, lock=True)
+        feed = compiler.load_feed_blocks(db)
+        digest = compiler.feed_blocks_digest(feed)
+        if state.block_digest == digest:
+            return None
+        tenants = list(
+            db.execute(
+                select(Tenant.id).where(Tenant.disabled_at.is_(None), Tenant.purged_at.is_(None)).order_by(Tenant.id)
+            ).scalars()
+        )
+        changed = sum(compiler.compile_tenant(db, t, feed=feed) for t in tenants)
+        state.block_digest = digest
+    log_event(log, logging.INFO, "intel_feed.blocklists", entries=len(feed), tenants=len(tenants), changed=changed)
+    return changed
+
+
 def run_cycle(settings: Settings, *, transport: httpx.BaseTransport | None = None) -> dict[str, Any]:
     stats = sync_once(settings, transport=transport)
     if settings.intel_feed_enabled:
         stats["retro_alerts"] = correlate_pending(settings)
         stats["purged"] = purge_expired()
+    # Always, also with the feed off: turning it off must take its entries out of the block lists.
+    stats["blocklists_changed"] = refresh_blocklists()
     return stats
 
 

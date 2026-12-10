@@ -22,7 +22,10 @@ function ransomware(over: Partial<RansomwareDetail> = {}): RansomwareDetail {
     files_total: 9,
     remote_clients: ['10.1.2.3'],
     reason: '5 arquivos em 90 s',
-    state: 'rolled_back',
+    state: 'partially_rolled_back',
+    containment: 'contained',
+    recovery: 'partial',
+    why: ['1 processo(s) encerrado(s) e nenhuma atividade do grupo depois.', 'Rollback restaurou 2 arquivo(s), com perdas ou falhas.'],
     response: {
       event_id: 'p-1',
       at: '2026-11-02T10:00:00Z',
@@ -80,6 +83,52 @@ const ACTION = (kind: string) => ({
 });
 
 describe('Alerta de ransomware (RansomGuard)', () => {
+  it('says the containment failed, and why, when no process of the attack was killed (lab 2026-12-09)', async () => {
+    const refused = Array.from({ length: 16 }, (_, i) => ({ pid: 10251 + i, reason: 'gone' }));
+    const rg = ransomware({
+      state: 'containment_failed',
+      containment: 'failed',
+      recovery: 'irreversible',
+      why: [
+        'Nenhum processo do ataque foi encerrado.',
+        '16 processo(s) da lista de contenção já tinham saído (não eram o atacante ativo).',
+      ],
+      kills: [
+        { event_id: 'k-1', at: '2026-12-09T02:24:15Z', action: 'kill-group', mode: 'enforce', killed: [], would_kill: [], refused, gone: 16, truncated: false, kernel_contained: [] },
+        { event_id: 'k-2', at: '2026-12-09T02:24:16Z', action: 'kill-group', mode: 'enforce', killed: [10476], would_kill: [], refused: [], gone: 0, truncated: false, kernel_contained: [10476] },
+      ],
+      activity_count: 11000,
+      system_destroyed: 1,
+      response: { ...ransomware().response!, killed: 0, restored: 0, kill_failed: [], gone: 50, warnings: ['50 processo(s) da detecção já tinham saído antes da resposta (não contam como mortos)'] },
+    });
+    const body = detail(rg);
+    body.title = 'Ransomware: contenção falhou: OpenEDR.Ransom.Note';
+    body.summary = { ...body.summary, sensor_out_alert_id: 'a31', sensor_out_at: '2026-12-09T02:25:09Z' };
+    installFetch([...sessionRoutes('analyst'), ['GET', '/api/alerts/a30', () => json(200, body)]]);
+    renderApp('/alerts/a30');
+    const state = await screen.findByRole('status', { name: 'Estado da contenção' });
+    expect(within(state).getByText('Contenção falhou')).toBeInTheDocument();
+    expect(within(state).getByText('Irreversível')).toBeInTheDocument();
+    expect(within(state).getByText('Nenhum processo do ataque foi encerrado.')).toBeInTheDocument();
+    expect(screen.queryByText('Contido')).toBeNull();
+    const kills = screen.getByRole('table', { name: 'Encerramento pelo sensor' });
+    expect(within(kills).getByText('nenhum')).toBeInTheDocument();
+    expect(within(kills).getByText('16 já tinha saído')).toBeInTheDocument();
+    expect(within(kills).getByText(/10476 \(contidos no kernel: 10476\)/)).toBeInTheDocument();
+    expect(screen.getByText('Já tinham saído antes da resposta')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver o alerta' })).toHaveAttribute('href', '/alerts/a31');
+    expect(screen.getByText(/O sensor ficou fora durante este incidente/)).toBeInTheDocument();
+  });
+
+  it('never shows an alert stored before the verification as contained', async () => {
+    const legacy = ransomware({ state: 'rolled_back', containment: undefined, recovery: undefined, why: undefined });
+    installFetch([...sessionRoutes('analyst'), ['GET', '/api/alerts/a30', () => json(200, detail(legacy))]]);
+    renderApp('/alerts/a30');
+    const state = await screen.findByRole('status', { name: 'Estado da contenção' });
+    expect(within(state).getByText('Bloqueio pedido (contenção não verificada)')).toBeInTheDocument();
+    expect(within(state).getByText(/anterior à verificação da contenção/)).toBeInTheDocument();
+  });
+
   it('shows the group, the files and the rollback result as text', async () => {
     installFetch([
       ...sessionRoutes('analyst'),
@@ -87,7 +136,10 @@ describe('Alerta de ransomware (RansomGuard)', () => {
     ]);
     renderApp('/alerts/a30');
     expect(await screen.findByRole('heading', { name: 'Ransomware contido: OpenEDR.Ransom.Randomized' })).toBeInTheDocument();
-    expect(screen.getByText('Rollback concluído')).toBeInTheDocument();
+    const state = screen.getByRole('status', { name: 'Estado da contenção' });
+    expect(within(state).getByText('Contido, revertido parcialmente')).toBeInTheDocument();
+    expect(within(state).getByText('Revertido parcialmente')).toBeInTheDocument();
+    expect(within(state).getByText('1 processo(s) encerrado(s) e nenhuma atividade do grupo depois.')).toBeInTheDocument();
     expect(screen.getByText('Conteúdo cifrado (aleatório)')).toBeInTheDocument();
     expect(screen.getByText('Nota de resgate')).toBeInTheDocument();
 
