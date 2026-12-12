@@ -474,6 +474,9 @@ def _log_sources(snap: dict[str, Any]) -> Check:
         return Check("log_sources", OFF, ["log_sources_off"])
     keys = ("sources", "active", "missing", "disabled", "linesRead", "eventsEmitted", "dropped", "parseErrors")
     metrics = {k: _num(ls.get(k)) for k in keys}
+    # §12.3: ``dropped`` is a lifetime counter; the gateway keeps what each status added (log_sources_window).
+    lw = snap.get("logSourcesWindow") if isinstance(snap.get("logSourcesWindow"), dict) else {}
+    metrics["windowDropped"] = _num(lw.get("dropped"))
     if metrics["sources"] == 0:
         return Check("log_sources", OFF, ["log_sources_off"], metrics)
     # Contract §12.3: a file this distribution does not have (missing) or a source turned off (disabled)
@@ -482,7 +485,9 @@ def _log_sources(snap: dict[str, Any]) -> Check:
     issues: list[tuple[str, str]] = []
     if metrics["inactive"] > 0:
         issues.append((WARNING, "log_sources_inactive"))
-    if metrics["dropped"] > 0:
+    # Judged per window (since the previous status), never on the lifetime counter: one burst at boot kept the
+    # device yellow until the agentd restarted (lab, 2026-12-11).
+    if metrics["windowDropped"] > 0:
         issues.append((WARNING, "log_sources_dropped"))
     return _check("log_sources", issues, "log_sources_ok", metrics)
 
@@ -1568,7 +1573,7 @@ def state_expr(
         _int("logSources", "sources") > 0,
         or_(
             inactive_sources > 0,
-            _int("logSources", "dropped") > 0,
+            _int("logSourcesWindow", "dropped") > 0,
         ),
     )
     feed_warn = and_(

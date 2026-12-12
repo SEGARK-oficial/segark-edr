@@ -320,6 +320,7 @@ const METRIC_LABEL: Record<string, string> = {
   linesRead: 'Linhas lidas',
   eventsEmitted: 'Eventos gerados',
   dropped: 'Descartadas',
+  windowDropped: 'Linhas descartadas desde o status anterior',
   parseErrors: 'Erros de leitura',
   enabled: 'Ligado',
   dailyLimitBytes: 'Cota diária',

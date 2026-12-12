@@ -59,7 +59,7 @@ responder service of newer agents (docs/features/live-response.md "Privilege").
 
 ```sh
 # agent image: from the agent test kit (private; tag must match)
-AGENT_IMAGE=openedr/sensor-agentd-e2e:32e3fb21ba42 E2E_AGENT_TEMPLATES=<agent checkout>/systemd e2e/run.sh  # up + scenario + console + dr
+AGENT_IMAGE=openedr/sensor-agentd-e2e:fd32d6cb65dc E2E_AGENT_TEMPLATES=<agent checkout>/systemd e2e/run.sh  # up + scenario + console + dr
 e2e/run.sh load                                                  # ingest load against the running stack
 e2e/run.sh ci-smoke                                              # no agent: smoke + console + dr (CI)
 e2e/run.sh live-discover [--only-not-passed]                     # every Live Discover library query on the real agent (after scenario)

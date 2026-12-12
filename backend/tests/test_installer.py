@@ -1156,3 +1156,16 @@ def test_the_script_checks_the_signature_itself_before_running_the_installer(run
     )
     assert bad.returncode == 13 and "assinatura Ed25519" in bad.stderr, bad.stderr + bad.stdout
     assert not (runner["tmp"] / "installer.log").exists()
+
+
+def test_the_agentd_json_lets_the_agent_read_the_wtmpdb_login_history():
+    """Agent LOG_SOURCES.md (wtmpdb): the pinned template predates ``/var/lib/wtmpdb`` in the allowed prefixes; on
+    Debian 13 / Ubuntu >= 25.04 the agent never read the login history (and older agents flagged the source as
+    inactive everywhere, lab 2026-12-11). Added once, only when the list has room; a site's own list is kept."""
+    template = install_script._template("agentd.example.json")
+    out = install_script._wtmpdb_prefix(copy.deepcopy(template))
+    assert out["log_sources"]["allowed_prefixes"] == [*template["log_sources"]["allowed_prefixes"], "/var/lib/wtmpdb"]
+    assert install_script._wtmpdb_prefix(copy.deepcopy(out)) == out  # idempotent
+    full = {"log_sources": {"allowed_prefixes": [f"/var/log/{i}" for i in range(8)]}}
+    assert install_script._wtmpdb_prefix(copy.deepcopy(full)) == full  # the agent accepts at most 8
+    assert install_script._wtmpdb_prefix({"backend": {}}) == {"backend": {}}  # no log_sources: untouched

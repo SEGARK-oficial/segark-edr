@@ -6,6 +6,34 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-11
+
+### Fixed
+
+- Device health: "Linhas de log descartadas" (`log_sources_dropped`) is judged per status, like the sensor's drops:
+  the gateway keeps what each status added (`logSourcesWindow`). The agent's counter is a total since its log reader
+  started, so one burst at boot (790 syslog lines dropped by the rate limit) kept the host yellow until the agent
+  restarted. The device page shows the new "Linhas descartadas desde o status anterior".
+- Installer: the agent's `agentd.json` lets it read the login history of Debian 13 and Ubuntu 25.04 or later
+  (`/var/lib/wtmpdb`); before, those hosts collected no login history.
+
+### Agent
+
+Fixed in agent `3.3.0-dev.901` (recommended with this release):
+
+- Policy: a failed policy check at boot (the platform still starting) no longer leaves "Erro na política"
+  (`policy_error`) on until the next policy change; the next answered check clears it.
+- Login collection per distribution: Oracle Linux, RHEL, Rocky, Alma and Fedora (`/var/log/secure` readable only by
+  root) now collect logins through the journal, like hosts with journald only; Debian and Ubuntu with rsyslog keep
+  reading `auth.log`. Before, the RHEL family collected no SSH login and showed "Fontes de log com falha".
+- "Fontes de log com falha" no longer counts the wtmpdb source on hosts that do not have it (every Ubuntu 24.04 and
+  RHEL-family host).
+- File detections show the full path on every file system (`/run/sshd`, not `/sshd`): the sensor reads the host's
+  mount table, not its own sandboxed one. Rules over paths outside the root file system (`/run`, `/boot`, a
+  separate `/home`, `/tmp` on tmpfs) now see the real path.
+- `OEDR-LNX-0106` ("Binário do cliente ou servidor SSH alterado") ignores directories: systemd creating `/run/sshd`
+  on every SSH connection of a socket-activated `ssh.service` (Ubuntu) raised it.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added

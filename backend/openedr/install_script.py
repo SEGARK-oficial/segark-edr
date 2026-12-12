@@ -157,10 +157,27 @@ def _journal_default(agentd: dict[str, Any]) -> dict[str, Any]:
     keep the journal off on journald-only hosts (Debian 12+, Proxmox VE 8+: no auth.log, so no login is
     collected). Drop the explicit ``false`` and let the agent decide: an agent from Onda 4 on reads the
     absent key as ``"auto"`` (on only when no syslog text file exists), an older one as ``false``, so the
-    same file is valid for every release the platform may serve."""
+    same file is valid for every release the platform may serve. Since 3.3.0-dev.889 the agent's ``auto`` turns
+    the journal on when no authentication file (``auth.log``, ``secure``) is *readable* by it, so the RHEL family
+    (``secure`` is ``root:root 0600``) collects logins through the journal too."""
     journal = agentd.get("log_sources", {}).get("journal")
     if isinstance(journal, dict) and journal.get("enabled") is False:
         del journal["enabled"]
+    return agentd
+
+
+WTMPDB_PREFIX = "/var/lib/wtmpdb"
+
+
+def _wtmpdb_prefix(agentd: dict[str, Any]) -> dict[str, Any]:
+    """Agent ``LOG_SOURCES.md`` (wtmpdb), applied to the pinned **template** before the site overlay is merged:
+    the template's ``log_sources.allowed_prefixes`` predates the wtmpdb source, so on Debian 13 / Ubuntu >= 25.04
+    (``/var/lib/wtmpdb/wtmp.db`` replaces ``wtmp``) the agent never read the login history, and on every other
+    distribution an agent up to 3.3.0-dev.888 reported the source as inactive (lab, 2026-12-11). The prefix is
+    added when the list exists, lacks it and has room (the agent accepts 1 to 8 prefixes)."""
+    prefixes = agentd.get("log_sources", {}).get("allowed_prefixes")
+    if isinstance(prefixes, list) and WTMPDB_PREFIX not in prefixes and len(prefixes) < 8:
+        prefixes.append(WTMPDB_PREFIX)
     return agentd
 
 
@@ -234,7 +251,7 @@ def build_site(settings: Settings) -> Site:
         pins=list(settings.spki_pins),
         ca_pem=ca_pem,
         files=files,
-        agentd=merge(_journal_default(_template("agentd.example.json")), agentd_overlay),
+        agentd=merge(_wtmpdb_prefix(_journal_default(_template("agentd.example.json"))), agentd_overlay),
         updater=updater,
         supervisor=_template("supervisor.example.json"),
         anchors_pem=_anchors(settings.update_trust_anchors_path),
