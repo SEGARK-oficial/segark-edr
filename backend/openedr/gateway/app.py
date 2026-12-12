@@ -95,6 +95,8 @@ from openedr.gateway.reputation import router as reputation_router
 from openedr.gateway.status_xml import StatusXmlError, parse_status, parse_update
 from openedr.http import ApiError, client_ip, install_common, metrics_response, read_body_limited, request_ip_var
 from openedr.install_links import release_file
+from openedr.log_sources_window import WINDOW as LOG_SOURCES_WINDOW
+from openedr.log_sources_window import log_sources_window
 from openedr.logs import configure_logging, log_event
 from openedr.loss_window import WINDOW as LOSS_WINDOW
 from openedr.loss_window import loss_window
@@ -212,7 +214,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[dict[str, Any]]:
 
 app = FastAPI(
     title="SEGARK EDR agent-gateway",
-    version="1.3.0",
+    version="1.3.1",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -958,6 +960,18 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
         )
         if window is not None:
             snapshot[WINDOW] = window
+        # Contract §12.3: the same per-status reading for the log lines the agent's sources dropped (device_health).
+        log_window = log_sources_window(
+            before.get("logSources"),
+            snapshot.get("logSources"),
+            device.last_status_at,
+            previous_window=before.get(LOG_SOURCES_WINDOW),
+            previous_timestamp=before.get("timestamp"),
+            current_timestamp=report.timestamp,
+            now=now,
+        )
+        if log_window is not None:
+            snapshot[LOG_SOURCES_WINDOW] = log_window
         # Agent contract telemetria-perdas §4: the same per-status reading for <telemetryLoss> (device_health).
         lost = loss_window(
             before.get("telemetryLoss"),
