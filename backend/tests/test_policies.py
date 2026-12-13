@@ -170,7 +170,8 @@ def test_recommended_content_is_explicit_and_valid_for_the_agent(policy_type):
 
 
 FIELD_TYPES = {
-    "ip_list",  # RansomGuard remote.never_block
+    "ip_list",  # RansomGuard remote.never_block e network_block.never_block
+    "network_block_entries",  # bloqueio de rede (tests/test_network_block.py)
     "bool",
     "enum",
     "int",
@@ -210,8 +211,11 @@ def test_metadata_covers_every_setting_with_pt_br_text():
     tp = next(t for t in meta["types"] if t["type"] == "threat_protection")
     by_path = {tuple(f["path"]): f for s in tp["sections"] for f in s["fields"]}
     assert by_path[("flags", "onaccess.enabled")]["locked"] is True  # forced "always" by the agent package
-    # no consumer in the agent yet (agent POLICY_PROTOCOL.md: "continua sem consumidor")
-    assert "ainda não aplica" in by_path[("flags", "isolation.auto_enabled")]["no_effect"]
+    # consumed by the agentd (agent docs/contratos/bloqueio-rede.md §2.1, rule action isolate-host): the text says
+    # when it acts and the note covers only the older agents
+    auto = by_path[("flags", "isolation.auto_enabled")]
+    assert "isolate-host" in auto["help"] and "aceite de prevenção" in auto["label"]
+    assert "ainda não aplica" not in auto["no_effect"] and "anteriores" in auto["no_effect"]
     assert by_path[("flags", "onaccess.block")]["risky"] and by_path[("flags", "onaccess.block")]["advisory"]
 
 
@@ -935,6 +939,7 @@ def test_flags_merge_and_telemetry_pack_in_custom_mode(api, gw, org):
         "device_control",
         "disk_encryption",
         "firewall_rules",
+        "network_block",
         "ransomguard",
         "self_protection",
         "telemetry_pack",

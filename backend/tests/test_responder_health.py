@@ -166,6 +166,7 @@ def test_responder_check_without_a_status_and_its_metrics():
         "device_control",
         "firewall",
         "disk_encryption",
+        "network_block",
     ]
 
 

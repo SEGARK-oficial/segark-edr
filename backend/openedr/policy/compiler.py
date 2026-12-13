@@ -72,6 +72,12 @@ política guarda a v2 de ``device_control`` e de ``disk_encryption``; um agente 
 v2 pode deixar a política mais restritiva nesses agentes: ``effective_breakdown`` e a API de impacto contam os
 dispositivos que recebem a versão reduzida (``control_reduced``). O gateway recompila quando o anúncio muda.
 
+Bloqueio de rede por IOC (contrato do agente ``docs/contratos/bloqueio-rede.md`` §1): ``network_block``, o último
+tipo da ordem de assinatura (depois de ``disk_encryption``), da política do tipo ``network_block`` (desligada nos
+valores recomendados), Windows e Linux, só a quem o anuncia em ``chunkKinds``: um agente antigo recusaria o manifesto
+inteiro. Desligado, o chunk vai mesmo assim (``mode=off``) a quem anuncia: a ausência do chunk depois de uma política
+ligada é tratada pelo vigia do agente como regressão e mantém o aplicado.
+
 ``telemetry_pack`` is built per OS (``pack.build_telemetry_pack``): a Windows device that announces it gets the
 Windows pack (the Windows agent's default pack plus the policy's Windows custom queries), never the Linux one,
 and a Linux device never gets a Windows entry (the Linux agent schedules every entry whatever its platform and
@@ -165,6 +171,10 @@ SUPPORTED_KINDS = (
     "device_control",
     "firewall_rules",
     "disk_encryption",
+    # Bloqueio de rede por IOC (contrato do agente bloqueio-rede.md §1): o último da ordem de assinatura (depois de
+    # disk_encryption), Windows e Linux, só a quem o anuncia: um tipo desconhecido invalida o manifesto INTEIRO num
+    # agente antigo. O agente Windows só o anuncia quando o valida (WINDOWS_CHUNK_KINDS).
+    "network_block",
 )
 # Kinds no Linux agent may receive, whatever it announces.
 WINDOWS_ONLY_KINDS = ("vendor_revocations", "windows_scan_exclusions", "fim")

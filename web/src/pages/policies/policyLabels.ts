@@ -20,6 +20,7 @@ export const POLICY_TYPE_LABEL: Record<PolicyType, string> = {
   device_control: 'Controle de dispositivos',
   firewall: 'Firewall do host',
   disk_encryption: 'Criptografia de disco',
+  network_block: 'Bloqueio de rede',
 };
 
 /** Tab labels of the policy lists: short, the full name is the page and editor title. */
@@ -32,6 +33,7 @@ export const POLICY_TYPE_SHORT: Record<PolicyType, string> = {
   device_control: 'USB e periféricos',
   firewall: 'Firewall',
   disk_encryption: 'Criptografia',
+  network_block: 'Bloqueio de rede',
 };
 
 /** One line under the type tabs: what the policy decides. */
@@ -44,6 +46,7 @@ export const POLICY_TYPE_HINT: Record<PolicyType, string> = {
   device_control: 'Acesso a USB, mídias, celulares e Bluetooth, com exceções por dispositivo.',
   firewall: 'Regras de entrada e saída do host.',
   disk_encryption: 'BitLocker no Windows e verificação do LUKS no Linux.',
+  network_block: 'IPs, redes e domínios com os quais o host não pode se comunicar.',
 };
 
 /** Policy types that exist for a device type (file integrity: servers only). */

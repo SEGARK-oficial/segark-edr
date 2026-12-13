@@ -214,7 +214,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[dict[str, Any]]:
 
 app = FastAPI(
     title="SEGARK EDR agent-gateway",
-    version="1.3.1",
+    version="1.4.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -1014,6 +1014,8 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
         # Políticas de controle (docs/features/politicas-de-controle.md §4): o firewall que entra num problema (erro,
         # status velho, conflitos) vira alerta da plataforma; não há feed de firewall na v1.
         alerts.firewall_status_alerts(db, device, before, snapshot)
+        # O bloqueio de rede (contrato do agente bloqueio-rede.md §3) do mesmo jeito: erro ou status velho.
+        alerts.network_block_status_alerts(db, device, before, snapshot)
         # The sensor out (or in a planned restart) while a ransomware or tamper incident is open: a critical platform
         # alert at once, in the incident's case (the agent's own SENSOR-DOWN waits out the planned-restart window).
         alerts.sensor_out_from_status(db, device, before, snapshot, now)

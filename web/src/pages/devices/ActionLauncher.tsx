@@ -18,6 +18,13 @@ import {
 } from '../../lib/containerIsolation';
 import { actionSupported, capabilities, deviceOs, isWindows, type DeviceOs } from '../../lib/deviceOs';
 import { lines } from '../../lib/format';
+import {
+  buildNetworkBlockPayload,
+  checkNetworkBlockIps,
+  NETWORK_BLOCK_DEFAULT_TTL,
+  NETWORK_BLOCK_TTL_CHOICES,
+} from '../../lib/networkBlock';
+import { NETWORK_BLOCK_AUDIT_NOTE, NETWORK_BLOCK_ENFORCE_NOTE } from './NetworkBlockActions';
 import { DEVICE_STATE_LABEL, ROLE_LABEL, label } from '../../lib/labels';
 import { actionHref } from '../../lib/routes';
 
@@ -89,6 +96,27 @@ export const ACTION_SPECS: ActionSpec[] = [
     minRole: 'responder',
     fourEyes: false,
     help: 'Devolve a rede ao contêiner.',
+  },
+  // Network block of single IPs (offered only where the agent announces it and the policy is in audit or enforce).
+  {
+    key: 'network-block',
+    appId: 'ISOLATION',
+    kind: 'NetworkBlock',
+    label: 'Bloquear IP',
+    minRole: 'responder',
+    fourEyes: false,
+    help: 'Bloqueia de 1 a 32 endereços IP no host, por um prazo; o agente remove sozinho quando vence. Endereços protegidos são recusados.',
+  },
+  {
+    key: 'network-unblock',
+    appId: 'ISOLATION',
+    kind: 'NetworkBlock',
+    label: 'Desbloquear IP',
+    minRole: 'responder',
+    fourEyes: false,
+    help:
+      'Tira de 1 a 32 endereços IP de todos os bloqueios temporários do host (console, detecção e domínios ' +
+      'resolvidos); as entradas da política assinada só saem com uma nova versão da política.',
   },
   {
     key: 'livequery',
@@ -297,6 +325,9 @@ interface Draft {
   // container isolation (optional: older drafts and tests omit them)
   containerId?: string;
   containerExclusions?: string;
+  // network block (optional: older drafts and tests omit them)
+  networkIps?: string;
+  networkTtl?: string;
 }
 
 const EMPTY: Draft = {
@@ -325,6 +356,8 @@ const EMPTY: Draft = {
   diagReason: '',
   containerId: '',
   containerExclusions: '',
+  networkIps: '',
+  networkTtl: NETWORK_BLOCK_DEFAULT_TTL,
 };
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
@@ -378,6 +411,13 @@ export function buildPayload(
       return buildContainerIsolation(d.containerId ?? '', d.containerExclusions ?? '', d.isolationExpiry);
     case 'container-release':
       return buildContainerRelease(d.containerId ?? '');
+    case 'network-block':
+    case 'network-unblock': {
+      const op = key === 'network-block' ? 'block' : 'unblock';
+      const checked = checkNetworkBlockIps(d.networkIps ?? '', op);
+      if ('error' in checked) return checked;
+      return { payload: buildNetworkBlockPayload(op, checked.ips, d.networkTtl || NETWORK_BLOCK_DEFAULT_TTL) };
+    }
     case 'livequery': {
       if (!d.sql.trim()) return { error: 'Informe a consulta SQL.' };
       const payload: Record<string, unknown> = { sql: d.sql.trim() };
@@ -689,6 +729,39 @@ export function ActionLauncher({
             ) : null}
             <div className="state state-info" role="note">
               {CONTAINER_CONFIRM_NOTE}
+            </div>
+          </>
+        ) : null}
+        {key === 'network-block' || key === 'network-unblock' ? (
+          <>
+            <Field label="Endereços IP" hint="Um por linha (ou separados por vírgula), de 1 a 32. Só endereços, sem rede (CIDR).">
+              <textarea
+                className="mono"
+                rows={3}
+                value={draft.networkIps ?? ''}
+                onChange={(e) => set({ networkIps: e.target.value })}
+                placeholder="203.0.113.7"
+                required
+              />
+            </Field>
+            {key === 'network-block' ? (
+              <Field label="Validade do bloqueio" hint="Depois disso o agente remove o IP da lista sozinho.">
+                <select value={draft.networkTtl ?? NETWORK_BLOCK_DEFAULT_TTL} onChange={(e) => set({ networkTtl: e.target.value })}>
+                  {NETWORK_BLOCK_TTL_CHOICES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : null}
+            <div className="state state-info" role="note">
+              {(device.status?.networkBlock as { mode?: unknown } | undefined)?.mode === 'audit'
+                ? NETWORK_BLOCK_AUDIT_NOTE
+                : key === 'network-block'
+                  ? NETWORK_BLOCK_ENFORCE_NOTE
+                  : null}{' '}
+              O estado só muda depois que o agente confirmar.
             </div>
           </>
         ) : null}

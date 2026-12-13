@@ -32,6 +32,8 @@ from openedr.actions import (
     RANSOMWARE_KINDS,
     UPLOAD_KINDS,
     agent_payload,
+    network_block_ready,
+    network_block_reason,
     notify_signer,
     on_created,
     platform_payload_code,
@@ -1381,6 +1383,13 @@ def create_action(
         require_ransomware_alert(db, device, payload["detectionId"])
     if (body.app_id, body.kind) == (container_isolation.APP_ID, container_isolation.KIND):
         container_isolation.require_ready(db, device, payload)
+    if (body.app_id, body.kind) == ("ISOLATION", "NetworkBlock"):
+        # Só a quem executa a operação com a política ligada (contrato do agente bloqueio-rede.md §2.2); o motivo da
+        # ação vai no payload assinado (o agente o guarda com o bloqueio).
+        if (why := network_block_ready(device.status_snapshot, payload["op"])) is not None:
+            raise ApiError(409, "network_block_unavailable", why)
+        if "reason" not in payload and (text := network_block_reason(body.reason)) is not None:
+            payload = agent_payload(body.app_id, body.kind, {**payload, "reason": text})
     if (body.app_id, body.kind) in OPERATOR_KINDS:
         # who asked, for the agent's local audit (contract resposta-remota.md §2); never the console's word
         payload = agent_payload(body.app_id, body.kind, {**payload, "operator": terminal.operator_name(principal.user)})
@@ -1435,6 +1444,11 @@ def create_action(
             **(
                 {"container": action.result.get("container_key"), "enabled": bool(payload.get("enabled"))}
                 if container_isolation.is_container_action(action)
+                else {}
+            ),
+            **(
+                {"op": payload["op"], "ips": list(payload["ips"]), "ttl_secs": payload.get("ttlSecs")}
+                if (body.app_id, body.kind) == ("ISOLATION", "NetworkBlock")
                 else {}
             ),
         },

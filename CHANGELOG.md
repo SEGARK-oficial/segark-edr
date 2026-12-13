@@ -6,6 +6,48 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-13
+
+### Added
+
+- Network blocking by IOC (agent contract `docs/contratos/bloqueio-rede.md`; `docs/features/bloqueio-de-rede.md`): new
+  policy type "Bloqueio de rede" (`network_block`, migration 0074) with addresses and domains to block, networks that
+  are never blocked and the limits of the blocks the detections ask for. Off by default. The signed chunk reaches only
+  agents that announce `network_block`; the signer vendors the agent's `sensor_wire` from its `main` (`c49a689`) and validates it
+  with the agent's parser. Optional list "Bloquear resolvedores DoH públicos" (Cloudflare, Google, Quad9, AdGuard,
+  OpenDNS).
+- Device page: the network block status of the host (`<networkBlock>`, recent blocks) and a health warning when the
+  policy is refused or stale.
+- Response action "Bloquear IP" / "Desbloquear IP" (`ISOLATION/NetworkBlock`, responder role, like host isolation),
+  offered only when the host's agent announces it and its policy is on; audit mode is shown as audit.
+- Response alerts of the network actions (`block-remote-ip`, `isolate-host`, `isolate-process-network`) say what was
+  blocked or isolated, or why not, instead of "no process killed".
+- Threat protection policy: the flags of the rules' network responses, off by default, like the container isolation
+  ones: `response.network_block_enabled` / `response.process_isolation_enabled` (audit: what would be blocked or
+  isolated) and `response.network_block_enforce` / `response.process_isolation_enforce` (prevention, need the
+  prevention acceptance). They act only on rules that declare `block-remote-ip` / `isolate-process-network`.
+- Platform alert when a host's network block enters an error or goes stale (category "Bloqueio de rede"), like the
+  firewall's.
+
+### Fixed
+
+- Device page, host controls: a numeric `updatedAt`/`countersSince` (device control, firewall, disk encryption) showed
+  a year near 58000 (seconds multiplied by 1000 twice).
+
+### Agent
+
+Agent `3.3.0-dev.933` (`c49a689`, PRs #236 to #239) is recommended with this release; it is the agent the e2e runs:
+
+- Network blocking by IOC on Linux (own nftables table, sets with timeout, guarantees for the agent channel,
+  DHCP/NDP, DNS and the host's addresses) and on Windows (user-mode WFP), from the signed `network_block` chunk.
+- Network responses of detection rules: `block-remote-ip`, `isolate-host` (automatic host isolation, opt-in) and, on
+  Linux, `isolate-process-network` (eBPF firewall per cgroup).
+- Blocked domains become blocked IPs: Linux reads the DNS answers in the kernel (UDP and TCP) and the TLS SNI (only
+  for IPs without recent DNS provenance for another name); Windows reacts to the DNS client in under 1.5 s.
+- The console action `NetworkBlock` ("Bloquear IP"/"Desbloquear IP") and `consoleActions` in `<networkBlock>`.
+- Old kernels proven in a VM: Rocky 8 (4.18) works, with process isolation surviving an agent restart; Ubuntu 20.04
+  (5.4) has no per-process isolation and says so in the sensor health.
+
 ## [1.3.1] - 2026-12-11
 
 ### Fixed

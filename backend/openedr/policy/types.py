@@ -21,7 +21,10 @@
 * políticas de controle (docs/features/politicas-de-controle.md), Windows e Linux, desligadas nos valores
   recomendados: ``device_control``: ``device_control`` -> ``device_control`` (v2 guardada; o compilador manda a v1 a
   quem não anuncia a v2), ``firewall``: ``firewall_rules`` -> ``firewall_rules`` e ``disk_encryption``:
-  ``disk_encryption`` -> ``disk_encryption`` (v2 guardada, idem).
+  ``disk_encryption`` -> ``disk_encryption`` (v2 guardada, idem);
+* ``network_block``: ``network_block`` -> ``network_block`` (lista de bloqueio de rede por IOC, contrato do agente
+  ``docs/contratos/bloqueio-rede.md`` §1; desligada nos valores recomendados: prevenção de rede exige aceite explícito,
+  e os bloqueios por detecção começam em auditoria; só a quem anuncia o tipo).
 
 Content is stored fully explicit: :func:`normalise_content` overlays what the caller sends on the
 recommended values (dicts merge, lists and scalars replace; ``null`` removes an optional limit) and
@@ -50,6 +53,7 @@ from openedr.policy import (
     disk_encryption,
     fim,
     firewall,
+    network_block,
     pack,
     ransomguard,
     windows_scan_exclusions,
@@ -65,6 +69,7 @@ PolicyType = Literal[
     "device_control",
     "firewall",
     "disk_encryption",
+    "network_block",
 ]
 TYPE_ORDER: tuple[str, ...] = (
     "threat_protection",
@@ -75,6 +80,7 @@ TYPE_ORDER: tuple[str, ...] = (
     "device_control",
     "firewall",
     "disk_encryption",
+    "network_block",
 )
 TYPE_LABEL = {
     "threat_protection": "Proteção contra ameaças",
@@ -85,6 +91,7 @@ TYPE_LABEL = {
     "device_control": "Controle de dispositivos",
     "firewall": "Firewall do host",
     "disk_encryption": "Criptografia de disco",
+    "network_block": "Bloqueio de rede",
 }
 TYPE_DESCRIPTION = {
     "threat_protection": "Varredura em tempo real, resposta automática do sensor, varredura agendada, PUA, "
@@ -100,6 +107,8 @@ TYPE_DESCRIPTION = {
     "nftables no Linux).",
     "disk_encryption": "BitLocker no Windows (com a guarda da senha de recuperação na plataforma) e conformidade "
     "LUKS no Linux.",
+    "network_block": "Endereços e domínios maliciosos (IOC) que o agente bloqueia na rede, redes que nunca são "
+    "bloqueadas e os limites dos bloqueios pedidos por detecção (Windows e Linux).",
 }
 # Server and workstation policies: each policy is for one kind of device (``compiler.device_type_of``).
 DEVICE_TYPES: tuple[str, ...] = ("server", "workstation")
@@ -115,6 +124,7 @@ TYPE_DEVICE_TYPES: dict[str, tuple[str, ...]] = {
     "device_control": DEVICE_TYPES,
     "firewall": DEVICE_TYPES,
     "disk_encryption": DEVICE_TYPES,
+    "network_block": DEVICE_TYPES,
 }
 TYPE_CHUNKS = {
     "threat_protection": (
@@ -134,6 +144,7 @@ TYPE_CHUNKS = {
     "device_control": ("device_control",),
     "firewall": ("firewall_rules",),
     "disk_encryption": ("disk_encryption",),
+    "network_block": ("network_block",),
 }
 CONTENT_KEYS = {
     "threat_protection": (
@@ -152,6 +163,7 @@ CONTENT_KEYS = {
     "device_control": ("device_control",),
     "firewall": ("firewall_rules",),
     "disk_encryption": ("disk_encryption",),
+    "network_block": ("network_block",),
 }
 TYPE_FLAGS = {
     "threat_protection": (
@@ -164,6 +176,10 @@ TYPE_FLAGS = {
         "isolation.auto_enabled",
         "response.container_isolation_enabled",
         "response.container_isolation_enforce",
+        "response.network_block_enabled",
+        "response.network_block_enforce",
+        "response.process_isolation_enabled",
+        "response.process_isolation_enforce",
         "windows.quarantine.auto",
         "amsi.enabled",
         "amsi.block",
@@ -183,6 +199,16 @@ WINDOWS_LATER_FLAGS = ("windows.quarantine.auto", "amsi.enabled", "amsi.block")
 # ``sensor_wire::container_isolation``): off by default in the agent too, so a version stored before them keeps
 # omitting them (``normalise_content``) and compiles to the same chunk.
 CONTAINER_LATER_FLAGS = ("response.container_isolation_enabled", "response.container_isolation_enforce")
+# Resposta de rede das regras (contrato do agente bloqueio-rede.md §2.1: ``block-remote-ip``, PR #236; e
+# ``isolate-process-network``, PR #238): desligadas no agente também, então uma versão guardada antes delas continua sem
+# elas (``normalise_content``) e compila no mesmo chunk. A flag ``_enabled`` sozinha é a auditoria; a ``_enforce`` é de
+# prevenção (exige ``prevention.opt_in``, ``openedr.prevention.PREVENTION_FLAGS``).
+NETWORK_RESPONSE_LATER_FLAGS = (
+    "response.network_block_enabled",
+    "response.network_block_enforce",
+    "response.process_isolation_enabled",
+    "response.process_isolation_enforce",
+)
 # Agents from the integration of 2026-11-01 act on onaccess.block, response.kill_enforce,
 # onaccess.process_termination and isolation.auto_enabled only when this flag is true in the same signed
 # chunk; without it they detect and report. Versions stored before it existed already asked for whatever
@@ -332,6 +358,12 @@ RECOMMENDED: dict[str, dict[str, Any]] = {
             # first (what it would isolate), then enforce.
             "response.container_isolation_enabled": False,
             "response.container_isolation_enforce": False,
+            # Off: bloquear o IP remoto ou cortar a rede do processo por um falso positivo derruba um serviço; nenhuma
+            # regra do catálogo declara essas ações ainda. Comece pela auditoria (o que bloquearia ou isolaria).
+            "response.network_block_enabled": False,
+            "response.network_block_enforce": False,
+            "response.process_isolation_enabled": False,
+            "response.process_isolation_enforce": False,
             # On (0042): a malware file is moved to the encrypted vault (recoverable) after re-checking it.
             "windows.quarantine.auto": True,
             # AMSI on and blocking, as in the reference (Windows agents only; Linux ignores them).
@@ -434,9 +466,13 @@ RECOMMENDED: dict[str, dict[str, Any]] = {
     "device_control": {"device_control": device_control.default()},
     "firewall": {"firewall_rules": firewall.default()},
     "disk_encryption": {"disk_encryption": disk_encryption.default()},
+    # Bloqueio de rede (contrato do agente bloqueio-rede.md): desligado, sem entradas e com os bloqueios por detecção
+    # desligados. Prevenção de rede é decisão explícita do administrador: comece em auditoria num grupo piloto (e os
+    # bloqueios dinâmicos em auditoria antes de impor).
+    "network_block": {"network_block": network_block.default()},
 }
 # Políticas de controle (docs/features/politicas-de-controle.md): uma seção cada, que é o chunk do agente.
-CONTROL_TYPES = ("device_control", "firewall", "disk_encryption")
+CONTROL_TYPES = ("device_control", "firewall", "disk_encryption", "network_block")
 # Optional numeric limits: absent = the agent's own configuration.
 NULLABLE_PATHS = {("collection", "daily_upload_limit_mb"), ("collection", "journal_size_limit_mb")}
 
@@ -663,15 +699,20 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                     ),
                     _f(
                         ["flags", "isolation.auto_enabled"],
-                        "Isolar o dispositivo automaticamente em uma detecção",
-                        "Isolamento de rede disparado pelo próprio agente quando uma detecção acontece.",
+                        "Isolar o dispositivo automaticamente em uma detecção (exige o aceite de prevenção)",
+                        "Ligado, o agente isola o host sozinho só quando dispara uma regra de detecção que declara a "
+                        "ação isolate-host (nenhuma regra do catálogo declara ainda). Vale o mesmo isolamento da ação "
+                        "Isolar host da rede, com as mesmas exceções (as do dispositivo e as da política de "
+                        "Isolamento). Depois de um isolamento automático, o agente espera 10 minutos antes de outro, "
+                        "para não reisolar em laço o host que o operador liberou. Sem o aceite de prevenção, só "
+                        "registra o que isolaria. A liberação é pela ação Liberar isolamento na página do dispositivo.",
                         "bool",
                         advisory=True,
                         risky=True,
                         risky_note=_RISK_PROTECTION,
                         requires=["sensor"],
-                        no_effect="O agente ainda não aplica o isolamento automático: ligada, esta opção não tem "
-                        "efeito. Para isolar um host, use a ação Isolar na página do dispositivo.",
+                        no_effect="Os agentes anteriores à versão com o isolamento automático ignoram esta opção. "
+                        "Para isolar um host nesses agentes, use a ação Isolar host da rede na página do dispositivo.",
                     ),
                     _f(
                         ["flags", "response.container_isolation_enabled"],
@@ -699,6 +740,61 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
                         requires=["sensor"],
                         absent=False,
                         depends_on={"path": ["flags", "response.container_isolation_enabled"], "value": True},
+                    ),
+                    _f(
+                        ["flags", "response.network_block_enabled"],
+                        "Bloquear o IP remoto da conexão detectada (auditoria: registra o que bloquearia)",
+                        "Quando uma regra com a ação block-remote-ip dispara, o sensor registra o IP remoto que "
+                        "bloquearia. Nenhuma regra do catálogo declara essa ação ainda: ligada, esta opção só age nas "
+                        "regras que a declararem. Para bloquear de verdade, ligue também a opção abaixo.",
+                        "bool",
+                        advisory=True,
+                        risky=True,
+                        risky_note=_RISK_PROTECTION,
+                        requires=["sensor"],
+                        absent=False,
+                    ),
+                    _f(
+                        ["flags", "response.network_block_enforce"],
+                        "Bloquear de fato (exige o aceite de prevenção)",
+                        "Ligado, o sensor pede o bloqueio do IP ao agente, com prazo, pela política de Bloqueio de "
+                        "rede: vale o modo dos bloqueios por detecção dela (desligado ou em auditoria, nada é "
+                        "bloqueado) e as redes que ela nunca bloqueia. O canal com a plataforma, o DNS e o próprio "
+                        "host nunca são bloqueados. A liberação é pela ação Desbloquear IP na página do dispositivo.",
+                        "bool",
+                        advisory=True,
+                        risky=True,
+                        risky_note=_RISK_PROTECTION,
+                        requires=["sensor"],
+                        absent=False,
+                        depends_on={"path": ["flags", "response.network_block_enabled"], "value": True},
+                    ),
+                    _f(
+                        ["flags", "response.process_isolation_enabled"],
+                        "Isolar a rede do processo detectado (auditoria: registra o que isolaria)",
+                        "Quando uma regra com a ação isolate-process-network dispara, o sensor registra o grupo de "
+                        "processos (cgroup v2: a unidade do systemd ou o escopo da sessão) cuja rede cortaria. Só o "
+                        "host Linux atende. Nenhuma regra do catálogo declara essa ação ainda: ligada, esta opção só "
+                        "age nas regras que a declararem. Para isolar de verdade, ligue também a opção abaixo.",
+                        "bool",
+                        advisory=True,
+                        risky=True,
+                        risky_note=_RISK_PROTECTION,
+                        requires=["sensor"],
+                        absent=False,
+                    ),
+                    _f(
+                        ["flags", "response.process_isolation_enforce"],
+                        "Isolar de fato (exige o aceite de prevenção)",
+                        "Ligado, o grupo de processos perde a rede (o resto do host segue normal); o canal do agente "
+                        "com a plataforma nunca é cortado.",
+                        "bool",
+                        advisory=True,
+                        risky=True,
+                        risky_note=_RISK_PROTECTION,
+                        requires=["sensor"],
+                        absent=False,
+                        depends_on={"path": ["flags", "response.process_isolation_enabled"], "value": True},
                     ),
                 ],
             },
@@ -1548,6 +1644,7 @@ def _sections() -> dict[str, list[dict[str, Any]]]:
         "device_control": _device_control_sections(),
         "firewall": _firewall_sections(),
         "disk_encryption": _disk_encryption_sections(),
+        "network_block": _network_block_sections(),
     }
 
 
@@ -1846,6 +1943,134 @@ def _firewall_sections() -> list[dict[str, Any]]:
                     ],
                     risky=True,
                     risky_note=_RISK_FIREWALL,
+                ),
+            ],
+        }
+    ]
+
+
+_RISK_NETWORK_BLOCK = (
+    "Muda o que os dispositivos conseguem alcançar na rede (uma entrada errada derruba um serviço; o canal do agente "
+    "com a plataforma, o loopback, DHCP/NDP, os servidores DNS e DHCP configurados e os endereços do próprio host "
+    "nunca são bloqueados): fica na auditoria e, se a empresa exigir um segundo administrador, publicar espera a "
+    "aprovação dele."
+)
+_NB_MODES = [
+    {"value": "off", "label": "Desligado"},
+    {"value": "audit", "label": "Auditoria (audit): só conta o que seria bloqueado"},
+    {"value": "enforce", "label": "Impor (enforce)"},
+]
+
+
+def _network_block_sections() -> list[dict[str, Any]]:
+    dynamic_help = (
+        "Os bloqueios que as regras de detecção pedem (ação block-remote-ip) entram com prazo e somem sozinhos. O modo "
+        "dinâmico nunca é mais forte que o da política (impor sob uma política em auditoria vira auditoria)."
+    )
+    return [
+        {
+            "id": "network_block",
+            "label": "Bloqueio de rede",
+            "help": "Lista de IOC de rede, igual no Windows e no Linux. O bloqueio vale também para conexões já "
+            "abertas (um C2 aberto cai no próximo pacote). O agente garante, qualquer que seja a lista, o canal com a "
+            "plataforma, o loopback, DHCP/NDP, os servidores DNS e DHCP configurados, os endereços do próprio host e "
+            "as redes que nunca são bloqueadas; a entrada que as toca é ignorada e aparece no status do host. O "
+            "isolamento de rede, quando ativo, prevalece.",
+            "fields": [
+                _f(
+                    ["network_block", "mode"],
+                    "Modo",
+                    "Auditoria conta e reporta o que seria bloqueado, sem bloquear; Impor descarta o tráfego. Comece "
+                    "pela auditoria num grupo piloto.",
+                    "enum",
+                    options=_NB_MODES,
+                    risky=True,
+                    risky_note=_RISK_NETWORK_BLOCK,
+                ),
+                _f(
+                    ["network_block", "entries"],
+                    "Endereços e domínios bloqueados",
+                    "Endereço: IP ou CIDR de rede (no máximo /8 em IPv4 e /16 em IPv6; nunca loopback, multicast, "
+                    "link-local ou faixas reservadas), com o sentido. Domínio: minúsculas, IDN em punycode, sem ponto "
+                    "final; o agente bloqueia a SAÍDA para os IPs que o domínio resolve, pelo prazo do DNS. Validade "
+                    "opcional: depois dela a entrada deixa de valer sozinha. Identificador: letras, dígitos e . _ : -.",
+                    "network_block_entries",
+                    max_address_entries=network_block.MAX_ADDRESS_ENTRIES,
+                    max_domain_entries=network_block.MAX_DOMAIN_ENTRIES,
+                    max_reason=network_block.MAX_REASON,
+                    directions=[
+                        {"value": "in", "label": "Entrada"},
+                        {"value": "out", "label": "Saída"},
+                        {"value": "both", "label": "Os dois sentidos"},
+                    ],
+                    presets=[
+                        {
+                            "id": "public_doh",
+                            "label": "Bloquear resolvedores DoH públicos",
+                            "help": "Opcional. Acrescenta os endereços dos resolvedores DNS públicos que servem DNS "
+                            "cifrado (DoH/DoT), só na saída: impede que um programa resolva nomes fora do DNS da "
+                            "empresa (e escape do bloqueio por domínio).",
+                            "warning": network_block.PUBLIC_DOH_WARNING,
+                            "entries": network_block.public_doh_entries(),
+                        }
+                    ],
+                    risky=True,
+                    risky_note=_RISK_NETWORK_BLOCK,
+                ),
+                _f(
+                    ["network_block", "never_block"],
+                    "Redes que nunca são bloqueadas",
+                    "IPs ou redes (CIDR) que nenhum bloqueio atinge, nem da lista, nem por detecção, nem por domínio: "
+                    "controladores de domínio, gateway, servidores de gestão e de backup.",
+                    "ip_list",
+                    max_items=network_block.MAX_NEVER_BLOCK,
+                    placeholder="10.0.0.0/8",
+                    risky=True,
+                    risky_note=_RISK_NETWORK_BLOCK,
+                ),
+                _f(
+                    ["network_block", "dynamic", "mode"],
+                    "Bloqueios por detecção",
+                    dynamic_help,
+                    "enum",
+                    options=_NB_MODES,
+                    risky=True,
+                    risky_note=_RISK_NETWORK_BLOCK,
+                ),
+                _f(
+                    ["network_block", "dynamic", "default_ttl_secs"],
+                    "Prazo padrão de um bloqueio por detecção",
+                    "Quando a regra não pede outro prazo.",
+                    "int",
+                    min=network_block.MIN_DYNAMIC_TTL_SECS,
+                    max=network_block.MAX_DYNAMIC_TTL_SECS,
+                    unit="s",
+                ),
+                _f(
+                    ["network_block", "dynamic", "max_ttl_secs"],
+                    "Prazo máximo de um bloqueio por detecção",
+                    "Um pedido maior é preso neste prazo (até 30 dias).",
+                    "int",
+                    min=network_block.MIN_DYNAMIC_TTL_SECS,
+                    max=network_block.MAX_DYNAMIC_TTL_SECS,
+                    unit="s",
+                ),
+                _f(
+                    ["network_block", "dynamic", "max_entries"],
+                    "Máximo de bloqueios por detecção ao mesmo tempo",
+                    "Atingido o teto, os pedidos novos são recusados (e contados no status do host).",
+                    "int",
+                    min=1,
+                    max=network_block.MAX_DYNAMIC_ENTRIES,
+                ),
+                _f(
+                    ["network_block", "dynamic", "max_per_minute"],
+                    "Máximo de bloqueios novos por minuto",
+                    "Limita uma enxurrada de detecções; renovar um IP já bloqueado não conta.",
+                    "int",
+                    min=1,
+                    max=network_block.MAX_DYNAMIC_PER_MINUTE,
+                    unit="/min",
                 ),
             ],
         }
@@ -2196,7 +2421,7 @@ def normalise_content(policy_type: str, content: Any) -> dict[str, Any]:
         # (quarantine off; AMSI on and blocking), so legacy saved versions normalise to themselves and the
         # compiled chunk simply omits the key.
         if policy_type == "threat_protection" and isinstance(content.get("flags"), dict):
-            for key in (*WINDOWS_LATER_FLAGS, *CONTAINER_LATER_FLAGS, PREVENTION_OPT_IN):
+            for key in (*WINDOWS_LATER_FLAGS, *CONTAINER_LATER_FLAGS, *NETWORK_RESPONSE_LATER_FLAGS, PREVENTION_OPT_IN):
                 if key not in content["flags"]:
                     out["flags"].pop(key, None)
     if policy_type == "threat_protection":

@@ -5,6 +5,7 @@
  */
 import type { FieldMeta, PolicyContent, PolicyTypeMeta } from '../../api/policies';
 import { allFields, checkIpOrCidr, getAt } from './content';
+import { checkNetworkBlockEntry, checkNetworkBlockLimits } from './networkBlockContent';
 import { DEVICE_CATEGORIES_V1, DEVICE_CATEGORIES_V2, DEVICE_CATEGORY_LABEL, READ_ONLY_CATEGORIES } from './policyLabels';
 
 export type Rec = Record<string, unknown>;
@@ -301,6 +302,12 @@ export function controlIssues(field: FieldMeta, value: unknown): string[] {
     rows.forEach((r, i) => {
       for (const p of checkFirewallRule(r, rows.slice(0, i))) issues.push(`${field.label}, linha ${i + 1}: ${p}`);
     });
+  } else if (field.type === 'network_block_entries' && Array.isArray(value)) {
+    const rows = value.map((r) => (isRec(r) ? r : {}));
+    rows.forEach((r, i) => {
+      for (const p of checkNetworkBlockEntry(r, rows.slice(0, i))) issues.push(`${field.label}, linha ${i + 1}: ${p}`);
+    });
+    for (const p of checkNetworkBlockLimits(rows, field.max_address_entries, field.max_domain_entries)) issues.push(`${field.label}: ${p}`);
   } else if (field.type === 'device_category_defaults') {
     for (const p of checkCategoryDefaults(field, value)) issues.push(`${field.label}: ${p}`);
   } else if (field.type === 'localized_messages') {
@@ -338,5 +345,17 @@ export function v2Features(meta: PolicyTypeMeta, content: PolicyContent): string
 
 /** Every host-control problem of a content (PolicyForm adds them to `validateContent`'s). */
 export function controlContentIssues(meta: PolicyTypeMeta, content: PolicyContent): string[] {
-  return allFields(meta).flatMap((field) => controlIssues(field, getAt(content, field.path)));
+  const issues = allFields(meta).flatMap((field) => controlIssues(field, getAt(content, field.path)));
+  if (meta.type === 'network_block') issues.push(...networkBlockDynamicIssues(content));
+  return issues;
+}
+
+/** network_block `dynamic`: the default validity cannot exceed the maximum one (60 s ≤ default ≤ max ≤ 30 days). */
+export function networkBlockDynamicIssues(content: PolicyContent): string[] {
+  const dynamic = getAt(content, ['network_block', 'dynamic']);
+  if (!isRec(dynamic)) return [];
+  const { default_ttl_secs: def, max_ttl_secs: max } = dynamic;
+  if (typeof def === 'number' && typeof max === 'number' && def > max)
+    return ['Bloqueio dinâmico: a validade padrão não pode passar da validade máxima.'];
+  return [];
 }

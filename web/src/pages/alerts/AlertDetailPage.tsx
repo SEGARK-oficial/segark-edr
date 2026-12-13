@@ -66,6 +66,7 @@ import { ChainSteps } from '../devices/DeviceBehaviorCard';
 import { liveResponseBlocker } from '../devices/liveResponseAccess';
 import { isProtectedRule } from '../../api/detectionExceptions';
 import { CreateExceptionDialog } from './DetectionExceptions';
+import { ResponseActionCard } from './ResponseActionCard';
 import { CommandLine } from '../../components/CommandLine';
 import { rootCauseApi } from '../../api/rootCause';
 import { RootCauseCard } from '../investigation/RootCause';
@@ -386,6 +387,7 @@ export function AlertDetailPage() {
                   <BehaviorChainCard alert={a} />
                   <AgentTamperCard alert={a} />
                   <PolicyEventCard alert={a} />
+                  <ResponseActionCard alert={a} />
                   {a.ransomware ? <RansomwareCard alert={a} onActed={alert.reload} /> : null}
                   <QuarantineFileCard alert={a} />
                   {ctx ? (

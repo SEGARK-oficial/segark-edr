@@ -10,6 +10,7 @@
  */
 import type { HealthCheck } from '../api/console';
 import type { AlertContext } from '../api/types';
+import { networkBlockUnavailable } from './networkBlock';
 
 export type DeviceOs = 'linux' | 'windows';
 
@@ -176,6 +177,12 @@ export function actionSupported(
   key: string,
 ): boolean {
   if (key === 'container-isolate' || key === 'container-release') return supportsContainerIsolation(device);
+  if (key === 'network-block' || key === 'network-unblock') {
+    // Only where the agent announces the operation and the policy is in audit or enforce (backend 409 network_block_unavailable).
+    const nb = device.status?.networkBlock;
+    const status = nb && typeof nb === 'object' && !Array.isArray(nb) ? (nb as Record<string, unknown>) : null;
+    return networkBlockUnavailable(status, key === 'network-block' ? 'block' : 'unblock') === null;
+  }
   if (!isWindows(device)) return true;
   const caps = (device.status?.capabilities ?? undefined) as Record<string, unknown> | undefined;
   const announced = (flag: string) => caps?.schema === '1' && caps?.[flag] === 'true';

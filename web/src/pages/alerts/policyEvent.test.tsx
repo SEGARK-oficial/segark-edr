@@ -70,6 +70,16 @@ const firewallError = alertFixture(34, {
   details: { module: 'firewall', event: { state: 'error', mode: 'enforce', rev: 'r7', conflicts: '0', lastError: 'nft: falhou' } },
 });
 
+const networkBlockStale = alertFixture(35, {
+  title: 'Bloqueio de rede sem atualização no dispositivo',
+  severity: 'medium',
+  source: 'platform',
+  category: 'network_block',
+  policy_id: 'network_block.stale',
+  summary: null,
+  details: { module: 'network_block', event: { state: 'stale', mode: 'enforce', dynamicMode: 'audit', rev: 'r3' } },
+});
+
 const linuxBlocked = alertFixture(33, {
   title: 'Dispositivo bloqueado',
   severity: 'low',
@@ -127,6 +137,17 @@ describe('Alertas das políticas de controle', () => {
     expect(within(card).getByText('error')).toBeInTheDocument();
     expect(within(card).getByText('nft: falhou')).toBeInTheDocument();
     expect(within(card).queryByText('Conflitos')).toBeNull();
+  });
+
+  it('bloqueio de rede (platform alert from the status): its own event names, never the firewall ones', async () => {
+    installFetch([...sessionRoutes('analyst'), ['GET', '/api/alerts/a35', () => json(200, detail(networkBlockStale))]]);
+    renderApp('/alerts/a35');
+    const card = (await screen.findByRole('heading', { name: 'Evento da política de controle' })).closest('section') as HTMLElement;
+    expect(within(card).getByText('Bloqueio de rede')).toBeInTheDocument();
+    expect(within(card).getByText('Bloqueio de rede sem atualização')).toBeInTheDocument();
+    expect(within(card).getByText('stale')).toBeInTheDocument();
+    expect(within(card).getByText('Só auditoria')).toBeInTheDocument();
+    expect(within(card).queryByText(/firewall/i)).toBeNull();
   });
 
   it('Linux device_control feed columns; no card for other alerts; list badges', async () => {

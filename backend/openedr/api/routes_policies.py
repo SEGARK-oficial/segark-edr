@@ -89,6 +89,7 @@ PolicyTypeName = Literal[
     "device_control",
     "firewall",
     "disk_encryption",
+    "network_block",
 ]
 DeviceTypeName = Literal["server", "workstation"]
 MAX_TARGETS = 256

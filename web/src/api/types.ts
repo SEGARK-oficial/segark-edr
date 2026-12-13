@@ -502,6 +502,9 @@ export interface AlertSummary {
   incident_kind?: string | null;
   /** `RESPONSE:<rule>` alerts: what the active response did, and the ransomware alert it belongs to. */
   response_outcome?: string | null;
+  /** `RESPONSE:<rule>` alerts of the network actions: `action` (`block-remote-ip`, `isolate-host`,
+   * `isolate-process-network`), `remote_ip` and `cgroup`. Unknown values are shown as they came. */
+  response?: { action?: string | null; remote_ip?: string | null; cgroup?: string | null; [key: string]: unknown } | null;
   ransomware_alert_id?: string | null;
   /** SENSOR-ALERTS-DROPPED (contract §12.4). */
   dropped?: string | null;

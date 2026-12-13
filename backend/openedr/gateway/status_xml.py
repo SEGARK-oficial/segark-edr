@@ -57,6 +57,8 @@ KNOWN_EXTENSIONS = (
     "deviceControl",
     "firewallPolicy",
     "diskEncryption",
+    # Bloqueio de rede (contrato do agente bloqueio-rede.md §3).
+    "networkBlock",
 )
 # Snapshot keys the platform derives itself (``sensor_window.WINDOW``, ``device_health.CLOCK``,
 # ``loss_history.STATE``): an element with
@@ -277,6 +279,12 @@ def parse_status(body: bytes) -> StatusReport:
         control = parse_control_element(_child(root, name))
         if control is not None:
             report.extensions[name] = control
+    # Bloqueio de rede (contrato do agente bloqueio-rede.md §3): só o reconhecido, com os bloqueios recentes.
+    report.extensions.pop("networkBlock", None)
+    if len(report.extensions) < MAX_EXTENSIONS:
+        network_block = parse_network_block(_child(root, "networkBlock"))
+        if network_block is not None:
+            report.extensions["networkBlock"] = network_block
     # Telemetry losses (agent contract telemetria-perdas §4–§9): the counters in the snapshot, the gaps on the report.
     report.extensions.pop("telemetryLoss", None)
     report.telemetry_loss = parse_telemetry_loss(_child(root, "telemetryLoss"))
@@ -1488,4 +1496,135 @@ def parse_control_element(el: Element | None) -> dict[str, Any] | None:
             out[key] = items[:limit]
             if len(items) > limit:
                 out[f"{key}Truncated"] = True
+    return out
+
+
+# ----------------------------------------------------------------------------- <networkBlock> (bloqueio de rede)
+# Contrato do agente ``docs/contratos/bloqueio-rede.md`` §3 (Linux: ``04_device_isolation_netfilter/netblock.rs``
+# ``NetblockStatus::xml``; Windows: ``13_cloud_agent/netblock.rs``, sem os contadores de pacotes e com ``filters`` e
+# ``audited``): o estado da lista de bloqueio, os contadores, as recusas dos pedidos dinâmicos, as ações que o agente
+# executa pela console (``consoleActions``) e os bloqueios mais novos (``<recent>``, até 16). Só o reconhecido fica:
+# vocabulário fechado, identificadores validados, inteiros não negativos, IPs que conferem, textos limitados e sem
+# controle; atributo desconhecido sai.
+NETWORK_BLOCK_STATES = ("applied", "off", "error", "pending", "stale", "unavailable")
+NETWORK_BLOCK_MODES = ("off", "audit", "enforce")
+NETWORK_BLOCK_COUNTERS = (
+    "addresses",
+    "domains",
+    "expired",
+    "overridden",
+    "dynamic",
+    "resolved",
+    "reimposed",
+    "filters",
+    "audited",
+    "blockedPolicy",
+    "blockedDynamic",
+    "blockedDomain",
+    "wouldBlockPolicy",
+    "wouldBlockDynamic",
+    "wouldBlockDomain",
+    "countersSince",
+    "updatedAt",
+)
+NETWORK_BLOCK_CONSOLE_OPS = ("block", "unblock")
+NETWORK_BLOCK_ORIGINS = ("dynamic", "domain", "console")
+NETWORK_BLOCK_MAX_RECENT = 16  # o agente manda os 16 mais novos
+NETWORK_BLOCK_MAX_OVERRIDDEN = 32  # o agente lista até 32 ids
+NETWORK_BLOCK_MAX_REFUSED = 16
+NETWORK_BLOCK_ID = re.compile(r"[A-Za-z0-9._:-]{1,64}")
+NETWORK_BLOCK_REV = re.compile(r"[A-Za-z0-9._:+-]{1,128}")
+NETWORK_BLOCK_REASON = re.compile(r"[a-z0-9_]{1,32}")
+# ``source`` de um bloqueio (``rule:<id>``, ``behavior:<id>``, ``domain:<entrada>``, ``console:<x>``,
+# ``ransomguard:<x>``) e a detecção: texto imprimível, sem controle (o agente limita a 128).
+NETWORK_BLOCK_TEXT = re.compile(r"[^\x00-\x1f\x7f-\x9f]{1,128}")
+NETWORK_BLOCK_ERROR = re.compile(r"[^\x00-\x1f\x7f-\x9f]{1,512}")
+
+
+def _nb_uint(value: str | None) -> int | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if not SEQ_DIGITS.fullmatch(value):
+        return None
+    n = int(value)
+    return n if n <= _COUNTER_MAX else None
+
+
+def _nb_ip(value: str | None) -> str | None:
+    """Um endereço IP (sem zona), na forma canônica do Python."""
+    if not value or "%" in value or len(value) > 64:
+        return None
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
+
+
+def _nb_text(value: str | None, pattern: re.Pattern[str]) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    return value if pattern.fullmatch(value) else None
+
+
+def parse_network_block(el: Element | None) -> dict[str, Any] | None:
+    """``<networkBlock>`` para o snapshot (None quando ausente). ``state`` fora do vocabulário vira ``unknown``."""
+    if el is None:
+        return None
+    a = el.attrib
+    state = (a.get("state") or "").strip()
+    out: dict[str, Any] = {"state": state if state in NETWORK_BLOCK_STATES else "unknown"}
+    for key in ("mode", "dynamicMode"):
+        mode = (a.get(key) or "").strip()
+        if mode in NETWORK_BLOCK_MODES:
+            out[key] = mode
+    if (rev := _nb_text(a.get("rev"), NETWORK_BLOCK_REV)) is not None:
+        out["rev"] = rev
+    for key in NETWORK_BLOCK_COUNTERS:
+        if (n := _nb_uint(a.get(key))) is not None:
+            out[key] = n
+    raw_ids = (a.get("overriddenEntries") or "").split(",")[: NETWORK_BLOCK_MAX_OVERRIDDEN * 2]
+    ids = [i.strip() for i in raw_ids if NETWORK_BLOCK_ID.fullmatch(i.strip())]
+    if ids:
+        out["overriddenEntries"] = list(dict.fromkeys(ids))[:NETWORK_BLOCK_MAX_OVERRIDDEN]
+    refused: dict[str, int] = {}
+    for item in (a.get("refused") or "").split(",")[: NETWORK_BLOCK_MAX_REFUSED * 2]:
+        code, sep, count = item.strip().partition(":")
+        n = _nb_uint(count) if sep else None
+        if NETWORK_BLOCK_REASON.fullmatch(code) and n is not None and len(refused) < NETWORK_BLOCK_MAX_REFUSED:
+            refused[code] = n
+    if refused:
+        out["refused"] = refused
+    ops = [op.strip() for op in (a.get("consoleActions") or "").split(",")[:8]]
+    console = [op for op in NETWORK_BLOCK_CONSOLE_OPS if op in ops]
+    if console:
+        out["consoleActions"] = console
+    if (error := _nb_text((a.get("lastError") or "")[:512], NETWORK_BLOCK_ERROR)) is not None:
+        out["lastError"] = error
+    recent: list[dict[str, Any]] = []
+    total = 0
+    for child in el:
+        if _local(child.tag) != "recent":
+            continue
+        total += 1
+        if len(recent) >= NETWORK_BLOCK_MAX_RECENT:
+            continue
+        c = child.attrib
+        ip = _nb_ip(c.get("ip"))
+        if ip is None:
+            continue
+        origin = (c.get("origin") or "").strip()
+        item: dict[str, Any] = {"ip": ip, "origin": origin if origin in NETWORK_BLOCK_ORIGINS else "other"}
+        if (source := _nb_text(c.get("source"), NETWORK_BLOCK_TEXT)) is not None:
+            item["source"] = source
+        if (expires := _nb_uint(c.get("expiresAt"))) is not None:
+            item["expiresAt"] = expires
+        if (detection := _nb_text(c.get("detection"), NETWORK_BLOCK_TEXT)) is not None:
+            item["detection"] = detection
+        recent.append(item)
+    if recent:
+        out["recent"] = recent
+    if total > NETWORK_BLOCK_MAX_RECENT:
+        out["recentTruncated"] = True
     return out

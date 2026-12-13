@@ -281,3 +281,24 @@ describe('Controles do host (aba do dispositivo)', () => {
     expect(mock.to('GET', '/api/recovery-keys')[0].query.get('key_id')).toBe('1A2B3C4D');
   });
 });
+
+describe('Horários numéricos do status (segundos Unix)', () => {
+  it('when() devolve segundos, como o <Time> espera (antes: ×1000, ano perto de 58000)', async () => {
+    const { when } = await import('../../api/hostControls');
+    expect(when(1765000000)).toBe(1765000000);
+    expect(when('1765000000')).toBe(1765000000);
+    expect(when(0)).toBeNull();
+    expect(when('2026-12-10T12:00:00Z')).toBe('2026-12-10T12:00:00Z');
+    expect(when(undefined)).toBeNull();
+  });
+
+  it('o card do firewall mostra a data certa de um updatedAt numérico', async () => {
+    const { render } = await import('@testing-library/react');
+    const { FirewallSection } = await import('./DeviceHostControlsTab');
+    render(<FirewallSection status={{ state: 'applied', mode: 'enforce', rev: 'r7', updatedAt: 1765000000 }} />);
+    const time = document.querySelector('time');
+    expect(time).not.toBeNull();
+    expect(time!.getAttribute('datetime')).toBe(new Date(1765000000 * 1000).toISOString());
+    expect(document.body.textContent ?? '').not.toMatch(/5\d{4}/);
+  });
+});

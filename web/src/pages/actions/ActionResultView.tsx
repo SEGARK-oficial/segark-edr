@@ -7,6 +7,7 @@ import { Badge, Card, ErrorBox, JsonBlock, KeyValue, Loading, Time } from '../..
 import { useAsync } from '../../hooks/useAsync';
 import { formatNumber, stringify, plural } from '../../lib/format';
 import { CONTAINER_PERSISTENCE_LABEL, RESULT_STATUS_LABEL, label } from '../../lib/labels';
+import { NETWORK_BLOCK_MODE_LABEL, refusedLabel } from '../../lib/networkBlock';
 
 function Cell({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <span className="muted">∅</span>;
@@ -124,6 +125,98 @@ export function ContainerIsolationResult({ data }: { data: ContainerData }) {
   );
 }
 
+/** `data` of a NetworkBlock result: what the agent did with each IP of the request. */
+interface NetworkBlockData {
+  op: 'block' | 'unblock';
+  mode: 'enforce' | 'audit';
+  blocked?: unknown;
+  unblocked?: unknown;
+  renewed?: unknown;
+  refused?: unknown;
+}
+
+export function isNetworkBlockData(data: unknown): data is NetworkBlockData {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const d = data as Record<string, unknown>;
+  return (
+    (d.op === 'block' || d.op === 'unblock') &&
+    (d.mode === 'enforce' || d.mode === 'audit') &&
+    (Array.isArray(d.blocked) || Array.isArray(d.unblocked) || Array.isArray(d.renewed) || Array.isArray(d.refused))
+  );
+}
+
+function ipList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
+}
+
+function Ips({ items }: { items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <ul className="host-ctl-warnings">
+      {items.map((ip) => (
+        <li key={ip} className="mono">
+          {ip}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** In audit nothing is blocked: the words say "em auditoria" and never "bloqueado". */
+export function NetworkBlockResult({ data }: { data: NetworkBlockData }) {
+  const audit = data.mode === 'audit';
+  const unblock = data.op === 'unblock';
+  // contrato do agente §2.2: `unblocked` sempre presente; no unblock, os IPs que estavam em algum bloqueio temporário e
+  // deixaram de estar (vazio = nenhum estava); `blocked` vem vazio. `mode` é o da política nas duas operações.
+  const done = ipList(unblock ? data.unblocked : data.blocked);
+  const renewed = ipList(data.renewed);
+  const refused = (Array.isArray(data.refused) ? data.refused : [])
+    .filter((r): r is { ip: string; reason?: unknown } => !!r && typeof r === 'object' && typeof (r as { ip?: unknown }).ip === 'string')
+    .map((r) => ({ ip: r.ip, reason: typeof r.reason === 'string' && r.reason ? r.reason : 'other' }));
+  return (
+    <>
+      {audit && !unblock ? (
+        <div className="state state-info" role="note">
+          A política estava em auditoria: os IPs entram na lista e só são contados; nenhum tráfego foi impedido.
+        </div>
+      ) : null}
+      {unblock && !done.length && !refused.length ? (
+        // contrato §2.2: `unblocked` vazio = nenhum IP estava em bloqueio temporário (o unblock é idempotente)
+        <div className="state state-info" role="note">
+          Nenhum dos IPs estava bloqueado temporariamente neste host: não havia o que desbloquear.
+        </div>
+      ) : null}
+      <KeyValue
+        items={[
+          ['Operação', unblock ? 'Desbloquear IP' : audit ? 'Incluir IP na lista (auditoria)' : 'Bloquear IP'],
+          ['Modo da política', label(NETWORK_BLOCK_MODE_LABEL, data.mode)],
+          [
+            unblock ? 'Desbloqueados' : audit ? 'Em auditoria (só contados)' : 'Bloqueados',
+            done.length ? <Ips key="d" items={done} /> : null,
+          ],
+          [
+            audit && !unblock ? 'Renovados em auditoria (só contados)' : 'Renovados',
+            renewed.length ? <Ips key="r" items={renewed} /> : null,
+          ],
+          [
+            'Recusados',
+            refused.length ? (
+              <ul key="f" className="host-ctl-warnings">
+                {refused.map((r) => (
+                  <li key={r.ip}>
+                    <span className="mono">{r.ip}</span>: {refusedLabel(r.reason)}
+                  </li>
+                ))}
+              </ul>
+            ) : null,
+          ],
+        ]}
+      />
+      {!unblock && !done.length && !renewed.length && !refused.length ? <p className="muted">O agente não informou nenhum IP.</p> : null}
+    </>
+  );
+}
+
 export function ResultBody({ result }: { result: ActionResult }) {
   if (result.available === false) {
     return <p className="muted">O agente ainda não enviou o resultado desta ação.</p>;
@@ -148,6 +241,8 @@ export function ResultBody({ result }: { result: ActionResult }) {
         <LiveQueryTable result={result.live_query} />
       ) : isContainerData(result.data) ? (
         <ContainerIsolationResult data={result.data} />
+      ) : isNetworkBlockData(result.data) ? (
+        <NetworkBlockResult data={result.data} />
       ) : result.data !== null && result.data !== undefined ? (
         <JsonBlock value={result.data} label="Dados do resultado" />
       ) : (

@@ -1403,6 +1403,8 @@ def test_the_action_catalog_and_queueing_follow_the_platform(api, gw):
     windows = api.get("/api/response-actions?os=windows", headers=auth(token)).json()["items"]
     assert {(i["app_id"], i["kind"]) for i in windows} == {
         ("ISOLATION", "Isolation"),
+        # bloqueio de IP pela console: Windows e Linux, para quem anuncia consoleActions (tests/test_network_block.py)
+        ("ISOLATION", "NetworkBlock"),
         ("CORE", "RunCommands"),
         ("CORE", "Cancel"),
         ("LiveQuery", "LiveQuery"),

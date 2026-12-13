@@ -30,7 +30,12 @@ def _as_of_0012(policy_type: str, content: dict[str, Any]) -> dict[str, Any]:
     result = {k: v for k, v in content.items() if k not in LATER_SECTIONS.get(policy_type, ())}
     if policy_type == "threat_protection" and "flags" in result:
         # Também posteriores à 0012: as flags do isolamento automático de contêiner (agent PR #126).
-        later = (*T.WINDOWS_LATER_FLAGS, T.PREVENTION_OPT_IN, *T.CONTAINER_LATER_FLAGS)
+        later = (
+            *T.WINDOWS_LATER_FLAGS,
+            T.PREVENTION_OPT_IN,
+            *T.CONTAINER_LATER_FLAGS,
+            *T.NETWORK_RESPONSE_LATER_FLAGS,
+        )
         result["flags"] = {k: v for k, v in result["flags"].items() if k not in later}
     if policy_type == "threat_protection" and isinstance(result.get("antimalware"), dict):
         # Added after 0012 (Windows scan exclusions, OpenEDR #21): absent from the content of that revision.

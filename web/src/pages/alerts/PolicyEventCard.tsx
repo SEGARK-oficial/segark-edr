@@ -14,7 +14,12 @@ import { DEVICE_ACCESS_LABEL, DEVICE_CATEGORY_LABEL } from '../policies/policyLa
  * fields are shown; the raw row stays in "Linha original do agente".
  */
 
-const CONTROL_CATEGORIES = new Set(['device_control', 'disk_encryption', 'firewall']);
+const CONTROL_CATEGORIES = new Set(['device_control', 'disk_encryption', 'firewall', 'network_block']);
+/** The platform alerts of the network block status (`network_block.<event>`): the same events as the firewall's. */
+const NETWORK_BLOCK_EVENT_LABEL: Record<string, string> = {
+  error: 'Bloqueio de rede com erro',
+  stale: 'Bloqueio de rede sem atualização',
+};
 const MODE_LABEL: Record<string, string> = { off: 'Desligado', audit: 'Só auditoria', enforce: 'Imposição' };
 const VOLUME_KIND_LABEL: Record<string, string> = { os: 'Sistema', fixed: 'Dados (fixo)', removable: 'Removível' };
 
@@ -124,7 +129,10 @@ export function PolicyEventCard({ alert }: { alert: Alert }) {
       <KnownFacts
         items={[
           ['Módulo', module ? label(ALERT_CATEGORY_LABEL, module) : null],
-          ['Evento', action ? label(POLICY_EVENT_LABEL, action) : null],
+          [
+            'Evento',
+            action ? label(module === 'network_block' ? NETWORK_BLOCK_EVENT_LABEL : POLICY_EVENT_LABEL, action) : null,
+          ],
           ['Dispositivo', name],
           ['VID / PID', vid || pid ? mono([vid, pid].filter(Boolean).join(' / ')) : null],
           ['Número de série', mono(pick(e, 'device_serial', 'serial'))],
@@ -145,6 +153,12 @@ export function PolicyEventCard({ alert }: { alert: Alert }) {
           // firewall (status of the device: state, conflicts, last error)
           ['Estado do firewall', module === 'firewall' ? pick(e, 'state') : null],
           ['Conflitos', module === 'firewall' && pick(e, 'conflicts') !== '0' ? mono(pick(e, 'conflicts')) : null],
+          // bloqueio de rede (status of the device: state, the dynamic blocks' mode, last error)
+          ['Estado do bloqueio de rede', module === 'network_block' ? pick(e, 'state') : null],
+          [
+            'Bloqueios por detecção',
+            module === 'network_block' && pick(e, 'dynamicMode') ? label(MODE_LABEL, pick(e, 'dynamicMode') ?? '') : null,
+          ],
           ['Último erro', mono(pick(e, 'lastError'))],
           ['Motivo', mono(pick(e, 'reason'))],
           ['Resumo do agente', pick(e, 'detail')],

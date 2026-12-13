@@ -219,6 +219,7 @@ def evaluate(
     checks.append(device_control_check(device))
     checks.append(firewall_check(device))
     checks.append(disk_encryption_check(device))
+    checks.append(network_block_check(device))  # bloqueio de rede (contrato do agente bloqueio-rede.md §3)
     if device.os == "windows":
         checks.append(windows_runtime_check(device))
         checks.append(isolation_check(device))
@@ -1750,6 +1751,30 @@ def disk_encryption_check(device: Device) -> Check:
     return _check("disk_encryption", issues, "disk_encryption_reported", metrics)
 
 
+def network_block_check(device: Device) -> Check:
+    """Bloqueio de rede (``<networkBlock>``, contrato do agente bloqueio-rede.md §3;
+    ``status_xml.parse_network_block``): política recusada ou não aplicada (``state=error`` ou ``lastError``) e estado
+    velho (``stale``, mais de 180 s sem o watchdog atualizar) são avisos. Ausente, ``unavailable``, ``off`` ou modo
+    ``off`` = OFF (não conta)."""
+    raw = (device.status_snapshot or {}).get("networkBlock")
+    if device.last_status_at is None or not isinstance(raw, dict):
+        return Check("network_block", OFF, ["network_block_unreported"])
+    metrics = {
+        "networkBlockState": _as_text(raw.get("state")),
+        "networkBlockMode": _as_text(raw.get("mode")),
+        "networkBlockDynamicMode": _as_text(raw.get("dynamicMode")),
+        "networkBlockRev": _as_text(raw.get("rev")),
+    }
+    if _control_off(raw) or _as_text(raw.get("state")) == "off":
+        return Check("network_block", OFF, ["network_block_off"], metrics)
+    issues: list[tuple[str, str]] = []
+    if _as_text(raw.get("state")) == "error" or _has_error(raw.get("lastError")):
+        issues.append((WARNING, "network_block_error"))
+    if _as_text(raw.get("state")) == "stale":
+        issues.append((WARNING, "network_block_stale"))
+    return _check("network_block", issues, "network_block_applied", metrics)
+
+
 def _error_text(element: str, attr: str) -> ColumnElement[bool]:
     value = _text(element, attr)
     return and_(value.isnot(None), value.notin_(_NO_ERROR))
@@ -1765,8 +1790,8 @@ def _control_on(element: str) -> ColumnElement[bool]:
 
 
 def control_warning_expr() -> ColumnElement[bool]:
-    """SQL twin of the ``warning`` outcomes of :func:`device_control_check`, :func:`firewall_check` and
-    :func:`disk_encryption_check`."""
+    """SQL twin of the ``warning`` outcomes of :func:`device_control_check`, :func:`firewall_check`,
+    :func:`disk_encryption_check` and :func:`network_block_check`."""
     escrow_pending = func.jsonb_path_exists(
         Device.status_snapshot,
         cast('$.diskEncryption.volumes[*] ? (@.escrowed == false && @.recoveryKeyIds != "")', JSONPATH),
@@ -1796,6 +1821,14 @@ def control_warning_expr() -> ColumnElement[bool]:
                 _error_text("diskEncryption", "error"),
                 _text("diskEncryption", "escrowVerify") == "error",
                 func.coalesce(escrow_pending, False),
+            ),
+        ),
+        and_(
+            _control_on("networkBlock"),
+            _text("networkBlock", "state").is_distinct_from("off"),
+            or_(
+                _text("networkBlock", "state").in_(("error", "stale")),
+                _error_text("networkBlock", "lastError"),
             ),
         ),
     )
