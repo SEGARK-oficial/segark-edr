@@ -28,6 +28,7 @@ from openedr.policy import (
     disk_encryption,
     fim,
     firewall,
+    network_block,
     pack,
     ransomguard,
     windows_scan_exclusions,
@@ -44,6 +45,14 @@ KNOWN_FLAGS: dict[str, str] = {
     "response.container_isolation_enabled": "Sensor runs the isolate-container action of its rules (alone = audit: "
     "records the container it would isolate)",
     "response.container_isolation_enforce": "Isolate the container's network for real (prevention: needs "
+    "prevention.opt_in)",
+    "response.network_block_enabled": "Sensor runs the block-remote-ip action of its rules (alone = audit: records the "
+    "remote IP it would block)",
+    "response.network_block_enforce": "Block the remote IP for real through the network_block policy (prevention: "
+    "needs prevention.opt_in; the policy's dynamic mode still applies)",
+    "response.process_isolation_enabled": "Sensor runs the isolate-process-network action of its rules (alone = audit: "
+    "records the cgroup it would isolate)",
+    "response.process_isolation_enforce": "Cut the network of the process's cgroup for real (prevention: needs "
     "prevention.opt_in)",
     "onaccess.enabled": "On-access scanning service enabled (the package forces it on)",
     "onaccess.block": "On-access blocks (permission events, fail-open on timeout); off = notify only",
@@ -661,6 +670,8 @@ VALIDATORS: dict[str, type[BaseModel]] = {
     "device_control": device_control.DeviceControl,
     "firewall_rules": firewall.FirewallRules,
     "disk_encryption": disk_encryption.DiskEncryption,
+    # Bloqueio de rede por IOC (contrato do agente bloqueio-rede.md §1): o último tipo da ordem de assinatura.
+    "network_block": network_block.NetworkBlock,
 }
 # Per-kind caps tighter than agentd's general chunk limit.
 KIND_MAX_BYTES = {
@@ -677,6 +688,7 @@ KIND_MAX_BYTES = {
     "device_control": device_control.MAX_BYTES,
     "firewall_rules": firewall.MAX_BYTES,
     "disk_encryption": disk_encryption.MAX_BYTES,
+    "network_block": network_block.MAX_BYTES,
 }
 
 

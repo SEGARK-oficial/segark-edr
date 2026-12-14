@@ -140,6 +140,15 @@ export const RECOMMENDED: Record<PolicyType, PolicyContent> = {
   disk_encryption: {
     disk_encryption: { v: 1, mode: 'off', os_volume: { require: false, protector: 'tpm' } },
   },
+  network_block: {
+    network_block: {
+      v: 1,
+      mode: 'off',
+      entries: [],
+      never_block: [],
+      dynamic: { mode: 'off', default_ttl_secs: 3600, max_ttl_secs: 86400, max_entries: 1024, max_per_minute: 60 },
+    },
+  },
 };
 
 const TABLE_META = [
@@ -545,8 +554,54 @@ export function typesFixture(): PolicyTypesResponse {
       },
     ],
   };
+  const networkBlock: PolicyTypeMeta = {
+    type: 'network_block',
+    label: 'Bloqueio de rede',
+    description: 'IPs, redes e domínios bloqueados.',
+    chunks: ['network_block'],
+    recommended: RECOMMENDED.network_block,
+    sections: [
+      {
+        id: 'network_block',
+        label: 'Bloqueio de rede',
+        help: '',
+        fields: [
+          f(['network_block', 'mode'], 'Modo', 'enum', 'off', { options: mode, risky: true }),
+          f(['network_block', 'entries'], 'Entradas', 'network_block_entries', [], {
+            risky: true,
+            max_address_entries: 4096,
+            max_domain_entries: 1024,
+            max_reason: 128,
+            directions: [
+              { value: 'in', label: 'Entrada' },
+              { value: 'out', label: 'Saída' },
+              { value: 'both', label: 'Os dois sentidos' },
+            ],
+            presets: [
+              {
+                id: 'public_doh',
+                label: 'Bloquear resolvedores DoH públicos',
+                help: 'Impede o DNS sobre HTTPS fora do resolvedor da empresa.',
+                warning: 'Pode quebrar hosts que usam esses resolvedores de forma legítima.',
+                entries: [
+                  { id: 'doh-1', address: '198.51.100.1', direction: 'out', reason: 'DoH público' },
+                  { id: 'doh-2', address: '198.51.100.2', direction: 'out', reason: 'DoH público' },
+                ],
+              },
+            ],
+          }),
+          f(['network_block', 'never_block'], 'Nunca bloquear', 'ip_list', [], { max_items: 256 }),
+          f(['network_block', 'dynamic', 'mode'], 'Modo do bloqueio dinâmico', 'enum', 'off', { options: mode }),
+          f(['network_block', 'dynamic', 'default_ttl_secs'], 'Validade padrão', 'int', 3600, { min: 60, max: 2592000, unit: 's' }),
+          f(['network_block', 'dynamic', 'max_ttl_secs'], 'Validade máxima', 'int', 86400, { min: 60, max: 2592000, unit: 's' }),
+          f(['network_block', 'dynamic', 'max_entries'], 'Máximo de entradas dinâmicas', 'int', 1024, { min: 1, max: 4096 }),
+          f(['network_block', 'dynamic', 'max_per_minute'], 'Pedidos por minuto', 'int', 60, { min: 1, max: 600 }),
+        ],
+      },
+    ],
+  };
   return {
-    types: [tp, dc, ex, iso, fimType, deviceControl, firewall, disk],
+    types: [tp, dc, ex, iso, fimType, deviceControl, firewall, disk, networkBlock],
     requires: { sensor: 'Sensor eBPF', onaccess: 'Serviço on-access', av: 'Motor antivírus' },
   };
 }

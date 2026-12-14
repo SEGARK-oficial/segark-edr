@@ -9,7 +9,14 @@ from typing import Any
 import pytest
 
 from openedr import clickhouse
-from openedr.alerts import ALERT_CATEGORIES, FeedRow, alert_category, candidates, firewall_problems
+from openedr.alerts import (
+    ALERT_CATEGORIES,
+    FeedRow,
+    alert_category,
+    candidates,
+    firewall_problems,
+    network_block_problems,
+)
 from openedr.api.routes_alerts import ALERT_SOURCES
 from openedr.auto_cases import NEVER_OPENS
 from tests import agent_rows as ar
@@ -174,6 +181,8 @@ def test_categories_sources_and_never_opens():
     assert "policy" in ALERT_SOURCES
     assert {"device_control.access_requested", "device_control.blocked", "device_control.write_denied"} <= NEVER_OPENS
     assert alert_category("firewall.error") == "firewall"
+    assert "network_block" in ALERT_CATEGORIES
+    assert alert_category("network_block.stale") == "network_block"
     assert alert_category("device_control.would_block") is None
     assert alert_category("SENSOR-DOWN") == "agent_tamper"
 
@@ -195,6 +204,28 @@ def test_categories_sources_and_never_opens():
 )
 def test_firewall_problems(snapshot, expected):
     assert firewall_problems(snapshot) == expected
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "expected"),
+    [
+        ({}, set()),
+        ({"networkBlock": "x"}, set()),
+        ({"networkBlock": {"state": "applied", "mode": "enforce"}}, set()),
+        ({"networkBlock": {"state": "error", "mode": "enforce"}}, {"network_block.error"}),
+        (
+            {"networkBlock": {"state": "applied", "mode": "audit", "lastError": "lote recusado"}},
+            {"network_block.error"},
+        ),
+        ({"networkBlock": {"state": "stale", "mode": "audit"}}, {"network_block.stale"}),
+        ({"networkBlock": {"state": "error", "mode": "off"}}, set()),
+        ({"networkBlock": {"state": "off", "mode": "enforce", "lastError": "x"}}, set()),
+        ({"networkBlock": {"state": "unavailable", "lastError": "ilegível"}}, set()),
+        ({"networkBlock": {"state": "pending", "mode": "audit"}}, set()),
+    ],
+)
+def test_network_block_problems(snapshot, expected):
+    assert network_block_problems(snapshot) == expected
 
 
 # ------------------------------------------------------------------------------ ponta a ponta
@@ -306,3 +337,38 @@ def test_the_firewall_entering_a_problem_is_one_platform_alert(api, gw, org):
         "firewall.error",
         "firewall.stale",
     ]
+
+
+def _nb_status(gw, device: dict[str, Any], network_block: str) -> None:
+    body = status_xml(device, f"{ALL_KINDS},network_block", extra=f"/><networkBlock {network_block}")
+    r = gw.post(
+        f"/devices/{device['device_id']}/status",
+        content=body,
+        headers={"Authorization": f"Bearer {device['session_bearer']}"},
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_the_network_block_entering_a_problem_is_one_platform_alert(api, gw, org):
+    dev = org["device"]
+    _nb_status(gw, dev, 'state="applied" mode="enforce" dynamicMode="audit" rev="r3" updatedAt="1765000000"')
+    assert _alerts(api, org["analyst"], category="network_block") == []
+    _nb_status(gw, dev, 'state="error" mode="enforce" dynamicMode="audit" rev="r3" lastError="esquema"')
+    _nb_status(gw, dev, 'state="error" mode="enforce" dynamicMode="audit" rev="r3" lastError="esquema"')  # segue
+    [alert] = _alerts(api, org["analyst"], category="network_block")
+    assert alert["source"] == "platform" and alert["severity"] == "medium"
+    assert alert["policy_id"] == "network_block.error" and alert["title"] == "Bloqueio de rede com erro no dispositivo"
+    assert alert["details"] == {
+        "module": "network_block",
+        "event": {"state": "error", "mode": "enforce", "dynamicMode": "audit", "rev": "r3", "lastError": "esquema"},
+    }
+    # resolve e volta: outro alerta; desligado não alerta
+    _nb_status(gw, dev, 'state="applied" mode="enforce" rev="r3"')
+    _nb_status(gw, dev, 'state="stale" mode="enforce" rev="r3"')
+    _nb_status(gw, dev, 'state="off" mode="off"')
+    _nb_status(gw, dev, 'state="unavailable" lastError="ilegível"')
+    assert sorted(a["policy_id"] for a in _alerts(api, org["analyst"], category="network_block")) == [
+        "network_block.error",
+        "network_block.stale",
+    ]
+    assert _alerts(api, org["analyst"], category="firewall") == []

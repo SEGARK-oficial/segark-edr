@@ -21,7 +21,9 @@ export type PolicyType =
    * `disk_encryption`. */
   | 'device_control'
   | 'firewall'
-  | 'disk_encryption';
+  | 'disk_encryption'
+  /** Network block (chunk `network_block`): IPs, networks and domains the host must not talk to. */
+  | 'network_block';
 export const POLICY_TYPES: readonly PolicyType[] = [
   'threat_protection',
   'data_collection',
@@ -31,6 +33,7 @@ export const POLICY_TYPES: readonly PolicyType[] = [
   'device_control',
   'firewall',
   'disk_encryption',
+  'network_block',
 ];
 
 /** Servers or workstations: which devices a policy is for (the agent's `isServer`). */
@@ -65,6 +68,8 @@ export type FieldType =
   | 'device_category_defaults'
   /** firewall_rules `rules[]`. */
   | 'firewall_rules_list'
+  /** network_block `entries[]` (addresses, networks and domains). */
+  | 'network_block_entries'
   /** language → text (`pt-BR`, `en`, `es`). */
   | 'localized_messages';
 
@@ -134,6 +139,21 @@ export interface FieldMeta {
   categories?: { value: string; label: string; v2?: boolean; read_only?: boolean }[];
   /** localized_messages: the languages offered (absent: pt-BR, en, es). */
   languages?: FieldOption[];
+  /** network_block_entries: limits and the optional ready-made lists. */
+  max_address_entries?: number;
+  max_domain_entries?: number;
+  max_reason?: number;
+  directions?: FieldOption[];
+  presets?: NetworkBlockPreset[];
+}
+
+/** A ready-made list of network_block entries; adding it asks for confirmation (`warning`). */
+export interface NetworkBlockPreset {
+  id: string;
+  label: string;
+  help?: string;
+  warning?: string;
+  entries: Record<string, unknown>[];
 }
 
 /** One rule of the `fim_rules` field (chunk `fim`, agent `sensor_wire::fim`); the server stores every field. */

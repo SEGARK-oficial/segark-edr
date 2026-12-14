@@ -2,7 +2,7 @@
  * Which response actions ask the operator for a reason.
  *
  * To keep routine work fast, the console asks for a justification only where the impact is
- * high: network isolation (and its release), quarantine restore/delete (four eyes) and named
+ * high: network isolation (and its release), IP blocking from the console, quarantine restore/delete (four eyes) and named
  * commands. Routine steps (antivirus scan, threat clean-up, agent update, read-only queries,
  * cancelling a pending action) run after a plain confirmation, with an optional comment.
  *
@@ -17,7 +17,7 @@ export const MAX_REASON = 500;
 /** Room left for the operator's comment after the routine description. */
 export const MAX_COMMENT = 400;
 
-const REQUIRED = new Set(['Isolation', 'ContainerIsolation', 'QuarantineRestore', 'QuarantineDelete', 'RunCommands']);
+const REQUIRED = new Set(['Isolation', 'ContainerIsolation', 'NetworkBlock', 'QuarantineRestore', 'QuarantineDelete', 'RunCommands']);
 
 const ROUTINE: Record<string, string> = {
   ScanNow: 'Varredura antivírus sob demanda',

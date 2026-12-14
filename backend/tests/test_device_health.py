@@ -175,6 +175,29 @@ CONTROL_CASES: list[tuple[str, dict[str, Any], str, list[str]]] = [
     ),
     ("disk linux unavailable", {"diskEncryption": {"platform": "linux", "state": "unavailable"}}, "good", []),
     ("disk off", {"diskEncryption": {"mode": "off", "volumes": [{**_VOL, "escrowed": False}]}}, "good", []),
+    # Bloqueio de rede (contrato do agente bloqueio-rede.md §3; status_xml.parse_network_block).
+    (
+        "network block applied",
+        {"networkBlock": {"state": "applied", "mode": "enforce", "dynamicMode": "audit", "addresses": 5}},
+        "good",
+        [],
+    ),
+    (
+        "network block error",
+        {"networkBlock": {"state": "error", "mode": "enforce", "lastError": "esquema"}},
+        "warning",
+        ["network_block_error"],
+    ),
+    (
+        "network block applied with a kernel error",
+        {"networkBlock": {"state": "applied", "mode": "audit", "lastError": "lote recusado"}},
+        "warning",
+        ["network_block_error"],
+    ),
+    ("network block stale", {"networkBlock": {"state": "stale", "mode": "audit"}}, "warning", ["network_block_stale"]),
+    ("network block pending", {"networkBlock": {"state": "pending", "mode": "off"}}, "good", []),
+    ("network block off", {"networkBlock": {"state": "off", "mode": "off", "lastError": "x"}}, "good", []),
+    ("network block unavailable", {"networkBlock": {"state": "unavailable", "lastError": "ilegível"}}, "good", []),
 ]
 # name: (device state, last_seen age, last_status age, snapshot, expected state, expected reason codes)
 CASES: dict[str, tuple[str, timedelta | None, timedelta | None, dict[str, Any], str, list[str]]] = {
@@ -568,6 +591,7 @@ def test_detail_breakdown_has_every_check_and_the_metrics(case_devices):
         "device_control",
         "firewall",
         "disk_encryption",
+        "network_block",
     ]
     assert checks["self_heal"]["state"] == "off" and checks["anti_tamper"]["state"] == "off"  # before K5
     assert checks["crashes"]["state"] == "off"  # an agent before crash reporting (tests/test_crash_reporting.py)

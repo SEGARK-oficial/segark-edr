@@ -125,6 +125,7 @@ exists and stay in the data lake otherwise.
 """
 
 import hashlib
+import ipaddress
 import json
 import logging
 import re
@@ -211,7 +212,7 @@ AGENT_TAMPER_POLICIES = frozenset(
     }
 )
 # Políticas de controle (docs/features/politicas-de-controle.md §4): por policy_id conhecido (CONTROL_POLICY_IDS).
-ALERT_CATEGORIES = (AGENT_TAMPER, "device_control", "disk_encryption", "firewall")
+ALERT_CATEGORIES = (AGENT_TAMPER, "device_control", "disk_encryption", "firewall", "network_block")
 # Who asked for / did it (agent contract §18.6 ``requester_*`` columns; ``user`` only from the legacy ``requestedBy``).
 REQUESTER_KEYS = ("uid", "user", "loginuid", "session", "tty", "pid", "comm", "exe", "cmdline", "source", "age_ms")
 # §18.1 ``details`` tokens of the same fields (Portuguese).
@@ -298,7 +299,7 @@ SIGNATURE_STATES = ("verified", "invalid", "key_mismatch", "no_registered_key", 
 
 def alert_category(policy_id: str | None) -> str | None:
     """The console category of an alert (``agent_tamper`` = "Adulteração do agente"; ``device_control``,
-    ``disk_encryption`` e ``firewall`` = as políticas de controle), None for the others."""
+    ``disk_encryption``, ``firewall`` e ``network_block`` = as políticas de controle), None for the others."""
     policy = policy_id or ""
     if policy in AGENT_TAMPER_POLICIES or policy.startswith(SENSOR_TAMPER_PREFIX):
         return AGENT_TAMPER
@@ -1466,6 +1467,27 @@ def _pids(text: str) -> list[int]:
     return list(dict.fromkeys(out))[:RANSOM_MAX_PIDS]
 
 
+# Resposta de rede (contrato do agente bloqueio-rede.md §2.1, aditivo desde 11/12/2026): o ``ResponseReport`` traz
+# ``ip_remoto=`` (``block-remote-ip``) ou ``cgroup=`` (``isolate-process-network``); nenhuma delas mata processo, então
+# o desfecho sai das recusas (:func:`response_outcome`), nunca de ``mortos=[]``.
+NETWORK_RESPONSE_ACTIONS = ("block-remote-ip", "isolate-host", "isolate-process-network")
+_RESPONSE_REMOTE_IP = re.compile(r"\bip_remoto=([0-9A-Fa-f:.]{2,45})(?=\s|$)")
+_RESPONSE_CGROUP = re.compile(r"\bcgroup=(/[A-Za-z0-9._@:+=,/-]{0,255})(?=\s|$)")
+
+
+def _response_ip(details: str) -> str:
+    m = _RESPONSE_REMOTE_IP.search(details or "")
+    if m is None:
+        return ""
+    try:
+        ip = ipaddress.ip_address(m.group(1))
+    except ValueError:
+        return ""
+    # IPv4 mapeado vira IPv4 (como o `canonical()` do agente): o texto de `::ffff:a.b.c.d` muda entre versões do Python
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return str(mapped or ip)
+
+
 def response_report(details: str) -> dict[str, Any]:
     """The sensor's active-response report (``response`` v2, 14_agent_daemon/sensor_ingest.rs ``response_alert``):
     ``acao=… modo=… mortos=[…] auditados=[…] recusados=[pid:motivo(errno),…] truncado=… cap_kill=…`` and, since agent
@@ -1492,17 +1514,22 @@ def response_report(details: str) -> dict[str, Any]:
         "truncated": None if truncated is None else truncated.lower() in _TRUTHY,
         "cap_kill": kv.get("cap_kill", ""),
         "kernel_contained": _pids(lists.get("contidos_no_kernel", "")),
+        "remote_ip": _response_ip(details),
+        "cgroup": m.group(1) if (m := _RESPONSE_CGROUP.search(details or "")) else "",
     }
 
 
 def response_outcome(report: dict[str, Any]) -> str:
     """``killed`` (every target ended), ``partial`` (some ended, some refused while still alive), ``failed`` (an
     enforced kill that ended nobody: every target had exited, was refused or was the wrong process), ``audit``
-    (dry run) or ``off``."""
+    (dry run) or ``off``. The network responses (:data:`NETWORK_RESPONSE_ACTIONS`) end ``applied`` or ``refused``."""
     if report["mode"] == "audit":
         return "audit"
     if report["mode"] == "off":
         return "off"
+    if report["action"] in NETWORK_RESPONSE_ACTIONS:
+        # ``applied`` (o IP bloqueado, o host ou o cgroup isolado) ou ``refused`` (o motivo em ``refused``)
+        return "refused" if report["refused"] else "applied"
     alive = [r for r in report["refused"] if r["reason"] not in (*KILL_GONE_REASONS, *KILL_SKIPPED_REASONS)]
     if not report["killed"]:
         return "failed"
@@ -1520,6 +1547,15 @@ def _response_alert(policy: str, c: dict[str, str], row: FeedRow, base: dict[str
     rule = rule or policy.removeprefix(RESPONSE_PREFIX)
     ransom = policy == RANSOM_KILL_POLICY
     severity = base["severity"] if base["severity"] in ALERT_SEVERITIES and base["severity"] != "unknown" else "high"
+    if report["action"] in NETWORK_RESPONSE_ACTIONS:
+        title = _network_response_title(report, outcome, rule)
+        summary = dict(base["summary"])
+        summary["response"] = report
+        summary["response_outcome"] = outcome
+        summary["rule"] = _clip(rule, 200)
+        if report["remote_ip"]:
+            summary["remote_ip"] = report["remote_ip"]
+        return {**base, "severity": severity, "title": _clip(title, 300), "summary": summary}
     alive = sum(1 for r in report["refused"] if r["reason"] not in (*KILL_GONE_REASONS, *KILL_SKIPPED_REASONS))
     if outcome == "failed":
         extra = []
@@ -1549,6 +1585,46 @@ def _response_alert(policy: str, c: dict[str, str], row: FeedRow, base: dict[str
     summary["response_outcome"] = outcome
     summary["rule"] = _clip(rule, 200)
     return {**base, "severity": severity, "title": _clip(title, 300), "summary": summary}
+
+
+# Motivo da recusa de uma resposta de rede (17_sensor_wire/response.rs REFUSE_REASONS) em texto.
+NETWORK_REFUSAL_TEXT = {
+    "no_target": "o alerta não tinha IP remoto",
+    "not_blockable": "endereço não bloqueável",
+    "protected": "endereço protegido (gerência, never_block, DNS/DHCP ou o próprio host)",
+    "disabled": "bloqueio dinâmico desligado na política",
+    "full": "teto de bloqueios atingido",
+    "rate_limited": "limite de bloqueios por minuto atingido",
+    "channel_error": "falha no canal com o serviço de isolamento",
+    "bad_request": "pedido inválido",
+    "already_isolated": "o host já estava isolado",
+    "cooldown": "outro auto-isolamento há menos de 10 minutos",
+}
+
+
+def _network_response_title(report: dict[str, Any], outcome: str, rule: str) -> str:
+    """O título de uma resposta de rede: o que foi (ou seria) feito, ou por que não foi."""
+    action, ip, cgroup = report["action"], report["remote_ip"], report["cgroup"]
+    target = {
+        "block-remote-ip": f"IP remoto {ip}" if ip else "IP remoto",
+        "isolate-host": "host",
+        "isolate-process-network": f"rede do processo ({cgroup})" if cgroup else "rede do processo",
+    }[action]
+    if outcome == "audit":
+        verb = {
+            "block-remote-ip": "bloquearia o",
+            "isolate-host": "isolaria o",
+            "isolate-process-network": "cortaria a",
+        }
+        return f"Resposta de rede em auditoria: {verb[action]} {target} ({rule})"
+    if outcome == "off":
+        return f"Resposta de rede desligada ({rule})"
+    if outcome == "refused":
+        reason = report["refused"][0]["reason"] if report["refused"] else "other"
+        why = NETWORK_REFUSAL_TEXT.get(reason, reason)
+        return f"Resposta de rede não aplicada: {target} — {why} ({rule})"
+    done = {"block-remote-ip": "bloqueado", "isolate-host": "isolado", "isolate-process-network": "isolada"}
+    return f"Resposta de rede: {target} {done[action]} ({rule})"
 
 
 def _max_severity(a: str, b: str) -> str:
@@ -3253,6 +3329,7 @@ POLICY_SOURCE = "policy"
 DEVICE_CONTROL = "device_control"
 DISK_ENCRYPTION = "disk_encryption"
 FIREWALL = "firewall"
+NETWORK_BLOCK = "network_block"
 POLICY_EVENT_SEVERITY = {
     DEVICE_CONTROL: {"access_requested": "medium", "blocked": "low", "write_denied": "low"},
     DISK_ENCRYPTION: {
@@ -3279,10 +3356,16 @@ FIREWALL_ALERTS = {
     "firewall.stale": "Política de firewall sem atualização no dispositivo",
     "firewall.conflicts": "Política de firewall em conflito com regras locais",
 }
+# Bloqueio de rede (contrato do agente bloqueio-rede.md §3): o mesmo, derivado do <networkBlock> do status.
+NETWORK_BLOCK_ALERTS = {
+    "network_block.error": "Bloqueio de rede com erro no dispositivo",
+    "network_block.stale": "Bloqueio de rede sem atualização no dispositivo",
+}
 CONTROL_POLICY_IDS = {
     DEVICE_CONTROL: frozenset(f"{DEVICE_CONTROL}.{a}" for a in POLICY_EVENT_SEVERITY[DEVICE_CONTROL]),
     DISK_ENCRYPTION: frozenset(f"{DISK_ENCRYPTION}.{a}" for a in POLICY_EVENT_SEVERITY[DISK_ENCRYPTION]),
     FIREWALL: frozenset(FIREWALL_ALERTS),
+    NETWORK_BLOCK: frozenset(NETWORK_BLOCK_ALERTS),
 }
 POLICY_DEDUP_WINDOW_S = 3600
 # O evento como veio vai no alerta (alert.details.event), limitado.
@@ -3373,13 +3456,59 @@ def firewall_problems(snapshot: Any) -> set[str]:
     return out
 
 
+def network_block_problems(snapshot: Any) -> set[str]:
+    """Os alertas do bloqueio de rede que o ``<networkBlock>`` do status pede (o mesmo critério de
+    ``device_health.network_block_check``): erro (``state=error`` ou ``lastError``) e status velho."""
+    nb = snapshot.get("networkBlock") if isinstance(snapshot, dict) else None
+    if not isinstance(nb, dict) or nb.get("state") in ("unavailable", "off") or nb.get("mode") == "off":
+        return set()
+    out = set()
+    if nb.get("state") == "error" or nb.get("lastError") not in (None, "", "false", "0"):
+        out.add("network_block.error")
+    if nb.get("state") == "stale":
+        out.add("network_block.stale")
+    return out
+
+
 def firewall_status_alerts(db: Session, device: Device, previous: Any, current: Any) -> int:
     """Alertas ``platform`` medium quando o firewall do dispositivo ENTRA num problema (erro, status velho,
     conflitos); o mesmo problema nos status seguintes não repete. Devolve quantos foram criados."""
-    new = firewall_problems(current) - firewall_problems(previous)
+    return _control_status_alerts(
+        db,
+        device,
+        firewall_problems(current) - firewall_problems(previous),
+        current.get("firewallPolicy") or {},
+        FIREWALL,
+        FIREWALL_ALERTS,
+        ("state", "mode", "rev", "conflicts", "lastError", "hasError", "unsupportedRules"),
+    )
+
+
+def network_block_status_alerts(db: Session, device: Device, previous: Any, current: Any) -> int:
+    """Alertas ``platform`` medium quando o bloqueio de rede do dispositivo ENTRA num problema (erro ou status velho),
+    como os do firewall; o mesmo problema nos status seguintes não repete. Devolve quantos foram criados."""
+    return _control_status_alerts(
+        db,
+        device,
+        network_block_problems(current) - network_block_problems(previous),
+        current.get("networkBlock") or {},
+        NETWORK_BLOCK,
+        NETWORK_BLOCK_ALERTS,
+        ("state", "mode", "dynamicMode", "rev", "lastError", "updatedAt"),
+    )
+
+
+def _control_status_alerts(
+    db: Session,
+    device: Device,
+    new: set[str],
+    fw: dict[str, Any],
+    module: str,
+    titles: dict[str, str],
+    keys: tuple[str, ...],
+) -> int:
     if not new:
         return 0
-    fw = current.get("firewallPolicy") or {}
     now = utc_now()
     created = 0
     for policy_id in sorted(new):
@@ -3393,17 +3522,13 @@ def firewall_status_alerts(db: Session, device: Device, previous: Any, current: 
                 group_key=f"policy:{policy_id}",
                 severity="medium",
                 severity_rank=SEVERITY_RANK["medium"],
-                title=FIREWALL_ALERTS[policy_id],
+                title=titles[policy_id],
                 policy_id=policy_id,
                 mitre=[],
                 summary={
-                    "module": FIREWALL,
+                    "module": module,
                     "action": policy_id.split(".", 1)[1],
-                    "event": {
-                        k: _clip(str(v), POLICY_EVENT_VALUE_LIMIT)
-                        for k, v in fw.items()
-                        if k in ("state", "mode", "rev", "conflicts", "lastError", "hasError", "unsupportedRules")
-                    },
+                    "event": {k: _clip(str(v), POLICY_EVENT_VALUE_LIMIT) for k, v in fw.items() if k in keys},
                 },
                 raw={},
                 event_id="",

@@ -9,6 +9,8 @@ import {
   type DiskEncryptionStatus,
   type DiskVolume,
   type FirewallPolicyStatus,
+  type NetworkBlockRecent,
+  type NetworkBlockStatus,
 } from '../../api/hostControls';
 import type { Device } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
@@ -17,13 +19,16 @@ import { KnownFacts } from '../../components/KnownFacts';
 import { Badge, Card, Mono, Time, type Tone } from '../../components/ui';
 import { deviceOs } from '../../lib/deviceOs';
 import { formatNumber } from '../../lib/format';
+import { listOf, NETWORK_BLOCK_MODE_LABEL, networkBlockUnavailable, refusedLabel } from '../../lib/networkBlock';
+import { roleHint } from '../../components/RoleGate';
 import { DEVICE_CATEGORY_LABEL } from '../policies/policyLabels';
 import { HostPeripherals } from '../deviceControl/HostPeripherals';
+import { NetworkBlockButton } from './NetworkBlockActions';
 import { RecoveryKeysCard } from './RecoveryKeysCard';
 
 /**
  * "Controles do host" (docs/features/politicas-de-controle.md §3): what the agent reports about device control, the
- * host firewall and disk encryption, read from the device's last status. A section the agent did not report says so;
+ * host firewall, network block and disk encryption, read from the device's last status. A section the agent did not report says so;
  * a stale or tampered service, a refused policy or a recovery password not yet kept by the platform is a warning.
  */
 
@@ -370,6 +375,250 @@ export function FirewallSection({ status }: { status: FirewallPolicyStatus | nul
   );
 }
 
+// ------------------------------------------------------------------ network block
+
+const NB_STATE: Record<string, [string, Tone]> = {
+  applied: ['Aplicado', 'success'],
+  off: ['Desligado', 'neutral'],
+  error: ['Erro', 'danger'],
+  pending: ['Pendente', 'pending'],
+  stale: ['Sem atualização (estado velho)', 'danger'],
+  unavailable: ['Indisponível', 'warning'],
+  unknown: ['Desconhecido', 'neutral'],
+};
+
+const NB_ORIGIN_LABEL: Record<string, string> = {
+  dynamic: 'Detecção',
+  domain: 'Domínio',
+  console: 'Console',
+  other: 'Outra',
+};
+
+function nbState(state: unknown): [string, Tone] | null {
+  if (typeof state !== 'string' || !state) return null;
+  return NB_STATE[state] ?? [state, 'neutral'];
+}
+
+/** The sum of the counters that are numbers; null when the agent reported none of them. */
+function sumCounters(...values: unknown[]): number | null {
+  const known = values.map(num).filter((n): n is number => n !== null);
+  return known.length ? known.reduce((a, b) => a + b, 0) : null;
+}
+
+function recentOf(status: NetworkBlockStatus): NetworkBlockRecent[] {
+  return Array.isArray(status.recent)
+    ? status.recent.filter((r): r is NetworkBlockRecent => !!r && typeof r === 'object' && typeof r.ip === 'string' && r.ip !== '')
+    : [];
+}
+
+function refusedOf(status: NetworkBlockStatus): [string, number][] {
+  const raw = status.refused;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+  return Object.entries(raw)
+    .map(([reason, n]) => [reason, num(n)] as const)
+    .filter((e): e is [string, number] => e[1] !== null && e[1] > 0);
+}
+
+export function NetworkBlockSection({ status, device }: { status: NetworkBlockStatus | null; device?: Pick<Device, 'id' | 'hostname' | 'state'> }) {
+  const auth = useAuth();
+  if (!status) return <NotReported title="Bloqueio de rede" what="o bloqueio de rede" />;
+  const state = nbState(status.state);
+  const mode = typeof status.mode === 'string' ? status.mode : undefined;
+  const audit = mode === 'audit';
+  const stale = status.state === 'stale';
+  const hasError = status.state === 'error';
+  const lastError = typeof status.lastError === 'string' && status.lastError ? status.lastError : null;
+  const overriddenIds = listOf(status.overriddenEntries);
+  const packets = audit
+    ? sumCounters(status.wouldBlockPolicy, status.wouldBlockDynamic, status.wouldBlockDomain)
+    : sumCounters(status.blockedPolicy, status.blockedDynamic, status.blockedDomain);
+  const perOrigin = (policy: unknown, dynamic: unknown, domain: unknown) => [count(policy), count(dynamic), count(domain)];
+  const [pPolicy, pDynamic, pDomain] = audit
+    ? perOrigin(status.wouldBlockPolicy, status.wouldBlockDynamic, status.wouldBlockDomain)
+    : perOrigin(status.blockedPolicy, status.blockedDynamic, status.blockedDomain);
+  const packetWord = audit ? 'seriam bloqueados' : 'bloqueados';
+  const refused = refusedOf(status);
+  const recent = recentOf(status);
+  const canAct = !!device && auth.can('responder');
+  const active = device?.state === 'active';
+  const blockWhy = networkBlockUnavailable(status, 'block');
+  const unblockOffered = canAct && networkBlockUnavailable(status, 'unblock') === null;
+  return (
+    <Card
+      title="Bloqueio de rede"
+      actions={
+        <span className="badge-row">
+          {mode ? <Badge tone={mode === 'enforce' ? 'success' : 'info'}>{lbl(NETWORK_BLOCK_MODE_LABEL, mode)}</Badge> : null}
+          {state ? <Badge tone={state[1]}>{state[0]}</Badge> : null}
+        </span>
+      }
+    >
+      <Warnings
+        items={[
+          stale && (
+            <>
+              <strong>Estado desatualizado</strong>: o agente parou de relatar o bloqueio de rede. O que está imposto pode não valer mais.
+            </>
+          ),
+          hasError && (
+            <>
+              <strong>Erro no bloqueio de rede</strong>
+              {lastError ? (
+                <>
+                  : <Mono>{lastError}</Mono>
+                </>
+              ) : (
+                '.'
+              )}
+            </>
+          ),
+          !hasError && lastError && (
+            <>
+              Último erro: <Mono>{lastError}</Mono>
+            </>
+          ),
+          status.state === 'unavailable' && 'O agente não publicou o estado do bloqueio de rede neste host.',
+          overriddenIds.length > 0 && (
+            <>
+              <strong>Entradas da política ignoradas pelo agente</strong> (tocam redes protegidas):{' '}
+              {overriddenIds.map((id, i) => (
+                <span key={id}>
+                  {i > 0 ? ', ' : ''}
+                  <Mono>{id}</Mono>
+                </span>
+              ))}
+              .
+            </>
+          ),
+        ]}
+      />
+      {packets !== null ? (
+        <p className="hc-lead">
+          {formatNumber(packets)} pacotes {packetWord}
+          {when(status.countersSince) !== null ? (
+            <>
+              {' '}
+              desde <Time value={when(status.countersSince)} />
+            </>
+          ) : null}
+          {audit ? <span className="muted small"> (auditoria: nada é impedido, só contado)</span> : null}
+        </p>
+      ) : null}
+      <KnownFacts
+        items={[
+          ['Modo do bloqueio dinâmico', lbl(NETWORK_BLOCK_MODE_LABEL, typeof status.dynamicMode === 'string' ? status.dynamicMode : undefined)],
+          ['Endereços e redes da política', count(status.addresses)],
+          ['Domínios da política', count(status.domains)],
+          ['Entradas vencidas', count(status.expired)],
+          ['Entradas ignoradas (redes protegidas)', count(status.overridden)],
+          ['Entradas dinâmicas (detecção e console)', count(status.dynamic)],
+          ['Endereços resolvidos de domínios', count(status.resolved)],
+          ['Reimposições', num(status.reimposed) ? count(status.reimposed) : null],
+          ['Filtros WFP (Windows)', count(status.filters)],
+          ['Faixas só reportadas, em auditoria (Windows)', count(status.audited)],
+          [`Pacotes ${packetWord} pela política`, pPolicy],
+          [`Pacotes ${packetWord} por detecção`, pDynamic],
+          [`Pacotes ${packetWord} por domínio`, pDomain],
+          [
+            'Pedidos recusados',
+            refused.length ? (
+              <ul className="host-ctl-warnings">
+                {refused.map(([reason, n]) => (
+                  <li key={reason}>
+                    {refusedLabel(reason)}: {formatNumber(n)}
+                  </li>
+                ))}
+              </ul>
+            ) : null,
+          ],
+          ['Atualizado em', updated(status.updatedAt)],
+        ]}
+      />
+      {recent.length ? (
+        <div className="table-wrap">
+          <CardTable className="table table-compact">
+            <caption>
+              {audit ? 'Entradas recentes (em auditoria, só contadas)' : 'Bloqueios recentes'}
+              <Truncated value={status.recentTruncated} />
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">IP</th>
+                <th scope="col">Origem</th>
+                <th scope="col">Fonte</th>
+                <th scope="col">Vence em</th>
+                <th scope="col">Detecção</th>
+                {unblockOffered ? (
+                  <th scope="col">
+                    <span className="sr-only">Ações</span>
+                  </th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody>
+              {recent.map((r, i) => (
+                <tr key={`${r.ip}-${i}`}>
+                  <td>
+                    <Mono>{r.ip}</Mono>
+                  </td>
+                  <td>{typeof r.origin === 'string' && r.origin ? (NB_ORIGIN_LABEL[r.origin] ?? r.origin) : '—'}</td>
+                  <td>{typeof r.source === 'string' && r.source ? r.source : '—'}</td>
+                  <td>{updated(r.expiresAt) ?? '—'}</td>
+                  <td>{typeof r.detection === 'string' && r.detection ? <Mono>{r.detection}</Mono> : '—'}</td>
+                  {unblockOffered ? (
+                    <td>
+                      <NetworkBlockButton
+                        deviceId={device.id}
+                        hostname={device.hostname}
+                        op="unblock"
+                        status={status}
+                        ips={[r.ip as string]}
+                        active={active}
+                        small
+                        label="Desbloquear"
+                      />
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </CardTable>
+        </div>
+      ) : null}
+      {device ? (
+        <div className="stack-tight">
+          {!auth.can('responder') ? (
+            <p className="muted small">{roleHint('responder')} para bloquear ou desbloquear IPs.</p>
+          ) : blockWhy ? (
+            <p className="muted small" role="note">
+              {blockWhy}
+            </p>
+          ) : (
+            <div className="button-row">
+              <NetworkBlockButton
+                deviceId={device.id}
+                hostname={device.hostname}
+                op="block"
+                status={status}
+                active={active}
+              />
+            </div>
+          )}
+        </div>
+      ) : null}
+      <TechDetails>
+        <KnownFacts
+          items={[
+            ['Revisão da política', status.rev ? <Mono>{status.rev}</Mono> : null],
+            ['Contadores desde', updated(status.countersSince)],
+            ['Operações aceitas pela console', listOf(status.consoleActions).join(', ') || null],
+          ]}
+        />
+      </TechDetails>
+    </Card>
+  );
+}
+
 // ------------------------------------------------------------------ disk encryption
 
 function escrowOf(v: DiskVolume): boolean | null {
@@ -539,7 +788,8 @@ export function HostProtectionSummary({ status }: { status: Record<string, unkno
   const disk = section<DiskEncryptionStatus>(status ?? null, 'diskEncryption');
   const usb = section<DeviceControlStatus>(status ?? null, 'deviceControl');
   const fw = section<FirewallPolicyStatus>(status ?? null, 'firewallPolicy');
-  if (!disk && !usb && !fw) return null;
+  const nb = section<NetworkBlockStatus>(status ?? null, 'networkBlock');
+  if (!disk && !usb && !fw && !nb) return null;
   const blocked = usb ? num(usb.blocked) : null;
   const items: ReactNode[] = [];
   if (disk) {
@@ -566,6 +816,14 @@ export function HostProtectionSummary({ status }: { status: Record<string, unkno
       </span>,
     );
   }
+  if (nb) {
+    const shown = nbState(nb.state) ?? (['Sem estado', 'neutral'] as [string, Tone]);
+    items.push(
+      <span key="nb">
+        Bloqueio de rede <Badge tone={shown[1]}>{shown[0]}</Badge>
+      </span>,
+    );
+  }
   return (
     <span className="hc-summary">
       {items}
@@ -589,6 +847,7 @@ export function DeviceHostControlsTab({ device }: { device: Device }) {
     <>
       <DeviceControlSection status={usb} seen={usb ? <HostPeripherals deviceId={device.id} /> : null} />
       <FirewallSection status={section<FirewallPolicyStatus>(status, 'firewallPolicy')} />
+      <NetworkBlockSection status={section<NetworkBlockStatus>(status, 'networkBlock')} device={device} />
       <DiskEncryptionSection status={disk} />
       {keys ? <RecoveryKeysCard deviceId={device.id} hostname={device.hostname} /> : null}
     </>

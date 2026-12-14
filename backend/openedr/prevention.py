@@ -45,6 +45,10 @@ PREVENTION_FLAGS = (
     "isolation.auto_enabled",
     # Automatic containment of one container (``response.container_isolation_enabled`` alone is the audit mode).
     "response.container_isolation_enforce",
+    # Resposta de rede das regras (contrato do agente bloqueio-rede.md §2.1): bloquear o IP remoto e isolar a rede do
+    # processo; ``_enabled`` sozinha é a auditoria.
+    "response.network_block_enforce",
+    "response.process_isolation_enforce",
 )
 # Contract §4: only schema names (``[a-z0-9._-]``) go in the lists; a few unknown ones are kept (the list may grow).
 _FLAG_NAME = re.compile(r"^[a-z0-9._-]{1,64}$")

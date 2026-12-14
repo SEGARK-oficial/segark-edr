@@ -832,6 +832,8 @@ POLICY_TYPES = (
     "device_control",
     "firewall",
     "disk_encryption",
+    # Bloqueio de rede por IOC (migração 0074, contrato do agente bloqueio-rede.md).
+    "network_block",
 )
 TARGET_TYPES = ("all", "device", "group", "tag")
 
@@ -847,7 +849,7 @@ class Policy(Base):
     __table_args__ = (
         CheckConstraint(
             "type in ('threat_protection','data_collection','exclusions','isolation','file_integrity',"
-            "'device_control','firewall','disk_encryption')",
+            "'device_control','firewall','disk_encryption','network_block')",
             name="ck_policy_type",
         ),
         CheckConstraint("device_type in ('server','workstation')", name="ck_policy_device_type"),

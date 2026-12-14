@@ -43,12 +43,13 @@ export const ALERT_SOURCE_LABEL: Record<string, string> = {
 };
 
 /** Alert categories (`category` of GET /api/alerts). */
-export const ALERT_CATEGORIES = ['agent_tamper', 'device_control', 'disk_encryption', 'firewall'] as const;
+export const ALERT_CATEGORIES = ['agent_tamper', 'device_control', 'disk_encryption', 'firewall', 'network_block'] as const;
 export const ALERT_CATEGORY_LABEL: Record<string, string> = {
   agent_tamper: 'Adulteração do agente',
   device_control: 'Controle de dispositivos',
   disk_encryption: 'Criptografia de disco',
   firewall: 'Firewall',
+  network_block: 'Bloqueio de rede',
 };
 
 /** Events of the host-control policies (`action` / `event_type` of the device_control and disk_encryption feeds). */
@@ -362,6 +363,10 @@ export function actionLabel(appId: string, kind: string, payload?: Record<string
     case 'ISOLATION/ContainerIsolation':
       if (payload && typeof payload.enabled === 'boolean') return payload.enabled ? 'Isolar contêiner' : 'Liberar contêiner';
       return 'Isolamento de contêiner';
+    case 'ISOLATION/NetworkBlock':
+      if (payload && payload.op === 'block') return 'Bloquear IP';
+      if (payload && payload.op === 'unblock') return 'Desbloquear IP';
+      return 'Bloqueio de IP';
     case 'LiveQuery/LiveQuery':
       return 'LiveQuery (SQL)';
     case 'AV/ScanNow':

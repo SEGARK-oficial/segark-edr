@@ -905,6 +905,31 @@ describe('Dispositivo: prevenção efetiva e pânicos do agente', () => {
     expect(within(checks).getByText('Serviços estáveis')).toBeInTheDocument();
   });
 
+  it('the network response flags held back without the acceptance have their own names', async () => {
+    installFetch([
+      ...sessionRoutes('viewer'),
+      ...deviceRoutes(
+        deviceFixture({
+          prevention: {
+            state: 'requested_without_opt_in',
+            source: 'agent',
+            opt_in: false,
+            requested: ['response.network_block_enforce', 'response.process_isolation_enforce'],
+            suppressed: ['response.network_block_enforce', 'response.process_isolation_enforce'],
+            forced_by_package: null,
+            policy_rev: '8-abc',
+            applied: true,
+          },
+        } as object),
+      ),
+    ]);
+    renderApp('/devices/d1');
+    const summary = await screen.findByRole('region', { name: 'Identificação e estado' });
+    expect(within(summary).getByText(/bloqueio do IP remoto pelas regras/)).toBeInTheDocument();
+    expect(within(summary).getByText(/isolamento de rede do processo pelas regras/)).toBeInTheDocument();
+    expect(within(summary).queryByText(/response\.network_block_enforce/)).not.toBeInTheDocument();
+  });
+
   it('no prevention field (Windows, older platform): no row', async () => {
     installFetch([...sessionRoutes('viewer'), ...deviceRoutes(deviceFixture({ prevention: null } as object))]);
     renderApp('/devices/d1');

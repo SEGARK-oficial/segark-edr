@@ -30,6 +30,7 @@ import {
 } from './content';
 import { DIRECTION_LABEL, REQUIREMENT_FALLBACK } from './policyLabels';
 import { DeviceCategoryDefaults, DeviceExceptions, FirewallRulesList, LocalizedMessages } from './controlFields';
+import { NetworkBlockEntries } from './NetworkBlockEntries';
 import { ScheduledQueriesEditor } from './ScheduledQueriesEditor';
 
 export interface FieldRowProps {
@@ -66,6 +67,7 @@ const COMPOSITE = new Set<FieldMeta['type']>([
   'device_exceptions',
   'device_category_defaults',
   'firewall_rules_list',
+  'network_block_entries',
   'localized_messages',
 ]);
 
@@ -219,6 +221,9 @@ export function FieldRow({
       break;
     case 'firewall_rules_list':
       control = <FirewallRulesList field={field} value={value} set={set} disabled={disabled} />;
+      break;
+    case 'network_block_entries':
+      control = <NetworkBlockEntries field={field} value={value} set={set} disabled={disabled} />;
       break;
     case 'localized_messages':
       control = <LocalizedMessages field={field} value={value} set={set} disabled={disabled} />;

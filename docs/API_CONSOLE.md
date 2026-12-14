@@ -94,6 +94,10 @@ state_changed_at, last_pop_failure, last_pop_failure_at, components {machine_id,
 Action catalog (`app_id`/`kind` → payload): `ISOLATION/Isolation {enabled}`,
 `ISOLATION/ContainerIsolation {containerId, enabled, exclusions?, expiresAt?}` (one container's network; Linux agents
 that announce `containerIsolation`, 400/409 `container_isolation_unsupported` otherwise; docs/features/container-isolation.md),
+`ISOLATION/NetworkBlock {op: block|unblock, ips[1..32], ttlSecs?: 60..2592000 (block only), reason?}` (responder;
+only for a host whose `<networkBlock consoleActions>` announces the op with the policy on, 409
+`network_block_unavailable` otherwise; the platform fills `reason` from the action reason;
+docs/features/bloqueio-de-rede.md §3),
 `LiveQuery/LiveQuery {sql, queryId?}`, `AV/ScanNow {…}`, `AV/ThreatClear {…}`,
 `AV/QuarantineRestore|QuarantineDelete {quarantineId}` (four eyes when the tenant requires a second
 administrator, `policy_settings.require_second_approval`, off by default), `CORE/RunCommands

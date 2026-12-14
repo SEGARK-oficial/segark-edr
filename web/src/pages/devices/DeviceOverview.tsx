@@ -56,6 +56,8 @@ const PREVENTION_FLAG_LABEL: Record<string, string> = {
   'onaccess.process_termination': 'encerramento pelo on-access',
   'isolation.auto_enabled': 'isolamento automático',
   'response.container_isolation_enforce': 'isolamento automático de contêiner',
+  'response.network_block_enforce': 'bloqueio do IP remoto pelas regras',
+  'response.process_isolation_enforce': 'isolamento de rede do processo pelas regras',
 };
 
 /** Agent contract docs/contratos/prevencao-opt-in.md §3.4: whether prevention is in effect on the host. */

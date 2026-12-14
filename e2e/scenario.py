@@ -627,12 +627,13 @@ def main() -> int:
     rev = (synced or {}).get("desired", {}).get("rev")
     applied_flags = [e for e in control_log() if e.get("event") == "policy_apply" and e.get("rev") == rev]
     check(
-        "base policies (8 server types, 7 workstation types) signed and applied by the agent (a Linux server); "
+        "base policies (9 server types, 8 workstation types) signed and applied by the agent (a Linux server); "
         "the signed flags reached the sensor stand-in",
-        # 8 tipos para servidor e 7 para estação (FIM só em servidor); os de controle (device_control, firewall,
-        # disk_encryption) têm base desligada/auditoria e só viram chunk para agentes que os anunciam
-        len(bases) == 8
-        and len(all_bases) == 15
+        # 9 tipos para servidor e 8 para estação (FIM só em servidor); os de controle (device_control, firewall,
+        # disk_encryption) e o bloqueio de rede (network_block) têm base desligada/auditoria e só viram chunk para
+        # agentes que os anunciam
+        len(bases) == 9
+        and len(all_bases) == 17
         and bool(synced)
         and all(t["policy"] and t["policy"]["is_base"] for t in eff["types"])
         # the kinds a Linux server's base policies must carry; newer chunk kinds (ransomguard, behavior, tls_pins…)

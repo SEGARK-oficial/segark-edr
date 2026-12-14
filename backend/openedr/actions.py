@@ -19,6 +19,7 @@ an action the agent would reject as malformed.
 import ipaddress
 import json
 import re
+import unicodedata
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -40,6 +41,7 @@ from openedr.models import (
     Device,
     IsolationState,
 )
+from openedr.policy.network_block import never_blockable, parse_net
 from openedr.policy.schemas import valid_spki_pin
 from openedr.settings import get_settings
 from openedr.timeutil import to_utc, utc_now
@@ -168,6 +170,78 @@ class ContainerIsolationPayload(_Strict):
         if self.expires_at > now + int(ISOLATION_EXPIRY_MAX.total_seconds()):
             raise ValueError("expiresAt must be at most 30 days ahead")
         return self
+
+
+# Bloqueio de IP pela console (contrato do agente ``docs/contratos/bloqueio-rede.md`` §2.2; assinador
+# signer/src/actions.rs ``validate_network_block``): ``{op, ips, ttlSecs?, reason?}``, estrito. Vai só a um agente que
+# anuncia a operação em ``<networkBlock consoleActions>`` com a política ligada (:func:`network_block_ready`).
+NETWORK_BLOCK_MAX_IPS = 32
+NETWORK_BLOCK_TTL_SECS = (60, 2_592_000)
+NETWORK_BLOCK_DEFAULT_TTL_SECS = 86_400  # o agente sem ``ttlSecs``
+NETWORK_BLOCK_MAX_REASON = 128
+
+
+def _host_ip_error(value: Any, block: bool) -> str | None:
+    """Um endereço de host IPv4/IPv6 (sem CIDR, sem zona). Para bloquear, nunca um que o agente recusaria sempre
+    (0.0.0.0/8, 240.0.0.0/4, loopback, multicast, link-local: ``never_blockable``)."""
+    if not isinstance(value, str) or not value or len(value) > 45 or "%" in value or "/" in value:
+        return "not a host IP address"
+    net = parse_net(value)
+    if net is None:
+        return "not a host IP address"
+    if block and never_blockable(net):
+        return "never blockable (0.0.0.0/8, 240.0.0.0/4, loopback, multicast or link-local)"
+    return None
+
+
+class NetworkBlockPayload(_Strict):
+    """O payload da ação ``NetworkBlock``: ``op`` ``block``|``unblock``, 1 a 32 IPs de host sem repetição, ``ttlSecs``
+    só no ``block`` (60 s a 30 dias; ausente = 24 h no agente) e ``reason`` (até 128 caracteres sem controle, a
+    plataforma o preenche com o motivo da ação)."""
+
+    op: Literal["block", "unblock"]
+    ips: list[str] = Field(min_length=1, max_length=NETWORK_BLOCK_MAX_IPS)
+    ttl_secs: int | None = Field(default=None, strict=True, ge=NETWORK_BLOCK_TTL_SECS[0], le=NETWORK_BLOCK_TTL_SECS[1])
+    reason: str | None = Field(default=None, min_length=1, max_length=NETWORK_BLOCK_MAX_REASON)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str | None) -> str | None:
+        if value is not None and any(unicodedata.category(c) == "Cc" for c in value):
+            raise ValueError("reason must not contain control characters")
+        return value
+
+    @model_validator(mode="after")
+    def _ips(self) -> "NetworkBlockPayload":
+        for ip in self.ips:
+            if (why := _host_ip_error(ip, self.op == "block")) is not None:
+                raise ValueError(f"ips {str(ip)[:64]!r}: {why}")
+        if len({parse_net(ip) for ip in self.ips}) != len(self.ips):  # IPv4 mapeado = o mesmo host
+            raise ValueError("ips: repeated address")
+        if self.op == "unblock" and self.ttl_secs is not None:
+            raise ValueError("ttlSecs only applies to op=block")
+        return self
+
+
+def network_block_reason(text: str) -> str | None:
+    """O motivo da ação como ``reason`` do payload: controles viram espaço, espaços colapsados, até 128 caracteres."""
+    cleaned = " ".join("".join(" " if unicodedata.category(c) == "Cc" else c for c in text).split())
+    return cleaned[:NETWORK_BLOCK_MAX_REASON] or None
+
+
+def network_block_ready(snapshot: dict[str, Any] | None, op: str) -> str | None:
+    """Por que o host não executa ``op`` agora (None quando executa): o agente precisa anunciar a operação em
+    ``<networkBlock consoleActions>`` e a política ``network_block`` precisa estar ligada (``audit`` ou ``enforce``)
+    e aplicada (estado diferente de ``off``/``unavailable``). Não depende do modo dinâmico (contrato §2.2)."""
+    raw = (snapshot or {}).get("networkBlock")
+    if not isinstance(raw, dict):
+        return "the agent does not report network blocking"
+    ops = raw.get("consoleActions")
+    if not isinstance(ops, list) or op not in ops:
+        return f"the agent does not run {op} from the console"
+    if raw.get("mode") not in ("audit", "enforce") or raw.get("state") in ("off", "unavailable"):
+        return "the network_block policy is off on this device"
+    return None
 
 
 class LiveQueryPayload(_Strict):
@@ -678,6 +752,10 @@ CATALOG: dict[tuple[str, str], tuple[type[BaseModel], str, bool]] = {
     # announce containerIsolation only (openedr/container_isolation.py). Responder, a reason, no second operator,
     # like the host isolation; the policy flags of the automatic containment do not gate the operator's action.
     ("ISOLATION", "ContainerIsolation"): (ContainerIsolationPayload, "responder", False),
+    # Bloquear/desbloquear IPs pela console (contrato do agente bloqueio-rede.md §2.2): quem isola o host decide
+    # (responder), com motivo e auditoria, sem segundo operador; só a um host que anuncia a operação com a política
+    # ligada (``network_block_ready``). O bloqueio expira pelo TTL e sai com ``unblock``.
+    ("ISOLATION", "NetworkBlock"): (NetworkBlockPayload, "responder", False),
     ("LiveQuery", "LiveQuery"): (LiveQueryPayload, "analyst", False),
     ("AV", "ScanNow"): (ScanNowPayload, "responder", False),
     ("AV", "ThreatClear"): (ThreatClearPayload, "responder", False),
@@ -735,6 +813,8 @@ UNAVAILABLE = {
 WINDOWS_KINDS = frozenset(
     {
         ("ISOLATION", "Isolation"),
+        # Windows e Linux: quem executa diz em <networkBlock consoleActions> (network_block_ready).
+        ("ISOLATION", "NetworkBlock"),
         ("CORE", "RunCommands"),
         ("CORE", "Cancel"),
         ("CORE", "KillProcess"),

@@ -1,6 +1,6 @@
 /**
  * Host controls of one device (docs/features/politicas-de-controle.md §3 and §5): the `deviceControl`,
- * `firewallPolicy` and `diskEncryption` keys of the device's status snapshot, and the BitLocker recovery
+ * `firewallPolicy`, `networkBlock` and `diskEncryption` keys of the device's status snapshot, and the BitLocker recovery
  * passwords the platform keeps.
  *
  * The gateway converts `"true"`/`"false"` to booleans and integers to numbers (§3); an older gateway keeps the
@@ -63,6 +63,53 @@ export interface FirewallPolicyStatus {
   hits?: FirewallHit[];
   /** The gateway keeps at most 64 children. */
   hitsTruncated?: Attr;
+  [key: string]: unknown;
+}
+
+/** One of the newest blocks the agent keeps (`recent`, at most 16). */
+export interface NetworkBlockRecent {
+  ip?: string;
+  /** `dynamic` (detection), `domain`, `console` or `other`. */
+  origin?: string;
+  source?: string;
+  expiresAt?: Attr;
+  detection?: string;
+  [key: string]: unknown;
+}
+
+/** The `networkBlock` key of the status: the "Bloqueio de rede" policy and what the agent did with it. */
+export interface NetworkBlockStatus {
+  state?: string;
+  mode?: string;
+  dynamicMode?: string;
+  rev?: string;
+  addresses?: Attr;
+  domains?: Attr;
+  expired?: Attr;
+  overridden?: Attr;
+  dynamic?: Attr;
+  resolved?: Attr;
+  reimposed?: Attr;
+  /** Windows only (WFP filters; ranges are only reported in audit). */
+  filters?: Attr;
+  audited?: Attr;
+  /** Ids of the policy entries the agent ignored because they touch protected networks (list or comma text). */
+  overriddenEntries?: string[] | string;
+  blockedPolicy?: Attr;
+  blockedDynamic?: Attr;
+  blockedDomain?: Attr;
+  wouldBlockPolicy?: Attr;
+  wouldBlockDynamic?: Attr;
+  wouldBlockDomain?: Attr;
+  /** Dynamic requests refused, by reason. */
+  refused?: Record<string, Attr>;
+  countersSince?: Attr;
+  updatedAt?: Attr;
+  lastError?: string;
+  /** What the agent runs from the console (`block`, `unblock`); a list or comma text. */
+  consoleActions?: string[] | string;
+  recent?: NetworkBlockRecent[];
+  recentTruncated?: Attr;
   [key: string]: unknown;
 }
 
@@ -194,10 +241,13 @@ export function num(value: unknown): number | null {
   return null;
 }
 
-/** `updatedAt`/`countersSince`: Unix seconds (number or text) or an ISO time. */
+/**
+ * `updatedAt`/`countersSince`: Unix seconds (number or text) or an ISO time, as `<Time>` takes them (a number is
+ * seconds there too). Before, the seconds went multiplied by 1000 and a numeric time showed a year near 58000.
+ */
 export function when(value: unknown): string | number | null {
   const n = num(value);
-  if (n !== null) return n > 0 ? n * 1000 : null;
+  if (n !== null) return n > 0 ? n : null;
   return typeof value === 'string' && value ? value : null;
 }
 
