@@ -342,7 +342,7 @@ def test_self_heal_and_tamper_alerts_have_their_titles_severities_and_keys():
     for a in out.values():
         by_policy.setdefault(a["policy_id"], []).append(a)
     healed = by_policy["SENSOR-SELF-HEALED"][0]
-    assert (healed["severity"], healed["mitre"], healed["group_key"]) == ("medium", ["T1562.001"], "SENSOR-SELF-HEALED")
+    assert (healed["severity"], healed["mitre"], healed["group_key"]) == ("medium", ["T1685"], "SENSOR-SELF-HEALED")
     assert healed["title"] == "Agente reparado automaticamente (2 arquivo(s))"
     assert healed["external_id"] == f"SENSOR-SELF-HEALED:3.2.0:7:{at // 86400}"
     s = healed["summary"]

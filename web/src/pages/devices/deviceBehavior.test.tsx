@@ -137,6 +137,7 @@ describe('Dispositivo: motor comportamental (modo sombra)', () => {
                 rulesOverrideStale: '0',
                 packSource: 'channel',
                 packSequence: '7',
+                packWeights: '0123456789ab',
                 packSwaps: '2',
                 packRefused: '1',
                 packFallbacks: '0',
@@ -168,6 +169,8 @@ describe('Dispositivo: motor comportamental (modo sombra)', () => {
     expect(screen.getByText('1, 2, 3 (recebe a v3)')).toBeInTheDocument();
     expect(screen.getByText('Canal de conteúdo assinado (sequência 7)')).toBeInTheDocument();
     expect(screen.getByText('below_floor')).toBeInTheDocument();
+    expect(screen.getByText('0123456789ab')).toBeInTheDocument();
+    expect(screen.getByText('Pesos das marcas')).toBeInTheDocument();
     expect(screen.getByText('4 / 1 / 3 / 0')).toBeInTheDocument();
     expect(screen.getByText('PID reaproveitado: 1')).toBeInTheDocument();
   });
@@ -182,6 +185,7 @@ describe('Dispositivo: motor comportamental (modo sombra)', () => {
     renderApp('/devices/d1?tab=events');
     expect(await screen.findByText('1, 2 (recebe a v2, sem resposta)')).toBeInTheDocument();
     expect(screen.queryByText(/^Trava (ligada|desligada)/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Pesos das marcas')).not.toBeInTheDocument(); // pacote sem pesos: linha omitida
   });
 
   it('says when the engine has not reported and when the data lake is down', async () => {

@@ -761,7 +761,7 @@ describe('Detecções', () => {
         title: 'Sensor parando (systemctl stop ou desligamento)',
         severity: 'high',
         policy_id: 'SENSOR-STOPPING',
-        mitre: ['T1562.001'],
+        mitre: ['T1685'],
         summary: { sender_comm: 'systemd', sender_pid: '1', sender_uid: '0', via_systemd: 'true' },
       }),
       notes: [],
@@ -773,7 +773,7 @@ describe('Detecções', () => {
         title: 'Integridade do agente violada (1 arquivo(s))',
         severity: 'high',
         policy_id: 'SENSOR-TAMPER-INTEGRITY',
-        mitre: ['T1562.001'],
+        mitre: ['T1685'],
         summary: {
           manifest_version: '3.1.0-dev.7',
           deviations: '1',

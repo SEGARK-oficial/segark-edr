@@ -1,8 +1,9 @@
 """Scheduled queries: the agents' default packs and the ``telemetry_pack`` chunk the platform builds from them.
 
 ``data/agent_default_pack.json`` is the Linux agent's ``crates/linux/10_remote_actions_and_telemetry_pipeline/packs/
-default-pack.json`` (repository ``segark-edr-agent``, commit 3fda48b) vendored unchanged: 109 Linux queries in the
-agent's own pack format (``openedr-pack/1``; see "Format name" below), every id ``linux/<name>``.
+default-pack.json`` (repository ``segark-edr-agent``, the ATT&CK v20.1 migration at 44701b5, sha256 9971cffb…)
+vendored unchanged: 110 Linux queries in the agent's own pack format (``openedr-pack/1``; see "Format name" below),
+every id ``linux/<name>``, their ``mitre`` in ATT&CK v20.1 (the editor's catalog normalizes an older pack's ids).
 ``data/agent_default_pack_windows.json`` is the Windows agent's
 ``crates/windows/22_live_query/packs/default-pack-windows.json`` vendored unchanged: 12 queries named
 ``windows_*`` (the two packs' names are disjoint). A ``telemetry_pack`` chunk REPLACES the pack the agent
@@ -53,6 +54,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from openedr import attack
 
 # The pack format name. FORMAT is what the platform emits to an agent that announces it (``<policy packFormat>``);
 # LEGACY_FORMAT (the name before the agent rename to OpenEDR) is what every agent built before the rename reads,
@@ -275,7 +278,8 @@ def _catalog_entry(q: dict[str, Any], os_name: str) -> dict[str, Any]:
         "snapshot": q["snapshot"],
         "cost": q.get("cost"),
         "privilege": q.get("privilege"),
-        "mitre": q.get("mitre") or [],
+        # the agent's pack cites the ATT&CK it speaks; the editor shows v20.1 like the rest of the console
+        "mitre": attack.canonical_list(q.get("mitre") or []),
         "sql": q["sql"],
         "platform": os_name,
     }

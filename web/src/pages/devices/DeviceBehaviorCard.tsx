@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   behaviorApi,
   type BehaviorChain,
@@ -13,7 +13,7 @@ import { Badge, Card, Field, KeyValue, Loadable, Mono, SeverityBadge, Time } fro
 import { useAsync } from '../../hooks/useAsync';
 import { formatBytes, formatNumber } from '../../lib/format';
 import { confidenceText } from '../../lib/labels';
-import { mitreName } from '../../lib/mitre';
+import { mitreCanonical, mitreName, mitreTitle, tacticName } from '../../lib/mitre';
 
 /**
  * Motor comportamental em modo sombra (agent contract docs/contratos/comportamental.md): the device's observations
@@ -58,6 +58,10 @@ const KIND_LABEL: Record<string, string> = {
   auth: 'Autenticação',
   script: 'Script',
   signal: 'Sinal de outro motor',
+  process_fork: 'Processo criado por fork',
+  os_event: 'Evento do sistema',
+  mount: 'Montagem',
+  file_setattr: 'Dono ou data de arquivo alterados',
 };
 const DAYS = [1, 7, 30, 90];
 
@@ -66,9 +70,11 @@ function severityOf(s: BehaviorSeverity): string {
   return s === 'info' ? 'informational' : s || 'unknown';
 }
 
-function Technique({ id }: { id: string }) {
+/** The technique in ATT&CK v20.1 (an agent on v18.1 sends ids v19 revoked: the tooltip says which one). */
+function Technique({ id: received }: { id: string }) {
+  const id = mitreCanonical(received);
   const name = mitreName(id);
-  return <span title={name ?? undefined}>{name ? `${id} · ${name}` : id}</span>;
+  return <span title={mitreTitle(id, id === received ? [] : [received])}>{name ? `${id} · ${name}` : id}</span>;
 }
 
 const PACK_SOURCE_LABEL: Record<string, string> = { builtin: 'Embutido no agente', channel: 'Canal de conteúdo assinado' };
@@ -127,6 +133,8 @@ export function EngineHealth({ engine, versions, sent }: { engine: BehaviorEngin
         ['Modo efetivo', engine.mode ? MODE_LABEL[engine.mode] ?? engine.mode : null],
         ['Modo da política', engine.policyMode ? MODE_LABEL[engine.policyMode] ?? engine.policyMode : null],
         ['Pacote de regras', engine.pack ? <Mono>{engine.pack}</Mono> : null],
+        // pesos medidos das marcas (weights.json do pacote): sem tabela, a linha nem aparece
+        ...(engine.packWeights ? ([['Pesos das marcas', <Mono key="w">{engine.packWeights}</Mono>]] as [string, ReactNode][]) : []),
         ['Regras carregadas / desligadas', engine.rulesLoaded !== undefined ? `${n(engine.rulesLoaded)} / ${n(engine.rulesDisabled ?? '0')}` : null],
         ['Ids desligados que o pacote não tem', n(engine.rulesDisabledUnknown)],
         ['Observações emitidas / descartadas (teto 60/min)', engine.observations !== undefined ? `${n(engine.observations)} / ${n(engine.observationsDropped ?? '0')}` : null],
@@ -255,7 +263,16 @@ function ObservationRow({ o }: { o: BehaviorObservation }) {
       </td>
       <td>
         {o.mitre.length ? o.mitre.map((t) => <div key={t}><Technique id={t} /></div>) : '—'}
-        {o.mitre_tactics.length ? <div className="cell-sub">{o.mitre_tactics.join(', ')}</div> : null}
+        {o.mitre_tactics.length ? (
+          <div className="cell-sub">
+            {o.mitre_tactics.map((t, i) => (
+              <span key={t} title={tacticName(t) ?? undefined}>
+                {i ? ', ' : ''}
+                {t}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </td>
       <td>
         <details>

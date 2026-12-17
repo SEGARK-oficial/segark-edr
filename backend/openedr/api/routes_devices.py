@@ -11,8 +11,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import BigInteger, ColumnElement, Select, and_, case, cast, func, literal, not_, or_, select, true
 from sqlalchemy.orm import Session
 
-from openedr import alerts as alert_rules
 from openedr import (
+    agent_updates,
     audit,
     container_isolation,
     deregistration,
@@ -26,6 +26,7 @@ from openedr import (
     second_approval,
     terminal,
 )
+from openedr import alerts as alert_rules
 from openedr import presence as presence_rows
 from openedr.actions import (
     OPERATOR_KINDS,
@@ -852,11 +853,17 @@ def get_device(
 ) -> dict[str, Any]:
     device = tenant_device(db, principal, device_id)
     status = _update_rows(db, principal.tenant_id, [device.id]).get(device.id)
+    upd = update_view(device, status, update_targets(db, principal.tenant_id), detail=True)
+    # The ``behavior-rules`` channel for a Linux host: its announced scale, the pack its ring offers and why a newer
+    # one is held back (agent_updates.rules_delivery). Absent without a pack of the channel or on Windows.
+    rules = agent_updates.rules_delivery(db, device)
+    if rules is not None:
+        upd["behavior_rules"] = rules
     return device_view(
         device,
         detail=True,
         open_alerts=_device_alert_summary(db, device),
-        update=update_view(device, status, update_targets(db, principal.tenant_id), detail=True),
+        update=upd,
         seen=db.get(DevicePresence, device.id),
         fim_expected=device.id in device_health.fim_expected_ids(db, [device.id]),
         feeds_published=device_health.published_feeds(db),

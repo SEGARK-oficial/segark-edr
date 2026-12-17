@@ -135,6 +135,13 @@ export const SILENCE_OUTCOME_LABEL: Record<string, string> = {
   tamper_reported: 'Voltou e relatou adulteração do agente',
   device_removed: 'Dispositivo retirado durante o silêncio',
 };
+/** The boot_id check of a host shutdown (summary.shutdown_check of SENSOR-SILENCED, openedr/silence.py). */
+export const SHUTDOWN_CHECK_LABEL: Record<string, string> = {
+  rebooted: 'Confirmado: o host reiniciou (boot_id mudou)',
+  forged: 'Forjado: o host não reiniciou (mesmo boot_id)',
+  unverified: 'Não confirmado (sem boot_id para comparar)',
+  device_removed: 'Dispositivo retirado antes da conferência',
+};
 
 /**
  * The rule's confidence, kept apart from the severity: only shadow observations and L2/W2 alerts carry one

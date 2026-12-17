@@ -188,6 +188,11 @@ ghost write). With the token, such a write is harmless: the resend is not stored
   or `process_anomaly` into alerts, in the transaction that acknowledges the batch: a redelivered
   batch never duplicates an alert. Severity, MITRE techniques, process context and the agent's
   incident grouping (`incident_id`/`alert_group_id` → `group_key`) come from the row.
+* ATT&CK: the platform speaks Enterprise v20.1 (`openedr/attack.py`, table generated from MITRE's STIX bundle). The
+  alert's techniques are normalized at ingestion (an id v19 revoked, from an agent still on v18.1, becomes its
+  successor: `T1562.001` → `T1685`), so filters, facets and the dashboard count one technique across a mixed fleet;
+  the id as received stays in the data lake, in the alert's `raw` and in `summary.mitre_received`. Deploy the
+  platform before the agents that emit v20.1 (`docs/AGENT_FEEDS.md` §5.1).
 * Triage: status `new → in_progress → resolved | false_positive` (closing needs a resolution,
   reopening clears it), assignee from the same tenant, notes, history, audit; bulk updates.
 * Search (`/api/search/events`): per feed, typed fields with operators (`eq`, `neq`, `contains`,

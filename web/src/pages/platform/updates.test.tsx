@@ -280,6 +280,39 @@ describe('Dispositivos: atualização', () => {
     expect(within(card).getByText(/rede: nenhum caminho até a plataforma/)).toBeInTheDocument();
   });
 
+  it('says which behavior-rules pack the ring offers and why a newer one is held back', async () => {
+    const rules = (behavior_rules: object) => deviceFixture({ update: { ...outdated, reported_at: '2026-10-26T16:00:05Z', behavior_rules } } as object);
+    const cases: [object, string][] = [
+      [
+        { ring: 'broad', abi: 2, offered: { sequence: 102, min_engine: 2 }, held: null },
+        'sequência 102 · escala 2',
+      ],
+      [
+        { ring: 'broad', abi: 1, offered: { sequence: 101, min_engine: 1 }, held: { sequence: 102, min_engine: 2, reason: 'agent' } },
+        'sequência 101 · a 102 pede escala 2 e este agente anuncia 1',
+      ],
+      [
+        { ring: 'broad', abi: 2, offered: null, held: { sequence: 102, min_engine: 2, reason: 'ring' } },
+        'nada ofertado (fica no pacote que tem) · a 102 pede escala 2 e outro agente do anel anuncia menos',
+      ],
+    ];
+    for (const [delivery, text] of cases) {
+      const device = rules(delivery);
+      installFetch([...sessionRoutes('viewer'), ['GET', `/api/devices/${device.id}`, () => json(200, device)]]);
+      const { unmount } = renderApp(`/devices/${device.id}?tab=diagnostics`);
+      const card = await screen.findByRole('region', { name: 'Atualização' });
+      expect(within(card).getByText('Regras comportamentais (canal)')).toBeInTheDocument();
+      expect(within(card).getByText(text)).toBeInTheDocument();
+      unmount();
+    }
+    // sem pacote do canal (ou Windows): a linha não aparece
+    const device = deviceFixture({ update: { ...outdated, reported_at: '2026-10-26T16:00:05Z' } } as object);
+    installFetch([...sessionRoutes('viewer'), ['GET', `/api/devices/${device.id}`, () => json(200, device)]]);
+    renderApp(`/devices/${device.id}?tab=diagnostics`);
+    const card = await screen.findByRole('region', { name: 'Atualização' });
+    expect(within(card).queryByText('Regras comportamentais (canal)')).not.toBeInTheDocument();
+  });
+
   it('explains a host ahead of the selection', async () => {
     const device = deviceFixture({
       update: { ...outdated, state: 'ahead', installed_version: '3.3.0', pending_version: null, last_result: 'no_change', reported_at: '2026-10-26T16:00:05Z' },

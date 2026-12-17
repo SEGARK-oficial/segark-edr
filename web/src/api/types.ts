@@ -568,6 +568,11 @@ export interface AlertSummary {
   suppressed_name?: string | null;
   /** 'true' when the agent stopped because the host was shutting down or rebooting (estado_sistema=desligando). */
   host_shutdown?: string | null;
+  /** The platform's boot_id check of a host shutdown (openedr/silence.py verify_shutdowns). */
+  shutdown_state?: "pending" | "rebooted" | "forged" | "unverified" | "device_removed" | string | null;
+  /** Host shutdown stops folded into one alert: the components (comma-separated) and how many stops. */
+  components?: string | null;
+  stops?: string | null;
   /** How many times the same tamper action was seen in its window (anti-tamper alerts), or the same rule on the
    *  processes of one chain (bash → sudo → sh), each named in `chain_repeats` (one per line). */
   occurrences?: string | null;
@@ -590,9 +595,14 @@ export interface AlertSummary {
   outcome?:
     "returned_clean" | "tamper_reported" | "device_removed" | string | null;
   tamper_reported?: string | null;
+  /** SENSOR-SILENCED after an announced host shutdown: "host_shutdown"; and the boot_id check of that shutdown. */
+  silence_reason?: string | null;
+  shutdown_check?: "rebooted" | "forged" | "unverified" | "device_removed" | string | null;
   reported?: SilenceReport[] | null;
   /** L2/W2 alert (agent contract comportamental.md §3.4): the behavioral rule promoted to alert and its chain. */
   behavior?: AlertBehavior | null;
+  /** The ATT&CK ids as the agent sent them, when the platform turned any into its v20.1 successor (`mitre`). */
+  mitre_received?: string[] | null;
 }
 
 /** `summary.behavior` of an L2/W2 alert: the rule, its confidence and the chain the platform re-validated. */
@@ -625,6 +635,9 @@ export interface SilenceReport {
   requested_by_uid: string;
   authorization_check?: string;
   device_signature?: string;
+  /** A host shutdown stop (one alert per shutdown) and its boot_id check. */
+  host_shutdown?: string;
+  shutdown_state?: string;
   evidence: "true" | "false" | string;
 }
 

@@ -6,6 +6,7 @@ them in their device status, so older agents keep working unchanged.
 
 | Platform (this repository) | Agent | Verified by |
 |---|---|---|
+| `1.5.0` | agent `3.3.0-dev.959` (`89adc9c`), signer `1.5.0` | `e2e/run.sh` with the real agent on every push to `main` |
 | `1.4.0` | agent `3.3.0-dev.933` (`c49a689`), signer `1.4.0` | `e2e/run.sh` with the real agent on every push to `main` |
 | `1.3.1` | agent `3.3.0-dev.901` (`fd32d6c`), signer `1.3.1` | `e2e/run.sh` with the real agent on every push to `main` |
 | `1.3.0` | agent `3.3.0-dev.870` (`32e3fb2`), signer `1.3.0` | `e2e/run.sh` with the real agent on every push to `main` |
@@ -32,7 +33,16 @@ them in their device status, so older agents keep working unchanged.
 | RansomGuard chunk, `ransomware_*` events, rollback/release actions | `policy/{ransomguard,types,compiler}.py`, `gateway/app.py`, `alerts.py`, `api/routes_policies.py`; `docs/features/ransomguard.md` |
 | Motor comportamental em sombra: chunk `behavior`, `av_events` `behavior_observation`, `behavior_chain`, `<behavior/>` (agent `docs/contratos/comportamental.md`) | `policy/{behavior,types,schemas,compiler}.py`, `behavior.py`, `gateway/{app,status_xml}.py`, `alerts.py`, `api/routes_behavior.py`, `datalake/migrations/0012`, signer (`sensor_wire::behavior`); `docs/features/motor-comportamental.md` |
 | Update catalog (`X-Content-Signature`) and packages | `backend/openedr/updates.py`, signer image |
+| ATT&CK ids of the detections (`mitre`, `mitre_primary`): Enterprise v20.1, agents on v18.1 normalized at ingestion; `docs/AGENT_FEEDS.md` §5.1 | `attack.py` (+ `data/attack_enterprise.json`, `scripts/attack/build_attack_table.py`), `alerts.py`, `api/routes_alerts.py`, `search.py`, migration 0075, `web/src/lib/mitre.ts` |
 | Configuration templates for the site bundle | `backend/tests/fixtures/agent/` (copied), `openedr/sitebundle.py` |
+
+## ATT&CK v20.1: the platform before the agents
+
+The agents move from ATT&CK v18.1 to v20.1 (v19 revoked `T1562.001`, `T1562.004`, `T1070.001`… in favour of
+`T1685`, `T1686`, `T1685.005`…). Upgrade the **platform first**: it reads both versions and stores one technique per
+attack (migration 0075 rewrites the alerts already stored, keeping the ids received in `summary.mitre_received`).
+Then roll the agents out in any order and at any pace; a fleet that stays mixed is supported. An agent on v20.1
+behind an older platform still works, but its alerts count `T1685` apart from the older agents' `T1562.001`.
 
 ## Signer and agent versions
 

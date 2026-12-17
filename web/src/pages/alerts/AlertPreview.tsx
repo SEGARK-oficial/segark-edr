@@ -20,7 +20,7 @@ import { ALERT_SOURCE_LABEL, CLOSING_STATUSES, label } from '../../lib/labels';
 import { useGlobalShortcuts } from '../../components/Shortcuts';
 import { ResolutionPresets } from './resolution';
 import { liveResponseHref, processTreeHref } from '../../lib/routes';
-import { mitreName } from '../../lib/mitre';
+import { mitreShown, mitreTitle } from '../../lib/mitre';
 import { alertOs, fieldApplies, type DeviceOs } from '../../lib/deviceOs';
 import { AgentTamperCard, AuthorizationBadge, CategoryBadge } from './AgentTamperCard';
 import { PolicyCategoryBadge, PolicyEventCard } from './PolicyEventCard';
@@ -246,7 +246,7 @@ export function AlertPreview({
                 <AlertStatusBadge status={d.status} />
                 <CategoryBadge alert={d} />
                 <PolicyCategoryBadge alert={d} />
-                <AuthorizationBadge value={d.summary?.authorized} check={d.summary?.authorization_check} shutdown={d.summary?.host_shutdown} />
+                <AuthorizationBadge value={d.summary?.authorized} check={d.summary?.authorization_check} shutdown={d.summary?.host_shutdown} shutdownState={d.summary?.shutdown_state} />
                 <span className="muted">{label(ALERT_SOURCE_LABEL, d.source)}</span>
               </div>
               <div className="detection-case-actions">
@@ -276,9 +276,10 @@ export function AlertPreview({
                     'MITRE ATT&CK',
                     d.mitre?.length ? (
                       <span className="tag-list">
-                        {d.mitre.map((m) => (
-                          <Link key={m} className="tag" title={mitreName(m) ?? undefined} to={`/alerts?status=&mitre=${encodeURIComponent(m)}`}>
-                            {m}
+                        {/* ATT&CK v20.1; the tooltip says which former id the agent sent (summary.mitre_received) */}
+                        {mitreShown([...d.mitre, ...(d.summary?.mitre_received ?? [])]).map(({ id, from }) => (
+                          <Link key={id} className="tag" title={mitreTitle(id, from)} to={`/alerts?status=&mitre=${encodeURIComponent(id)}`}>
+                            {id}
                           </Link>
                         ))}
                       </span>

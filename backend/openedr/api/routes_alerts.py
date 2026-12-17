@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import ColumnElement, Select, String, and_, case, cast, func, literal, or_, select
 from sqlalchemy.orm import Session
 
-from openedr import audit, deletion, reputation
+from openedr import attack, audit, deletion, reputation
 from openedr.alerts import (
     AGENT_TAMPER,
     AGENT_TAMPER_POLICIES,
@@ -178,7 +178,8 @@ def alert_filters(
         assignee_id=assignee_id,
         case_id=case_id,
         unassigned=unassigned,
-        mitre=(mitre or "").strip()[:32] or None,
+        # Alert.mitre is stored in ATT&CK v20.1 (openedr/attack.py): a link with a former id finds the same alerts.
+        mitre=attack.canonical((mitre or "").strip()[:32]) or None,
         policy_id=policy_id or None,
         categories=_csv(category, ALERT_CATEGORIES, "category"),
         threat_sources=_csv(threat_source, reputation.THREAT_SOURCES, "threat_source"),

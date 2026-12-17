@@ -56,7 +56,10 @@ CHANNEL_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 # see the new names under ``kind: av_content`` (they would refuse the whole catalog), see ``catalog_kind``.
 LEGACY_CHANNELS = ("signatures", "hashes", "reputation", "model")
 NEW_CHANNELS = ("signatures-authored", "signatures-feeds", "hashes-authored", "hashes-feeds", "model-elf", "model-pe")
-CHANNELS = LEGACY_CHANNELS + NEW_CHANNELS
+# Pacote do motor comportamental (agente docs/contratos/comportamental.md §2.1): vaga e família próprias, só Linux,
+# no catálogo como ``av_content_v4`` (KIND_V4) e com o ``min_engine`` numa escala própria (BEHAVIOR_RULES_ABI_*).
+BEHAVIOR_RULES = "behavior-rules"
+CHANNELS = LEGACY_CHANNELS + NEW_CHANNELS + (BEHAVIOR_RULES,)
 # Wire name -> slot: one active pack, one highest sequence and one N-1 per slot, on the host and here.
 _ALIASES = {"signatures": "signatures-authored", "hashes": "hashes-authored"}
 # Catalog kind of an entry with a K3 channel name: older agents ignore unknown kinds (their ``select_entries``).
@@ -64,6 +67,19 @@ KIND_V2 = "av_content_v2"
 # Tipo das entradas de canais que exigem motor com ABI >= KIND_V3_MIN_ABI (agente PR #146, ``AV_CONTENT_V3_KIND``).
 KIND_V3 = "av_content_v3"
 KIND_V3_MIN_ABI = 4
+# Tipo da entrada ``behavior-rules`` (agente ``update_catalog::sus::AV_CONTENT_V4_KIND``): um agente que conhece até
+# o v3 não tem o canal na tabela e recusaria o catálogo inteiro pelo nome; com o v4 ele ignora a entrada.
+KIND_V4 = "av_content_v4"
+# Escala própria do ``min_engine`` de ``behavior-rules`` (agente ``av_content_format::BEHAVIOR_RULES_ABI``): 1 = o
+# pacote de sempre (``*.yaml`` e ``vectors/*.json``); 2 = pode trazer ``weights.json`` (pesos medidos das marcas). O
+# agentd Linux anuncia a que entende em ``<policy behaviorRulesAbi="N">``; sem o atributo, 1. Um agente na escala 1
+# recusa o pacote 2 com ``engine_too_old`` e fica no que tem: seguro, mas a recusa conta (e segura o portão do anel).
+BEHAVIOR_RULES_ABI_ATTR = "behaviorRulesAbi"
+BEHAVIOR_RULES_ABI_DEFAULT = 1
+BEHAVIOR_RULES_WEIGHTS_ABI = 2
+BEHAVIOR_WEIGHTS_FILE = "weights.json"
+_BEHAVIOR_RULE_RE = re.compile(r"[A-Za-z0-9._-]+\.yaml")
+_BEHAVIOR_VECTOR_RE = re.compile(r"vectors/[A-Za-z0-9._-]+\.json")
 # Windows scanner engine ABI that merges the K3 origin channels and ignores the Linux ``compiled/*.yxc``
 # member of the authored pack (agent release.json ``engine_abi: 3``). Older Windows agents keep the legacy set.
 WINDOWS_K3_ABI = 3
@@ -102,8 +118,10 @@ def slot(channel: str) -> str:
 
 
 def family(channel: str) -> str:
-    """What the engine does with a channel: ``signatures``, ``hashes``, ``reputation`` or ``model``."""
-    return slot(channel).split("-", 1)[0]
+    """What the engine does with a channel: ``signatures``, ``hashes``, ``reputation``, ``model`` or
+    ``behavior-rules`` (its own family, read by the behavioural engine, never by the AV engine)."""
+    s = slot(channel)
+    return s if s == BEHAVIOR_RULES else s.split("-", 1)[0]
 
 
 def slot_channels(name: str) -> tuple[str, ...]:
@@ -122,9 +140,12 @@ def catalog_kind(channel: str) -> str:
     """``av_content`` for a legacy name (every agent), ``av_content_v2`` for a K3 name (K3 agents only) e
     ``av_content_v3`` para um canal que exige motor com ABI >= 4 (hoje ``model-pe``): um agente ABI 3 conhece no
     máximo o v2 e IGNORA a entrada como tipo desconhecido, em vez de recusar o catálogo inteiro pelo nome do canal
-    (agente ``update_catalog::sus::AV_CONTENT_V3_KIND``). O filtro de ABI/frota continua valendo por cima."""
+    (agente ``update_catalog::sus::AV_CONTENT_V3_KIND``); ``av_content_v4`` para ``behavior-rules``, pelo mesmo
+    motivo. O filtro de ABI/frota continua valendo por cima."""
     if channel in LEGACY_CHANNELS:
         return KIND
+    if slot(channel) == BEHAVIOR_RULES:
+        return KIND_V4
     req = requirement(channel)
     return KIND_V3 if req is not None and req.min_engine_abi >= KIND_V3_MIN_ABI else KIND_V2
 
@@ -143,8 +164,15 @@ def catalog_kind(channel: str) -> str:
 #   no registro de releases) uma ABI >= ``min_engine_abi``. Um host atrasado segura o canal para o anel até se
 #   atualizar (o catálogo sem o canal é justamente o que ele consegue ler para isso).
 #
+# * ``own_scale``: o ``min_engine`` dos pacotes do canal está numa escala PRÓPRIA, que o host anuncia à parte (hoje
+#   ``behavior-rules``: ``<policy behaviorRulesAbi>``, ausente = 1). Por anel, vai o pacote mais novo cujo
+#   ``min_engine`` a MENOR escala entre os hosts que leem o catálogo atende (a mesma conta de frota do ``model-pe``;
+#   anel sem host conta como 1, porque a release não publica a escala do payload); nunca se compara com a
+#   ``engine_abi`` do payload (a escala do antimalware).
+#
 # ``model-elf``: só Linux; todo agente que entende ``av_content_v2`` já conhece o nome (o K3 chegou no ``sus.rs``
-# com ``model-elf`` na tabela), então não há requisito de ABI nem de frota.
+# com ``model-elf`` na tabela), então não há requisito de ABI nem de frota. ``behavior-rules``: só Linux (o agente
+# Windows não consome o canal), ``av_content_v4`` (catalog_kind) e escala própria.
 
 
 @dataclass(frozen=True)
@@ -152,13 +180,16 @@ class ChannelRequirement:
     targets: frozenset[str] | None = None  # None = todos os alvos
     min_engine_abi: int = 0
     fleet: bool = False
+    own_scale: bool = False
 
 
+LINUX_TARGETS = frozenset(t for t in TARGETS if t != WINDOWS_TARGET)
 CHANNEL_REQUIREMENTS: dict[str, ChannelRequirement] = {
-    "model-elf": ChannelRequirement(targets=frozenset(t for t in TARGETS if t != WINDOWS_TARGET)),
+    "model-elf": ChannelRequirement(targets=LINUX_TARGETS),
     "model-pe": ChannelRequirement(
         targets=frozenset({WINDOWS_TARGET}), min_engine_abi=WINDOWS_MODEL_PE_ABI, fleet=True
     ),
+    BEHAVIOR_RULES: ChannelRequirement(targets=LINUX_TARGETS, own_scale=True),
 }
 # Hosts que não mandam status há mais que isto não seguram um canal com ``fleet`` (um host que volta com ABI
 # antiga entra na conta no próximo status, e o reconcile de 15 s tira o canal do catálogo do anel dele).
@@ -198,6 +229,44 @@ def announced_engine_abi_expr() -> ColumnElement[Any]:
     """Gêmeo SQL de :func:`announced_engine_abi` sobre ``device.status_snapshot``."""
     raw = Device.status_snapshot["capabilities"]["engineAbi"].astext
     return case((raw.op("~")(ENGINE_ABI_RE.pattern), cast(raw, Integer)), else_=None)
+
+
+def announced_rules_abi(snapshot: Any) -> int:
+    """A escala do canal ``behavior-rules`` que o host anuncia em ``<policy behaviorRulesAbi>``; sem o atributo (ou
+    com valor inválido), 1: o agente de antes da escala, que recusa o pacote com pesos."""
+    policy = snapshot.get("policy") if isinstance(snapshot, dict) else None
+    raw = policy.get(BEHAVIOR_RULES_ABI_ATTR) if isinstance(policy, dict) else None
+    return int(raw) if isinstance(raw, str) and ENGINE_ABI_RE.fullmatch(raw) else BEHAVIOR_RULES_ABI_DEFAULT
+
+
+def announced_rules_abi_expr() -> ColumnElement[Any]:
+    """Gêmeo SQL de :func:`announced_rules_abi` sobre ``device.status_snapshot``."""
+    raw = Device.status_snapshot["policy"][BEHAVIOR_RULES_ABI_ATTR].astext
+    return case((raw.op("~")(ENGINE_ABI_RE.pattern), cast(raw, Integer)), else_=BEHAVIOR_RULES_ABI_DEFAULT)
+
+
+def engine_satisfied(pack: AvContentPack, engine_abi: int | None, rules_abi: int | None = None) -> bool:
+    """O ``min_engine`` do pacote é atendido. Canal de escala própria (``behavior-rules``): por ``rules_abi``, a
+    menor escala anunciada pelos hosts que leem o catálogo (None = nenhum host conhecido: 1). Os demais: pela
+    ``engine_abi`` do payload (None = desconhecida: qualquer um, como sempre)."""
+    req = requirement(pack.channel)
+    if req is not None and req.own_scale:
+        return pack.min_engine <= (rules_abi if rules_abi is not None else BEHAVIOR_RULES_ABI_DEFAULT)
+    return engine_abi is None or pack.min_engine <= engine_abi
+
+
+def behavior_files_ok(names: tuple[str, ...], min_engine: int) -> bool:
+    """O pacote ``behavior-rules`` na forma que o agente aceita (contrato comportamental §2.1): ao menos um
+    ``*.yaml`` e só ``*.yaml`` e ``weights.json`` na raiz e ``vectors/*.json``; qualquer outro nome recusa o pacote
+    inteiro no host. Com ``weights.json``, o ``min_engine`` tem de ser o da escala que lê pesos (2): o mesmo arquivo
+    num pacote 1 chegaria a um agente que o recusa como desconhecido."""
+    if len(set(names)) != len(names) or not any(_BEHAVIOR_RULE_RE.fullmatch(n) for n in names):
+        return False
+    if not all(
+        _BEHAVIOR_RULE_RE.fullmatch(n) or n == BEHAVIOR_WEIGHTS_FILE or _BEHAVIOR_VECTOR_RE.fullmatch(n) for n in names
+    ):
+        return False
+    return BEHAVIOR_WEIGHTS_FILE not in names or min_engine >= BEHAVIOR_RULES_WEIGHTS_ABI
 
 
 def device_engine_abi_expr(target: str) -> ColumnElement[Any]:
@@ -428,6 +497,11 @@ def compatible(pack: AvContentPack, target: str, engine_abi: int | None = None) 
     """
     if not deliverable(pack.channel, target, engine_abi or (1 if target == WINDOWS_TARGET else None)):
         return False  # alvo ou ABI do payload fora do requisito do canal (CHANNEL_REQUIREMENTS)
+    if slot(pack.channel) == BEHAVIOR_RULES:
+        try:
+            return behavior_files_ok(_content_names(pack.sha256), pack.min_engine)
+        except (OSError, ReleaseError):
+            return False  # canal novo, sem seleção legada: cabeçalho ilegível nunca vai às cegas
     if target == "windows-x86_64" and not content_file(pack.sha256).is_file():
         return False
     try:
@@ -481,19 +555,22 @@ def pick(
     target: str | None = None,
     ceiling: dict[str, int] | None = None,
     fleet_abi: int | None = None,
+    rules_abi: int | None = None,
 ) -> dict[str, AvContentPack]:
     """Per content SLOT (K3: ``signatures`` and ``signatures-authored`` are one), the pack a host running
     ``engine_abi`` should get (agent contract §8.5): the highest sequence among ``rows`` whose ``min_engine`` it
     satisfies; with the ABI unknown (None), the highest sequence. A slot with no pack the engine can load is left
     out. ``ceiling`` (content rings, openedr/content_rings.py): per slot, the highest sequence the ring may get yet
     (a slot absent from it gets nothing; ``None`` = no rings, everything). ``fleet_abi``: a menor ABI entre os
-    hosts que leem este catálogo (None = nenhum), para os canais com requisito de frota (CHANNEL_REQUIREMENTS)."""
+    hosts que leem este catálogo (None = nenhum), para os canais com requisito de frota (CHANNEL_REQUIREMENTS).
+    ``rules_abi``: a menor escala ``behaviorRulesAbi`` desses hosts, para os canais de escala própria
+    (``engine_satisfied``: None = nenhum host, vale 1); nenhum pacote atendido = a vaga fica de fora."""
     out: dict[str, AvContentPack] = {}
     for row in sorted(rows, key=lambda r: r.sequence, reverse=True):
         s = slot(row.channel)
         if ceiling is not None and (s not in ceiling or row.sequence > ceiling[s]):
             continue
-        if (engine_abi is None or row.min_engine <= engine_abi) and (
+        if engine_satisfied(row, engine_abi, rules_abi) and (
             target is None
             or (deliverable(row.channel, target, engine_abi, fleet_abi) and compatible(row, target, engine_abi))
         ):

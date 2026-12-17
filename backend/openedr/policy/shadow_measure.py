@@ -11,9 +11,12 @@ Sources, vendored unchanged (re-vendor by copying the files again and updating t
 * ``data/behavior_promotion_criteria.json``: ``ci/eficacia/sombra/criterios-promocao.json`` of ``segark-edr-agent``,
   commit a165eb0 (PR #62): the conservative default criteria. :data:`CRITERIA_SOURCE` goes into the report.
 * ``data/behavior_rules_matrix.json``: ``docs/MATRIZ_ATTACK_COMPORTAMENTAL.json`` of ``segark-edr-agent``, commit
-  ce51eb3: the rules of the built-in pack per platform (id, version, title, status, severity, confidence, whether it
-  emits, ATT&CK). ``medir.py`` reads the same file from its checkout. A rule observed in the fleet but absent from this
-  catalog is listed in the report's limitations and never proposed.
+  0f1d7a2 (ATT&CK Enterprise v20.1; 239 rules: 110 Linux, 133 Windows, 4 on both): the rules of the built-in pack per
+  platform (id, version, title, status, severity, confidence, whether it emits, ATT&CK). ``medir.py`` reads the same
+  file from its checkout. A rule observed in the fleet but absent from this catalog is listed in the report's
+  limitations and never proposed. The criteria are per rule and version: the ATT&CK ids only go to the report
+  (``tecnicas``), so a move of ATT&CK version (v18.1 -> v20.1) changes no decision
+  (``tests/test_behavior_shadow_measure.py``).
 
 What the analysis reads (:func:`collect`, all of the tenant, only the devices for which the policy is the effective
 one and that run the measured platform):
@@ -48,7 +51,7 @@ _DATA = Path(__file__).resolve().parent.parent / "data"
 CRITERIA_FILE = _DATA / "behavior_promotion_criteria.json"
 MATRIX_FILE = _DATA / "behavior_rules_matrix.json"
 CRITERIA_SOURCE = "segark-edr-agent ci/eficacia/sombra/criterios-promocao.json @ a165eb0"
-MATRIX_SOURCE = "segark-edr-agent docs/MATRIZ_ATTACK_COMPORTAMENTAL.json @ ce51eb3"
+MATRIX_SOURCE = "segark-edr-agent docs/MATRIZ_ATTACK_COMPORTAMENTAL.json @ 0f1d7a2"
 
 PLATFORMS = ("linux", "windows")
 CONFIDENCES = ("low", "medium", "high")

@@ -24,7 +24,10 @@ One catalog per (architecture, release ring) (Onda 4 round 2, contract §16, doc
   ``engine_abi`` is known (release.json), else the newest; kind ``av_content`` and ``arch: "any"``. Cada canal
   respeita o seu requisito de entrega (``av_content.CHANNEL_REQUIREMENTS``): alvo, ABI mínima do payload e,
   para ``model-pe``, a menor ABI entre os hosts que leem o catálogo do anel (``fleet_engine_abi``): um agente
-  que não conhece o nome do canal recusaria o catálogo inteiro, MSI incluído.
+  que não conhece o nome do canal recusaria o catálogo inteiro, MSI incluído. ``behavior-rules`` (só Linux,
+  ``av_content_v4``) tem escala própria: vai o pacote mais novo cujo ``min_engine`` a menor ``<policy
+  behaviorRulesAbi>`` dos hosts do anel atende (``fleet_rules_abi``, ausente = 1); nenhum = o canal fica de fora e
+  cada host fica no pacote que tem (``rules_delivery`` diz por quê na página do dispositivo).
 
 ``refresh_catalogs`` evaluates the rings (progression) and recomputes every body; when one differs from the
 active catalog of its (arch, ring), it replaces it with a pending row that the signer signs (LISTEN
@@ -44,7 +47,7 @@ from sqlalchemy.orm import Session
 
 from openedr import audit, av_content, content_rings, release_rings
 from openedr.agent_release import TARGETS as ARCHES
-from openedr.agent_release import WINDOWS_TARGET
+from openedr.agent_release import WINDOWS_TARGET, device_target
 from openedr.models import AgentRelease, AvContentPack, Device, UpdateCatalog, UpdatePackage
 from openedr.timeutil import iso, to_utc, utc_now
 from openedr.updates import SDD3_SCOPE, catalog_body
@@ -141,26 +144,38 @@ def _offered_packs(
     """Per (arch, ring) and content slot (K3), the content pack its catalog lists: the newest one at or below the
     ring's content pack (content rings) whose ``min_engine`` the ring's payload satisfies when the payload's
     ``engine_abi`` is known, else the newest; e só canais que o requisito de entrega deixa ir àquele alvo, ABI e
-    frota (av_content.deliverable)."""
+    frota (av_content.deliverable); nos canais de escala própria (``behavior-rules``), o ``min_engine`` contra a
+    menor escala anunciada pelos hosts do anel (``fleet_rules_abi``)."""
     rows = av_content.stored(db)
     content = content if content is not None else content_rings.resolve(db, apply=False)
-    # Só consulta a frota quando há um pacote guardado de canal com requisito de frota (hoje `model-pe`).
-    fleet_targets = {
-        t
-        for r in rows
-        if (req := av_content.requirement(r.channel)) is not None and req.fleet
-        for t in (req.targets or ARCHES)
-    }
-    fleet = {t: fleet_engine_abi(db, t) for t in sorted(fleet_targets)}
+    # Só consulta a frota quando há um pacote guardado de canal com requisito de frota (hoje `model-pe`) ou de escala
+    # própria (hoje `behavior-rules`).
+    fleet = {t: fleet_engine_abi(db, t) for t in sorted(_targets_of(rows, lambda req: req.fleet))}
+    scale = {t: fleet_rules_abi(db, t) for t in sorted(_targets_of(rows, lambda req: req.own_scale))}
     out: dict[Key, dict[str, AvContentPack]] = {}
     for key, rr in res.by_key.items():
         abi = rr.release.engine_abi if rr.release is not None else None
         if key[0] == WINDOWS_TARGET and abi is None:
             abi = 1  # first Windows scanner content ABI; never offer a future format blindly
         out[key] = av_content.pick(
-            rows, abi, target=key[0], ceiling=content.ceiling(key[1]), fleet_abi=fleet.get(key[0], {}).get(key[1])
+            rows,
+            abi,
+            target=key[0],
+            ceiling=content.ceiling(key[1]),
+            fleet_abi=fleet.get(key[0], {}).get(key[1]),
+            rules_abi=scale.get(key[0], {}).get(key[1]),
         )
     return out
+
+
+def _targets_of(rows: list[AvContentPack], wanted: Any) -> set[str]:
+    """The targets of the stored packs' channels whose requirement ``wanted`` accepts."""
+    return {
+        t
+        for r in rows
+        if (req := av_content.requirement(r.channel)) is not None and wanted(req)
+        for t in (req.targets or ARCHES)
+    }
 
 
 def fleet_engine_abi(db: Session, target: str) -> dict[str, int]:
@@ -169,6 +184,19 @@ def fleet_engine_abi(db: Session, target: str) -> dict[str, int]:
     ``av_content.FLEET_WINDOW``. A ABI de cada host: a declarada em ``<capabilities engineAbi>``, senão a da
     release que ele roda, senão 0 (av_content.device_engine_abi_expr). Um anel sem host fica de fora (sem
     restrição de frota). Uma agregação no banco, nunca os hosts um a um."""
+    return _fleet_min(db, target, av_content.device_engine_abi_expr(target))
+
+
+def fleet_rules_abi(db: Session, target: str) -> dict[str, int]:
+    """Por anel, a MENOR escala do canal ``behavior-rules`` (``<policy behaviorRulesAbi>``; ausente = 1,
+    av_content.announced_rules_abi_expr) entre os mesmos hosts de :func:`fleet_engine_abi`. Um anel sem host fica de
+    fora; ``av_content.pick`` o trata como 1 (a release não publica a escala do payload)."""
+    return _fleet_min(db, target, av_content.announced_rules_abi_expr())
+
+
+def _fleet_min(db: Session, target: str, abi_expr: Any) -> dict[str, int]:
+    """Per ring, the minimum of ``abi_expr`` over the active hosts of ``target`` that read that ring's catalog and
+    reported in the last ``av_content.FLEET_WINDOW`` (one aggregate in the database)."""
     assign = release_rings.assignments(db)
     ring = release_rings.effective_ring_expr(assign.default, assign.names)
     arches = ("x86_64", "amd64", "x64", WINDOWS_TARGET) if target == WINDOWS_TARGET else (target,)
@@ -178,9 +206,7 @@ def fleet_engine_abi(db: Session, target: str) -> dict[str, int]:
         else and_(Device.os != "windows", Device.arch.in_(arches))
     )
     hosts = (
-        release_rings._with_group(
-            select(ring.label("ring"), av_content.device_engine_abi_expr(target).label("abi")).select_from(Device)
-        )
+        release_rings._with_group(select(ring.label("ring"), abi_expr.label("abi")).select_from(Device))
         .where(
             Device.state == "active",
             is_target,
@@ -218,6 +244,47 @@ def offered_pack_ids(db: Session) -> set[Any]:
     """The content packs some catalog lists (``offered`` in the console)."""
     res = release_rings.resolve(db, apply=False)
     return {p.id for by_channel in _offered_packs(db, res).values() for p in by_channel.values()}
+
+
+def rules_delivery(db: Session, device: Device) -> dict[str, Any] | None:
+    """O canal ``behavior-rules`` para um host Linux (página do dispositivo): a escala que ele anuncia (``<policy
+    behaviorRulesAbi>``, ausente = 1), o pacote que o catálogo do anel dele oferece (a mesma escolha de
+    ``_offered_packs``) e ``held`` quando o pacote mais novo que o anel já pode receber (anéis de conteúdo) fica de fora
+    pela escala: esse pacote e o motivo, ``agent`` (este host anuncia escala abaixo do ``min_engine`` dele) ou
+    ``ring`` (outro host do anel anuncia). None: Windows, alvo desconhecido ou nenhum pacote do canal guardado."""
+    target = device_target(device.os, device.arch)
+    if device.os == "windows" or target not in av_content.LINUX_TARGETS:
+        return None
+    rows = [r for r in av_content.stored(db) if av_content.slot(r.channel) == av_content.BEHAVIOR_RULES]
+    if not rows:
+        return None
+    ring = release_rings.assignments(db, device.tenant_id).effective_of(device)
+    rr = release_rings.resolve(db, apply=False).by_key.get((target, ring))
+    engine_abi = rr.release.engine_abi if rr is not None and rr.release is not None else None
+    ceiling = content_rings.resolve(db, apply=False).ceiling(ring)
+    fleet = fleet_rules_abi(db, target).get(ring)
+
+    def choose(rules_abi: int | None) -> AvContentPack | None:
+        return av_content.pick(rows, engine_abi, target=target, ceiling=ceiling, rules_abi=rules_abi).get(
+            av_content.BEHAVIOR_RULES
+        )
+
+    offered, newest = choose(fleet), choose(av_content.MAX_ENGINE)
+    own = av_content.announced_rules_abi(device.status_snapshot)
+    held = None
+    if newest is not None and (offered is None or offered.id != newest.id):
+        held = {
+            "sequence": newest.sequence,
+            "min_engine": newest.min_engine,
+            # never the ring's hosts themselves: rings are platform-wide (audit M2)
+            "reason": "agent" if own < newest.min_engine else "ring",
+        }
+    return {
+        "ring": ring,
+        "abi": own,
+        "offered": {"sequence": offered.sequence, "min_engine": offered.min_engine} if offered is not None else None,
+        "held": held,
+    }
 
 
 def default_ring(db: Session) -> str:

@@ -6,6 +6,65 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-17
+
+### Changed
+
+- ATT&CK Enterprise v20.1 (`docs/AGENT_FEEDS.md` §5.1): the platform normalizes the techniques of the detections at
+  ingestion, so a fleet with agents on v18.1 and on v20.1 counts one technique per attack (`T1562.001` and `T1685` are
+  both "Disable or Modify Tools" in the queue's filter and facet, the dashboard, the SIEM export). The id received
+  stays in the data lake, in the alert's `raw` and in `summary.mitre_received`; migration 0075 brings the stored
+  alerts to v20.1 the same way. The table is generated from MITRE's official STIX bundle
+  (`scripts/attack/build_attack_table.py`). **Deploy this platform before the agents that emit v20.1.**
+- The platform's own alerts about the agent stopped, silenced or tampered with cite `T1685` (was `T1562.001`).
+- Data Lake search: a filter on a detection's `mitre` (or an observation's `mitre_primary`) by any id of a technique
+  matches both generations.
+- Console: techniques shown in v20.1 with their names (Stealth, Defense Impairment, `T1685`/`T1686`, the AI
+  techniques); a former id shows its successor and the tooltip says what was received.
+- Behavioural engine: the rule catalog of the shadow measurement is the agent's v20.1 matrix (239 rules, agent
+  `0f1d7a2`); the promotion criteria are per rule and version, unchanged.
+- Live Discover library and the scheduled-queries editor cite v20.1 ids.
+
+### Added
+
+- Content channel `behavior-rules` (the behavioural engine's rule pack, agent contract `comportamental.md` §2.1;
+  `docs/features/content-rings.md` §1.2): imported from the content track, offered as `av_content_v4` to Linux
+  catalogs only, through the content rings. Its `min_engine` has its own scale: the pack with measured weights
+  (`weights.json`, `min_engine` 2) goes only to rings whose hosts all announce `<policy behaviorRulesAbi="2">`
+  (absent = 1); the others get the newest pack they read, or nothing (they keep what they have). The device's update
+  card says which pack its ring offers and why a newer one is held back.
+- Behavioural engine status: `packWeights` (the pack's weights table) is stored and shown on the device's engine card.
+
+### Fixed
+
+- Behavioural chains with a `process_fork` step were dropped (the observation or alert stayed, without its chain):
+  the vocabulary now has the agent's 28 step kinds, `os_event`, `mount` and `file_setattr` included.
+- Host shutdown is no longer tampering (`docs/features/sensor-silenciado.md`): the agent's `SENSOR-STOPPING` with
+  `host_shutdown=true` from each component becomes one LOW alert per shutdown (re-delivery does not duplicate), and the
+  silence after an announced shutdown is a LOW "Host desligado". The shutdown is checked by the `boot_id` of the
+  session's proof of possession: a new boot resolves it; the **same boot is a HIGH "Parada com desligamento forjado"**
+  (e.g. `shutdown.target` started and cancelled to blind the sensor); no proof within TTL + 15 min is `unverified`
+  (HIGH). A stop without the mark and the maintenance window are unchanged. Known limit: `systemctl soft-reboot`
+  keeps the `boot_id` and reads as forged.
+
+### Agent
+
+Agent `3.3.0-dev.959` (`89adc9c`, PRs #240 to #250) is recommended with this release; it is the agent the e2e runs
+(Linux only: this agent release has no Windows build):
+
+- Behavioural engine with the ATT&CK Enterprise v20.1 matrix, the `behavior-rules` channel with measured weights
+  (`packWeights`) and the step kinds `os_event`, `mount` and `file_setattr`. **Deploy this platform before the agents.**
+- On-access (fanotify) in permission mode no longer hangs the host at shutdown: the marks are flushed and the queue
+  drained before the group is closed, child processes never inherit the group, and a 10 s guard exits the daemon
+  (proven on real kernels: Ubuntu 20.04 to 26.04, Debian 12, openSUSE 15.6, Oracle 9, Rocky 8).
+- Coexistence with another blocking fanotify group: only a packaged neighbour (root executable registered in
+  `dpkg`/`rpm`, e.g. fapolicyd) switches the on-access to notification (`fanotify_conflict`); an unknown one keeps the
+  blocking and raises `fanotify_untrusted_blocking_group`. The host's recovery path (PID 1, `systemd-executor`,
+  `sshd`, shells) is decided in the kernel (`pid1_path_not_kernel_decided` when it is not).
+- Install false positives from the lab (self-protection, the first on-access start, the updater directory, SUSE/Fedora
+  package managers, Windows liveness) and openSUSE/SLES without the `adm` group. Host shutdown tampering is the
+  platform's part (above).
+
 ## [1.4.0] - 2026-12-13
 
 ### Added
@@ -369,6 +428,9 @@ First public release of the SEGARK EDR platform source, under the Elastic Licens
 - Versioned REST API `/api/v1` for SOAR and SIEM with service accounts, scopes and rate limits.
 - SEGARK license key with seats and usage reports; free tier up to 50 endpoints.
 
+[1.5.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.5.0
+[1.4.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.4.0
+[1.3.1]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.3.1
 [1.3.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.3.0
 [1.2.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.2.0
 [1.1.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.1.0

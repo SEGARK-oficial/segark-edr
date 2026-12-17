@@ -361,7 +361,7 @@ def test_self_protection_alerts_have_their_titles_and_fields():
         )
     }
     stop = out["SENSOR-STOPPING"]
-    assert (stop["severity"], stop["group_key"], stop["mitre"]) == ("high", "SENSOR-STOPPING", ["T1562.001"])
+    assert (stop["severity"], stop["group_key"], stop["mitre"]) == ("high", "SENSOR-STOPPING", ["T1685"])
     assert stop["title"] == "Sensor parando (systemctl stop ou desligamento)"
     assert (stop["summary"]["sender_pid"], stop["summary"]["sender_comm"], stop["summary"]["via_systemd"]) == (
         "1",

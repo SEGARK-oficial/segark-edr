@@ -2,7 +2,7 @@ import { CopyButton } from '../../components/CopyButton';
 import { Icon } from '../../components/icons';
 import { formatNumber } from '../../lib/format';
 import { SEVERITY_LABEL } from '../../lib/labels';
-import { mitreName } from '../../lib/mitre';
+import { mitreName, mitreShown, mitreTitle } from '../../lib/mitre';
 import { formatInZone, type Zone } from './period';
 import { PivotValue } from './PivotValue';
 import { ATOMIC, cellText, cmdSignals, highlightCmd, smartTruncate, valueKind, type CmdSegment, type ValueKind } from './values';
@@ -73,15 +73,18 @@ export function SeverityMark({ value }: { value: string }) {
   );
 }
 
-/** MITRE techniques as pills: the id, and with `names` the technique's name beside it (not only in a tooltip). */
+/**
+ * MITRE techniques as pills: the id, and with `names` the technique's name beside it (not only in a tooltip).
+ * An id ATT&CK v19 revoked (an agent on v18.1) shows as its v20.1 successor; the tooltip says what was received.
+ */
 export function MitrePills({ ids, names = false }: { ids: string[]; names?: boolean }) {
   if (ids.length === 0) return <span className="muted">—</span>;
   return (
     <span className="q-mitre">
-      {ids.map((id) => {
+      {mitreShown(ids).map(({ id, from }) => {
         const name = mitreName(id);
         return (
-          <span key={id} className="q-pill" title={name ?? 'MITRE ATT&CK'}>
+          <span key={id} className="q-pill" title={mitreTitle(id, from) ?? 'MITRE ATT&CK'}>
             <span className="mono">{id}</span>
             {names && name ? <span> {name}</span> : null}
           </span>

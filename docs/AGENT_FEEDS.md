@@ -285,6 +285,36 @@ the same line can appear twice.
   medium alert; a detect-only detection carries `detectOnly=true` in `details`
   (`docs/features/reputation.md`).
 
+### 5.1 ATT&CK ids: a fleet on two versions
+
+The platform speaks **ATT&CK Enterprise v20.1**. v19 split Defense Evasion into Stealth (`TA0005`, same id) and
+Defense Impairment (`TA0112`) and revoked techniques the agents cited until then: `T1562`, `T1562.001` and
+`T1562.006` became `T1685` (Disable or Modify Tools), `T1562.002` `T1685.001`, `T1562.012` `T1685.004`, `T1070.001`
+`T1685.005`, `T1070.002` `T1685.006`, `T1562.004` `T1686` (Disable or Modify System Firewall; `T1686.003` is the
+Windows host firewall), `T1562.003` `T1690`, and so on. While the fleet moves, agents on v18.1 and on v20.1 send the
+same attack under two ids. The contract does not change: `mitre`/`mitre_primary` carry whatever ATT&CK the agent
+speaks.
+
+* **Normalized where the platform aggregates** (`backend/openedr/attack.py`): the alert's `mitre` (the queue's
+  `mitre` filter and facet, the dashboard's top techniques, the SIEM export, the alerts of a case) holds the v20.1 id
+  of each technique: a revoked id becomes its successor, repeats fold (`T1562` and `T1562.001` are one `T1685`), any
+  other value stays as it came (an active id, an id the table does not know). The `mitre` filter of `/api/alerts`
+  accepts either id. Migration 0075 did the same to the alerts stored before.
+* **Kept as received** (evidence): the data lake (`events`, `ev_detection.mitre`, `ev_av.mitre`/`mitre_primary`/
+  `mitre_tactics`) is never rewritten; the alert keeps the agent's columns in `raw` and, when normalization changed
+  anything, the list as sent in `summary.mitre_received`. A Data Lake search on `ev_detection.mitre` or
+  `ev_av.mitre_primary` (`eq`, `neq`, `in`) matches every id of the technique, so `T1685` also finds an older agent's
+  `T1562.001`. Hunting SQL reads the stored values (ask for both ids there). The console shows the v20.1 id with
+  its name and, in the tooltip, the id received (`web/src/lib/mitre.ts`).
+* **The platform's own alerts** about the agent stopped, silenced or tampered with (`SENSOR-SILENCED`,
+  `SENSOR-STOPPING`/`DOWN`, `SENSOR-TAMPER-*`, self-heal, restart failures) cite `T1685`, formerly `T1562.001`.
+* **The table** (`backend/openedr/data/attack_enterprise.json`) is generated from MITRE's official STIX bundles
+  (`mitre-attack/attack-stix-data`, `enterprise-attack-20.1.json` and the base `18.1`) by
+  `scripts/attack/build_attack_table.py`, never by hand: the tactics, the 706 active techniques with their official
+  names, and the 17 techniques active in v18.1 and revoked in v20.1 with their successors (`revoked-by`).
+* **Deploy order: the platform before the agents** that emit v20.1. This platform reads both versions; an older one
+  would store a v20.1 agent's `T1685` next to the `T1562.001` of the others, as two techniques.
+
 ## 6. Antimalware feeds
 
 ### 6.1 `av_events` (schema `1`)
@@ -376,7 +406,7 @@ AV actions:
 - **Restart behaviour.** The first run after an agent restart re-emits a full snapshot.
 - **Limits.** 20,000 rows per run. Hitting an engine limit is an error and nothing is emitted for that
   run.
-- **Origin of the default pack.** The agent ships a default pack (109 queries; the platform's copy is
+- **Origin of the default pack.** The agent ships a default pack (110 queries; the platform's copy is
   `backend/openedr/data/agent_default_pack.json`). It can be replaced by a local pack configuration
   (≤32 packs, names `[A-Za-z0-9_.-]{1,64}`, SQL ≤4096 bytes) or by a signed TelemetryPack policy chunk
   (≤256 queries, names must be unique). **Feed names are therefore open-ended.**
@@ -477,6 +507,7 @@ prefixes): `arp_cache` → `net_arp_neighbors`, `chrome_extensions` → `persist
 - `priv_unprivileged_processes_with_capabilities`: pid, name, uid, euid, cap_effective_names, no_new_privs, seccomp, cmdline.
 - `priv_ssh_key_exposure`: username, path, kind, key_type, encrypted, mode, reason.
 - `priv_remote_login_history`: username, tty, host, time.
+- `priv_remote_login_history_full`: the same, as a daily snapshot (the whole wtmp/wtmpdb history).
 
 ### Defense evasion
 

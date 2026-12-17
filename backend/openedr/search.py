@@ -19,7 +19,7 @@ from typing import Any
 
 from clickhouse_connect.driver.binding import DT64Param
 
-from openedr import clickhouse
+from openedr import attack, clickhouse
 from openedr.http import ApiError
 
 KEY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -476,13 +476,37 @@ def check_filters(feed: str | None, filters: list[Filter]) -> None:
     _filter_conditions(Query("00000000-0000-0000-0000-000000000000"), TYPED.get(feed or ""), feed, filters)
 
 
+# The ATT&CK ids of the detections, stored as the agent sent them (v18.1 or v20.1; openedr/attack.py): a technique
+# asked for by any of its ids matches every id that means it (T1685 also finds an older agent's T1562.001).
+ATTACK_FIELDS = {("ev_detection", "mitre"), ("ev_av", "mitre_primary")}
+
+
+def _attack_filter(f: Filter) -> tuple[Filter, bool]:
+    """``eq``/``neq``/``in`` on an ATT&CK field as ``in`` over every equivalent id, and whether to negate it (``neq``);
+    the filter unchanged when no id has another name (an active id without a former one, an unknown id)."""
+    if f.op in ("eq", "neq") and isinstance(f.value, str):
+        asked = [f.value]
+    elif f.op == "in" and isinstance(f.value, list) and all(isinstance(v, str) for v in f.value):
+        asked = f.value
+    else:
+        return f, False
+    values = list(dict.fromkeys(e for v in asked for e in attack.equivalents(v.strip()[:32])))
+    if set(values) <= set(asked) or len(values) > 100:
+        return f, False
+    return Filter(f.field, "in", values), f.op == "neq"
+
+
 def _filter_conditions(q: Query, table: Table | None, feed: str | None, filters: list[Filter]) -> list[str]:
     out = []
     for f in filters:
         if table is not None:
             if f.field not in table.types:
                 raise ApiError(400, "invalid_filter", f"unknown field {f.field!r} for {feed}")
-            out.append(_condition(q, f.field, table.types[f.field], f))
+            negate = False
+            if (table.name, f.field) in ATTACK_FIELDS:
+                f, negate = _attack_filter(f)
+            cond = _condition(q, f.field, table.types[f.field], f)
+            out.append(f"NOT ({cond})" if negate else cond)
         else:
             if not KEY_RE.match(f.field):
                 raise ApiError(400, "invalid_filter", "invalid column key")

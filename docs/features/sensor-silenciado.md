@@ -20,7 +20,7 @@ A manutenção periódica da API (`openedr/api/app.py`, a cada 30 s) roda o job 
 `device.last_seen_at` (status, feeds, qualquer requisição autenticada), `device_presence.polled_at` (pedido de
 comandos), `stream_seen_at` (canal push aberto) e `stream_closed_at` (quando o gateway viu o canal push terminar;
 coluna nova, escrita por `push.release`). Passado o limite, nasce um alerta `source=platform`, `policy_id`
-`SENSOR-SILENCED`, MITRE `T1562.001`, e o dispositivo ganha `silenced_since` (= o último contato),
+`SENSOR-SILENCED`, MITRE `T1685` (ATT&CK v20.1; antes `T1562.001`), e o dispositivo ganha `silenced_since` (= o último contato),
 `silenced_kind` e `silence_alert_id`.
 
 | Classe (`device_kind`) | Como se decide | Limite padrão | Severidade |
@@ -56,9 +56,19 @@ observados de 10 min antes do silêncio até o fim da carência e grava em `summ
 
 | O agente relatou | Resultado (`outcome`) | O alerta |
 |---|---|---|
-| indício de adulteração: um `SENSOR-TAMPER-*`, um `SENSOR-STOPPING` com `authorized=false`, um autorreparo (`SENSOR-SELF-HEALED`/`-FAILED`) | `tamper_reported` | continua aberto; sobe para pelo menos `high` |
+| indício de adulteração: um `SENSOR-TAMPER-*`, um `SENSOR-STOPPING` com `authorized=false` (no desligamento do host, só se a conferência do `boot_id` deu `forged` ou `unverified`), um autorreparo (`SENSOR-SELF-HEALED`/`-FAILED`) | `tamper_reported` | continua aberto; sobe para pelo menos `high` |
 | nada suspeito (só `SENSOR-DOWN`, parada autorizada ou nada) | `returned_clean` | se ninguém mexeu (`new`): resolvido automaticamente (auditado `alert.auto_resolve`); em análise: só a nota |
 | saiu de `active` durante o silêncio | `device_removed` | revogado/substituído/bloqueado (ação da plataforma): resolvido; `deregistered` (o agente se desinstalou sem janela aberta): continua aberto |
+
+Se o agente relatou um desligamento do host ainda não conferido (`shutdown_state=pending`, ver §2 "Desligamento do
+host"), a conclusão espera a conferência (que sempre decide, no máximo uma vida de sessão depois da volta). O
+resultado dela vai em `summary.shutdown_check` (`rebooted`, `forged`, `unverified`).
+
+**Host desligado.** Se o dispositivo tem um desligamento anunciado pendente cujas paradas chegaram logo antes do último
+contato (de 10 min antes até 10 min depois), o episódio abre **LOW** "Host desligado: sem contato com a plataforma
+desde o desligamento anunciado às HH:MM UTC", com `summary.silence_reason=host_shutdown`, `host_shutdown=true` e
+`shutdown_alert_id`. Todo episódio guarda o último `boot_id` do kernel provado antes do silêncio
+(`boot_id_at_silence`, `boot_seen_at`).
 
 ### Saúde (`device_health.py`)
 
@@ -104,10 +114,33 @@ base `installer`, e um agente comprometido pode dizer `token`. Por isso só vira
 Assinatura do dispositivo inválida ou de outra chave nunca confirma.
 
 **Desligamento do host**: uma parada não autorizada com `estado_sistema=desligando` nos `details` (o agente recebeu o
-SIGTERM com o systemd desligando ou reiniciando o host) vira **LOW** "Agente parado pelo desligamento do host", com
-`summary.host_shutdown=true` e chave de agrupamento própria: nunca se mistura com uma parada não autorizada de verdade,
-que continua CRITICAL. O mesmo vale para `SENSOR-DOWN` com
-`authorized=true`. Uma parada `unverified` conta como indício de adulteração na conclusão do `SENSOR-SILENCED`.
+SIGTERM com o systemd desligando ou reiniciando o host) vira **LOW** "Agente parado pelo desligamento do host:
+`<componentes>`", com `summary.host_shutdown=true`: nunca se mistura com uma parada não autorizada de verdade, que
+continua CRITICAL. O mesmo vale para `SENSOR-DOWN` com `authorized=true`. Uma parada `unverified` conta como indício de
+adulteração na conclusão do `SENSOR-SILENCED`.
+
+- **Um alerta por desligamento** (lab 15/12/2026, agente 3.3.0-dev.933: 7+ alertas LOW por reinício, um por
+  componente): as paradas com a marca a até 10 min umas das outras são um desligamento (`alerts._fold_host_shutdowns`,
+  inclusive entre lotes e através da janela de 10 min). O alerta lista `components`, `stopped` (`componente:pid`),
+  `stop_events` e `stops`; a assinatura pior entre as paradas fica em `device_signature`. O mesmo componente parando de
+  novo com **outro pid** foi iniciado de novo: é o próximo desligamento (outro alerta). Reentrega não muda nada.
+- **Conferência depois do fato pelo `boot_id` do kernel** (`silence.verify_shutdowns`, no mesmo ciclo do job; como a
+  Referência 2, que confere a terminação depois pelo boot). Fonte: a prova de posse da sessão
+  (`device_identity.last_boot_id`, `/proc/sys/kernel/random/boot_id` assinado pela chave do dispositivo). O `bootId`
+  do `<sensorHealth>`/`<telemetryLoss>` é o da execução do sensor e muda a cada reinício do serviço: não serve.
+  - `shutdown_boot_id`: o último boot provado **antes** da primeira parada; se a prova registrada já é posterior
+    (paradas entregues só na volta), vale o `boot_id_at_silence` do episódio de silêncio que seguiu o desligamento.
+  - Na volta, uma prova feita 5 min ou mais depois da última parada (antes disso ainda pode ser o host descendo):
+    boot **diferente** = `rebooted`, o alerta LOW é resolvido automaticamente (auditado, `system:host-shutdown`);
+    boot **igual** = `forged`, **HIGH** "Parada com desligamento forjado: o host não reiniciou" (ex.: `systemctl start
+    shutdown.target --no-block` e depois cancelar, para o agente parar com a marca de desligamento); sem boot de antes
+    para comparar, ou o dispositivo voltou a falar e não provou o boot em uma vida de sessão
+    (`OPENEDR_AGENT_SESSION_TTL_S`) + 15 min = `unverified`, **HIGH** "Parada no desligamento do host sem confirmação de
+    reinício" (a leitura conservadora de parada não autorizada: nunca descartada). Um alerta já fechado é reaberto.
+  - Funciona com ou sem episódio de silêncio: um agente religado em poucos minutos no mesmo boot também é pego.
+  - Limites: um host que fica calado depois de um desligamento anunciado fica "host desligado" LOW até voltar (a
+    plataforma não tem como distinguir um host desligado de um agente parado que nunca volta); dois desligamentos
+    seguidos sem prova no meio comparam o boot de antes do primeiro com o de depois do segundo.
 
 **Acomodação depois de uma atualização publicada** (lab-linux-01, 29–30/11/2026: 5 de 8 atualizações deixaram alertas
 HIGH de 80 s a 9 min depois das paradas já confirmadas):
@@ -155,7 +188,7 @@ de manutenção", "Para quê: Modo manutenção (parar o agente com autorizaçã
 ## 3. `SENSOR-TAMPER-*` (§18.1) e a categoria "Adulteração do agente"
 
 Alertas de intenção do sensor eBPF, emitidos antes de o serviço cair. Todos **high** (critical se a linha disser;
-nunca abaixo de high), `T1562.001` + as técnicas da linha, um por dispositivo, regra, operação, alvo e "quem" na
+nunca abaixo de high), `T1685` + as técnicas da linha em v20.1 (docs/AGENT_FEEDS.md §5.1), um por dispositivo, regra, operação, alvo e "quem" na
 janela de 10 min (`SENSOR-TAMPER-<X>:<hash>:<janela>`; "quem" = `loginuid`/sessão/terminal do solicitante, senão o
 PID). A mesma ação vista duas vezes (o `sudo` e o comando, um agente antigo que não deduplicava) é um alerta só com
 `summary.occurrences` contando, que reabre se tinha sido fechado; dois alvos diferentes na janela são dois alertas

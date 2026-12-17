@@ -40,7 +40,7 @@
   value that is not a clear true: fail closed) is a CRITICAL "Parada não autorizada do agente" with the requester;
   ``authorized=true`` is informational. Without the field (older agents) nothing changes. The same fields are read
   from ``SENSOR-DOWN``. Every other ``SENSOR-TAMPER-*`` rule (tamper intent: stop, mask, chmod… of the agent) is a
-  HIGH (CRITICAL when the row says so) alert "Adulteração do agente: …", T1562.001, one per (rule, operation, target,
+  HIGH (CRITICAL when the row says so) alert "Adulteração do agente: …", T1685, one per (rule, operation, target,
   who) and 10 min, "who" being the requester's login uid/session/terminal (else its pid): the same action reported
   twice (``sudo`` + the command, an older agent's duplicate) is one alert with ``occurrences``, and two different
   targets in the window are two alerts. The summary carries ``rule_id`` (the policy), the requester and the detection
@@ -65,6 +65,10 @@
   row. ``device.possible_clone``: a device enrolled with the ``machine_id`` of an active record of the same
   tenant that is still talking (a cloned image, or a forged ``machine_id``: the value comes from the client).
   Both records stay active (contract §10, ``openedr/gateway/app.py``); one MEDIUM alert per pair.
+* ATT&CK (``openedr/attack.py``): ``mitre`` holds the techniques in ATT&CK v20.1, whatever version the agent speaks.
+  An id revoked since v18.1 becomes its successor (``T1562.001`` -> ``T1685``), repeats fold, and the list as the agent
+  sent it goes to ``summary.mitre_received`` when that changed anything (the data lake keeps the row as received). The
+  platform's own alerts about the agent stopped, silenced or tampered with cite ``T1685`` (Disable or Modify Tools).
 * Detection origin (contract §7.6, W3.7): ``threat_source``, ``threat_type``, ``rule_id``,
   ``reputation_score``, ``reputation_origin``, ``engine_generation`` and ``scan_type`` are copied into
   ``summary`` (``""`` when the agent did not send them: they are optional).
@@ -141,7 +145,7 @@ from sqlalchemy import Integer, String, and_, case, cast, func, literal_column, 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from openedr import audit, auto_cases, detection_exceptions
+from openedr import attack, audit, auto_cases, detection_exceptions
 from openedr import behavior as behavior_rules
 from openedr.metrics import ALERTS_CREATED
 from openedr.models import (
@@ -292,6 +296,22 @@ UPDATE_CONFIRM_WINDOW = timedelta(hours=2)
 # fix/fp-atualizacao-e-argv): reported, never dropped, but not a critical tamper.
 HOST_SHUTDOWN_STATE = "desligando"
 HOST_SHUTDOWN_TITLE = "Agente parado pelo desligamento do host"
+# One host shutdown = one alert (lab 2026-12-15: 7+ LOW alerts per reboot, one per component): the stops with
+# ``host_shutdown`` no more than this apart are one shutdown (:func:`_fold_host_shutdowns`). The shutdown is then
+# checked after the fact by the kernel ``boot_id`` (openedr/silence.py ``verify_shutdowns``): ``pending`` until the
+# device proves its boot again, ``rebooted`` (boot changed), ``forged`` (same boot: the host never went down, the
+# shutdown was faked to stop the agent) or ``unverified`` (no boot to compare: treated as an unauthorized stop).
+HOST_SHUTDOWN_GAP = timedelta(minutes=10)
+SHUTDOWN_PENDING, SHUTDOWN_REBOOTED, SHUTDOWN_FORGED, SHUTDOWN_UNVERIFIED = (
+    "pending",
+    "rebooted",
+    "forged",
+    "unverified",
+)
+SHUTDOWN_REMOVED = "device_removed"
+HOST_SHUTDOWN_FORGED_TITLE = "Parada com desligamento forjado: o host não reiniciou"
+HOST_SHUTDOWN_UNVERIFIED_TITLE = "Parada no desligamento do host sem confirmação de reinício"
+HOST_SHUTDOWN_LOCK = 0x5348_5554  # "SHUT": one ingest at a time folds a device's shutdown stops
 # §18.6: the device signs its anti-tamper alerts with the key of its proof of possession (device_identity).
 DEVICE_SIG_DOMAIN = "openedr-tamper-alert-v1"
 SIGNATURE_STATES = ("verified", "invalid", "key_mismatch", "no_registered_key", "absent")
@@ -460,6 +480,15 @@ def _title_text(value: str | None, limit: int = 200) -> str:
 def _severity(value: str | None) -> str:
     v = (value or "").strip().lower()
     return v if v in ALERT_SEVERITIES else "unknown"
+
+
+def techniques(c: dict[str, str], *own: str) -> tuple[list[str], dict[str, list[str]]]:
+    """The ATT&CK ids of a row for ``Alert.mitre``: the platform's ``own`` first, then the row's (comma-separated,
+    at most 16), all in v20.1 (:func:`openedr.attack.canonical_list`); and ``{"mitre_received": <the row's ids as
+    sent>}`` for the summary when normalization changed any of them (evidence), ``{}`` otherwise."""
+    received = [m for m in (c.get("mitre") or "").split(",") if m][: attack.MAX_TECHNIQUES]
+    changed = any(attack.canonical(m) != m for m in received)
+    return attack.canonical_list([*own, *received]), ({"mitre_received": received} if changed else {})
 
 
 _AV_DETAIL = re.compile(r"(\w+)=(\S+)")
@@ -954,7 +983,10 @@ def _sensor_self(policy: str, c: dict[str, str], row: FeedRow) -> dict[str, Any]
                 severity, title = "medium", UNVERIFIED_STOP_TITLE
             title += (f": {comp}" if comp else "") + ("" if shutdown else (f" por {who}" if who else ""))
             state = "shutdown" if shutdown else "unauthorized" if summary["authorized"] == "false" else "authorized"
-            external_id = f"{SENSOR_STOPPING}:{state}:{comp or '-'}:{observed // SELF_PROTECTION_WINDOW_S}"
+            # A shutdown stop keeps its own second: two stops of one component are two shutdowns (the component
+            # was started again in between), folded per shutdown by _fold_host_shutdowns.
+            bucket = observed if shutdown else observed // SELF_PROTECTION_WINDOW_S
+            external_id = f"{SENSOR_STOPPING}:{state}:{comp or '-'}:{bucket}"
     elif policy == SENSOR_DOWN:
         reason = kv.get("motivo", "unknown")
         reason = reason if reason in DOWN_REASON_LABEL else "unknown"
@@ -992,7 +1024,7 @@ def _sensor_self(policy: str, c: dict[str, str], row: FeedRow) -> dict[str, Any]
         "severity": severity,
         "title": _clip(title, 300),
         "policy_id": policy,
-        "mitre": ["T1562.001"],
+        "mitre": [attack.DISABLE_OR_MODIFY_TOOLS],
         "summary": summary,
     }
 
@@ -1081,7 +1113,7 @@ def _sensor_self_heal(policy: str, c: dict[str, str], row: FeedRow) -> dict[str,
         "severity": "medium" if healed else "high",
         "title": _clip(title, 300),
         "policy_id": policy,
-        "mitre": ["T1562.001"],
+        "mitre": [attack.DISABLE_OR_MODIFY_TOOLS],
         "summary": summary,
     }
 
@@ -1149,7 +1181,7 @@ def _sensor_tamper_blocked(c: dict[str, str], row: FeedRow) -> dict[str, Any]:
         "severity": "high" if denied else "low" if permitted else "medium",
         "title": _clip(title, 300),
         "policy_id": SENSOR_TAMPER_BLOCKED,
-        "mitre": ["T1562.001"],
+        "mitre": [attack.DISABLE_OR_MODIFY_TOOLS],
         "summary": summary,
     }
 
@@ -1170,11 +1202,11 @@ def _tamper_who(fields: dict[str, Any]) -> str:
 
 
 def _sensor_tamper_intent(policy: str, c: dict[str, str], row: FeedRow) -> dict[str, Any]:
-    """Contract §18.1: a ``SENSOR-TAMPER-<CATEGORIA>`` intent alert, HIGH (CRITICAL when the row says so), T1562.001
-    plus the row's techniques, with the rule id, the requester, the operation, the target and the detection context.
-    One alert per device, rule, operation, target and who (:func:`_tamper_who`) in 10 min (§18.8): a redelivery, the
-    same action seen twice (``sudo`` and the command) or repeated never multiplies it (``occurrences`` counts), and
-    two different targets are two alerts."""
+    """Contract §18.1: a ``SENSOR-TAMPER-<CATEGORIA>`` intent alert, HIGH (CRITICAL when the row says so), T1685
+    plus the row's techniques (:func:`techniques`), with the rule id, the requester, the operation, the target and the
+    detection context. One alert per device, rule, operation, target and who (:func:`_tamper_who`) in 10 min (§18.8):
+    a redelivery, the same action seen twice (``sudo`` and the command) or repeated never multiplies it
+    (``occurrences`` counts), and two different targets are two alerts."""
     details = c.get("details") or ""
     kv = _kv(details)
     observed = int(row.observed_at.timestamp())
@@ -1201,7 +1233,7 @@ def _sensor_tamper_intent(policy: str, c: dict[str, str], row: FeedRow) -> dict[
     if death in UNIT_DEATH_LABEL:
         title = UNIT_DEATH_TITLE + (f" ({comp})" if comp else "") + f": {UNIT_DEATH_LABEL[death]}"
         severity = "medium" if death in UNIT_DEATH_MEDIUM else "high"
-    mitre = list(dict.fromkeys(["T1562.001", *(m for m in (c.get("mitre") or "").split(",") if m)]))[:16]
+    mitre, received = techniques(c, attack.DISABLE_OR_MODIFY_TOOLS)
     summary: dict[str, Any] = {
         **{k: _clip_key(k, c.get(k)) for k in ("pid", "ppid", "exe", "parent_exe", "cmdline", "user", "subject")},
         "details": _clip(details),
@@ -1212,6 +1244,7 @@ def _sensor_tamper_intent(policy: str, c: dict[str, str], row: FeedRow) -> dict[
         "repetitions": kv.get("repeticoes", "") if kv.get("repeticoes", "").isdigit() else "",
         **{k: _clip_key(k, (c.get(k) or "").strip()) for k in CONTEXT_KEYS},
         "context": context(c, c.get("sha256") or ""),
+        **received,
     }
     key = hashlib.sha256(
         "|".join((fields["tamper_operation"], fields["tamper_target"], _tamper_who(fields))).encode()
@@ -1291,6 +1324,7 @@ def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
     sha256 = (c.get("sha256") or "").lower()
     if not sha256 and av is not None and re.fullmatch(r"[0-9A-Fa-f]{64}", av.get("sha256", "")):
         sha256 = av["sha256"].lower()
+    mitre, received = techniques(c)
     out = {
         "source": "detection",
         "external_id": _clip(c.get("alert_id") or row.event_id, 160),
@@ -1298,7 +1332,7 @@ def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
         "severity": severity,
         "title": _clip(title, 300),
         "policy_id": policy,
-        "mitre": [m for m in (c.get("mitre") or "").split(",") if m][:16],
+        "mitre": mitre,
         "summary": {
             **{
                 k: _clip_key(k, c.get(k))
@@ -1343,6 +1377,7 @@ def _from_detection(c: dict[str, str], row: FeedRow) -> dict[str, Any] | None:
             **origin(c),
             **({"ml": ml} if (ml := ml_block(c)) else {}),
             **({"behavior": b} if (b := behavior_alert_block(c)) else {}),
+            **received,
         },
     }
     if policy.startswith(RESPONSE_PREFIX):
@@ -2386,7 +2421,7 @@ def sensor_out_from_status(
         "severity_rank": SEVERITY_RANK[severity],
         "title": _clip(title, 300),
         "policy_id": SENSOR_OUT_DURING_INCIDENT,
-        "mitre": ["T1562.001"],
+        "mitre": [attack.DISABLE_OR_MODIFY_TOOLS],
         "summary": {
             "hostname": _clip(device.hostname, 255),
             "sensor_state": _clip(state, 32),
@@ -2435,7 +2470,7 @@ def _sensor_restart_failed(c: dict[str, str], row: FeedRow) -> dict[str, Any]:
         "severity": "critical",
         "title": _clip(title, 300),
         "policy_id": SENSOR_RESTART_FAILED,
-        "mitre": ["T1562.001"],
+        "mitre": [attack.DISABLE_OR_MODIFY_TOOLS],
         "summary": {
             "details": _clip(details),
             "rule_id": SENSOR_RESTART_FAILED,
@@ -3062,6 +3097,164 @@ def _fold_chains(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values
     return [v for v in values if id(v) not in folded]
 
 
+SHUTDOWN_MAX_EVENTS = 32  # stop events kept on a shutdown alert (a redelivery is recognised by its event id)
+_BAD_SIGNATURES = ("invalid", "key_mismatch")
+
+
+def is_host_shutdown(policy_id: str, summary: dict[str, Any]) -> bool:
+    """A ``SENSOR-STOPPING`` sent while systemd was taking the whole host down (``estado_sistema=desligando``)."""
+    return policy_id == SENSOR_STOPPING and summary.get("host_shutdown") == "true"
+
+
+def _shutdown_components(summary: dict[str, Any]) -> set[str]:
+    return {c for c in str(summary.get("components") or "").split(",") if c}
+
+
+def _stop_key(v: dict[str, Any]) -> tuple[str, str]:
+    """Which process stopped: (component, pid)."""
+    return (v["summary"].get("component") or "-", str(v["summary"].get("pid") or ""))
+
+
+def _stopped(summary: dict[str, Any]) -> set[tuple[str, str]]:
+    out: set[tuple[str, str]] = set()
+    for item in summary.get("stopped") or []:
+        comp, _, pid = str(item).rpartition(":")
+        out.add((comp or "-", pid))
+    return out
+
+
+def _restarted(seen: set[tuple[str, str]], key: tuple[str, str]) -> bool:
+    """The same component stopping again from another process: it was started again in between, so this stop is the
+    next shutdown (a forged one right after a real reboot is never folded into it). A stop without a component or a
+    pid cannot tell and stays with the shutdown (a duplicate report of the same process does too)."""
+    comp, pid = key
+    return comp != "-" and bool(pid) and any(c == comp and p and p != pid for c, p in seen)
+
+
+def _shutdown_title(components: set[str]) -> str:
+    names = ", ".join(sorted(c for c in components if c != "-"))
+    return _clip(HOST_SHUTDOWN_TITLE + (f": {names}" if names else ""), 300)
+
+
+def _shutdown_merge(summary: dict[str, Any], group: list[dict[str, Any]]) -> dict[str, Any]:
+    """The shutdown alert's summary with the stops of ``group``: the components (``components``, comma-separated;
+    ``component`` for the console), the processes (``stopped``, ``component:pid``), the stop events and the worst
+    device signature (a forged one stays visible)."""
+    out = dict(summary)
+    components = _shutdown_components(out)
+    stopped = _stopped(out)
+    events = [str(e) for e in out.get("stop_events") or []]
+    signature = str(out.get("device_signature") or "")
+    for v in group:
+        components.add(_stop_key(v)[0])
+        if len(stopped) < SHUTDOWN_MAX_EVENTS:
+            stopped.add(_stop_key(v))
+        if v["event_id"] not in events and len(events) < SHUTDOWN_MAX_EVENTS:
+            events.append(v["event_id"])
+        own = str(v["summary"].get("device_signature") or "")
+        if own in _BAD_SIGNATURES and signature not in _BAD_SIGNATURES:
+            signature = own
+    out.update(
+        components=",".join(sorted(components)),
+        component=_clip(", ".join(sorted(c for c in components if c != "-")), 200),
+        stopped=sorted(f"{c}:{p}" for c, p in stopped),
+        stop_events=events,
+        stops=str(len(events)),
+        device_signature=signature,
+    )
+    return out
+
+
+def _boot_before(db: Session, device_id: uuid.UUID, at: datetime) -> dict[str, str]:
+    """The kernel ``boot_id`` the device proved last before the shutdown began (session proof of possession,
+    ``device_identity.last_boot_id``: ``/proc/sys/kernel/random/boot_id``, signed by the device key). A proof after
+    ``at`` (the stops arrived late, after the return) says nothing about the boot that shut down: unknown here, the
+    silence episode's snapshot may still tell (openedr/silence.py)."""
+    ident = db.get(DeviceIdentity, device_id)
+    if ident is not None and ident.last_boot_id and ident.last_pop_at and to_utc(ident.last_pop_at) <= at:
+        return {"shutdown_boot_id": ident.last_boot_id, "shutdown_boot_seen_at": iso(ident.last_pop_at) or ""}
+    return {"shutdown_boot_id": "", "shutdown_boot_seen_at": ""}
+
+
+def _fold_host_shutdowns(
+    db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], int]:
+    """One alert per host shutdown, not per component: the ``SENSOR-STOPPING`` with ``host_shutdown`` of one
+    shutdown (stops at most :data:`HOST_SHUTDOWN_GAP` apart; a component stopping again from another process was
+    started again, so it is the next shutdown) go to one LOW alert that lists the components and waits for the
+    ``boot_id`` check (``shutdown_state=pending``). Returns the other values and the alerts created."""
+    stops = sorted(
+        (v for v in values if is_host_shutdown(v["policy_id"], v["summary"])), key=lambda v: v["observed_at"]
+    )
+    if not stops:
+        return values, 0
+    db.execute(select(func.pg_advisory_xact_lock(HOST_SHUTDOWN_LOCK, func.hashtext(str(device_id)))))
+    groups: list[list[dict[str, Any]]] = []
+    for v in stops:
+        group = groups[-1] if groups else None
+        if (
+            group is None
+            or v["observed_at"] - group[-1]["observed_at"] > HOST_SHUTDOWN_GAP
+            or _restarted({_stop_key(g) for g in group}, _stop_key(v))
+        ):
+            groups.append([v])
+        else:
+            group.append(v)
+    created = sum(_record_host_shutdown(db, tenant_id, device_id, g) for g in groups)
+    return [v for v in values if not is_host_shutdown(v["policy_id"], v["summary"])], created
+
+
+def _record_host_shutdown(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, group: list[dict[str, Any]]) -> int:
+    first, last = group[0]["observed_at"], group[-1]["observed_at"]
+    existing = db.execute(
+        select(Alert)
+        .where(
+            Alert.tenant_id == tenant_id,
+            Alert.device_id == device_id,
+            Alert.source == group[0]["source"],
+            Alert.policy_id == SENSOR_STOPPING,
+            Alert.summary["host_shutdown"].astext == "true",
+            Alert.first_seen <= last + HOST_SHUTDOWN_GAP,
+            Alert.last_seen >= first - HOST_SHUTDOWN_GAP,
+        )
+        .order_by(Alert.last_seen.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if existing is not None:
+        summary = existing.summary or {}
+        known = {str(e) for e in summary.get("stop_events") or []}
+        fresh = [v for v in group if v["event_id"] not in known]
+        if not fresh:
+            return 0  # a redelivery
+        if not any(_restarted(_stopped(summary), _stop_key(v)) for v in fresh):
+            merged = _shutdown_merge(summary, fresh)
+            existing.summary = merged
+            if merged.get("shutdown_state") in (None, "", SHUTDOWN_PENDING):
+                existing.title = _shutdown_title(_shutdown_components(merged))
+            existing.first_seen = min(to_utc(existing.first_seen), first)
+            existing.last_seen = max(to_utc(existing.last_seen), last)
+            existing.observed_at = max(to_utc(existing.observed_at), last)
+            existing.updated_at = utc_now()
+            return 0
+        group = fresh  # a component stopped again from a new process: the next shutdown
+        first = group[0]["observed_at"]
+    v = dict(group[0])
+    summary = _shutdown_merge({**v["summary"], "stop_events": [], "components": "", "stopped": []}, group)
+    summary.update(shutdown_state=SHUTDOWN_PENDING, **_boot_before(db, device_id, first))
+    v.update(
+        summary=summary,
+        title=_shutdown_title(_shutdown_components(summary)),
+        external_id=_clip(f"{SENSOR_STOPPING}:shutdown:{int(first.timestamp())}", 160),
+        first_seen=first,
+        last_seen=group[-1]["observed_at"],
+        observed_at=group[-1]["observed_at"],
+    )
+    result = db.execute(
+        pg_insert(Alert).values(v).on_conflict_do_nothing(constraint="uq_alert_external").returning(Alert.id)
+    )
+    return len(result.fetchall())
+
+
 def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[FeedRow]) -> int:
     values = candidates(rows)
     _platform_checks(db, tenant_id, device_id, values)
@@ -3079,6 +3272,8 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
         return 0
     for v in values:
         v.update(tenant_id=tenant_id, device_id=device_id)
+    # One alert per host shutdown (not one per component), checked later by the kernel boot_id (silence.py).
+    values, shutdowns = _fold_host_shutdowns(db, tenant_id, device_id, values)
     # The sensor going down (or failing to come back) while a ransomware or tamper incident is open: critical.
     _during_incident(db, tenant_id, device_id, values)
     # The same rule on a process and on its children (``bash`` → ``sudo`` → ``sh``) is one alert of the chain.
@@ -3087,7 +3282,7 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
     values = [v for v in values if not _counted(v["policy_id"])]
     # Known-benign detections an administrator scoped (never the agent's own SENSOR-* alerts): stored, already closed.
     detection_exceptions.apply(db, tenant_id, device_id, values, utc_now())
-    created = _upsert_tamper(db, tamper) if tamper else 0
+    created = shutdowns + (_upsert_tamper(db, tamper) if tamper else 0)
     # PostgreSQL takes at most 65 535 bind parameters per statement; an agent batch can carry up to
     # 5 000 alerts (batch_items), and a refused statement would block that device's queue (R3-02).
     for start in range(0, len(values), INSERT_CHUNK):
