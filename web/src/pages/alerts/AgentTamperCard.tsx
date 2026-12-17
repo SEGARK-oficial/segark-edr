@@ -11,6 +11,7 @@ import {
   DEVICE_KIND_LABEL,
   DEVICE_SIGNATURE_LABEL,
   TAMPER_CATEGORY_LABEL,
+  SHUTDOWN_CHECK_LABEL,
   SILENCE_OUTCOME_LABEL,
   SILENCE_STATE_LABEL,
   label,
@@ -27,7 +28,7 @@ export function CategoryBadge({ alert }: { alert: Pick<Alert, 'category' | 'poli
   if (!isAgentTamper(alert)) return null;
   return (
     // Neutral: the severity already says how bad it is (one colour channel per row); this only says what kind.
-    <Badge tone="neutral" title="Parada, silêncio ou adulteração do próprio agente (T1562.001)">
+    <Badge tone="neutral" title="Parada, silêncio ou adulteração do próprio agente (T1685)">
       {label(ALERT_CATEGORY_LABEL, 'agent_tamper')}
     </Badge>
   );
@@ -39,13 +40,28 @@ export function AuthorizationBadge({
   value,
   check,
   shutdown,
+  shutdownState,
 }: {
   value: string | null | undefined;
   check?: string | null;
   /** The agent stopped because the host was shutting down (summary.host_shutdown). */
   shutdown?: string | null;
+  /** The platform's boot_id check of that shutdown (summary.shutdown_state, openedr/silence.py). */
+  shutdownState?: string | null;
 }) {
   // Colour only where it asks for action: an unauthorized stop (amber; the severity already carries the red).
+  if (shutdown === 'true' && shutdownState === 'forged')
+    return (
+      <Badge tone="danger" title="O host não reiniciou (mesmo boot_id do kernel): o desligamento foi forjado para parar o agente">
+        desligamento forjado
+      </Badge>
+    );
+  if (shutdown === 'true' && shutdownState === 'unverified')
+    return (
+      <Badge tone="warning" title="Não foi possível confirmar pelo boot_id do kernel que o host reiniciou">
+        desligamento não confirmado
+      </Badge>
+    );
   if (shutdown === 'true')
     return (
       <Badge tone="neutral" title="O systemd estava desligando ou reiniciando o host quando o agente parou">
@@ -113,11 +129,17 @@ export function AgentTamperCard({ alert }: { alert: Alert }) {
   if (!silenced && !hasAntiTamper) return null;
   const reported = Array.isArray(s.reported) ? s.reported : [];
   return (
-    <Card title="Adulteração do agente" subtitle="MITRE T1562.001 (Impair Defenses: Disable or Modify Tools)">
+    <Card title="Adulteração do agente" subtitle="MITRE T1685 (Defense Impairment: Disable or Modify Tools)">
       {silenced ? (
         <>
           <p className={s.silence_state === 'silenced' ? 'state state-error' : 'muted'} role="status">
-            {s.silence_state === 'silenced' ? (
+            {s.silence_state === 'silenced' && s.silence_reason === 'host_shutdown' ? (
+              <>
+                <strong>Host desligado</strong> desde <Time value={s.silenced_since} />: o agente avisou que o host
+                estava desligando ou reiniciando. Na volta, a plataforma confere o boot_id do kernel (mesmo boot =
+                desligamento forjado).
+              </>
+            ) : s.silence_state === 'silenced' ? (
               <>
                 <strong>Sensor silenciado</strong> desde <Time value={s.silenced_since} />: o dispositivo parou de falar
                 com a plataforma. O alerta do próprio agente não chega com o enlace caído; verifique o host.
@@ -136,6 +158,7 @@ export function AgentTamperCard({ alert }: { alert: Alert }) {
               ['Voltou a falar em', s.returned_at ? <Time key="back" value={s.returned_at} /> : null],
               ['Duração do silêncio', minutes(s.silence_duration_s)],
               ['Resultado', s.outcome ? label(SILENCE_OUTCOME_LABEL, text(s.outcome)) : null],
+              ['Desligamento do host', s.shutdown_check ? label(SHUTDOWN_CHECK_LABEL, text(s.shutdown_check)) : null],
             ]}
           />
           {s.silence_state === 'closed' ? (
@@ -165,7 +188,12 @@ export function AgentTamperCard({ alert }: { alert: Alert }) {
                         {r.evidence === 'true' ? <Badge tone="danger">indício de adulteração</Badge> : null}
                       </td>
                       <td>
-                        <AuthorizationBadge value={r.authorized} check={r.authorization_check} />
+                        <AuthorizationBadge
+                          value={r.authorized}
+                          check={r.authorization_check}
+                          shutdown={r.host_shutdown}
+                          shutdownState={r.shutdown_state}
+                        />
                         <SignatureBadge value={r.device_signature === 'verified' ? null : r.device_signature} />
                         {r.requested_by_user || r.requested_by_uid ? (
                           <span className="muted small"> por {r.requested_by_user || `uid ${r.requested_by_uid}`}</span>
@@ -187,7 +215,7 @@ export function AgentTamperCard({ alert }: { alert: Alert }) {
             [
               'Autorização',
               authorized ? (
-                <AuthorizationBadge value={authorized} check={s.authorization_check} shutdown={s.host_shutdown} />
+                <AuthorizationBadge value={authorized} check={s.authorization_check} shutdown={s.host_shutdown} shutdownState={s.shutdown_state} />
               ) : (
                 <span className="muted">não informada pelo agente</span>
               ),

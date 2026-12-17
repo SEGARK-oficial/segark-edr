@@ -1,6 +1,6 @@
 # ruff: noqa: E501 - pt-BR console text kept on one line each
 """pt-BR titles (and descriptions where the agent's pack text is in English) of the agent's
-109 default-pack queries. The SQL, MITRE, cost and privilege stay the agent's."""
+110 default-pack queries. The SQL, MITRE, cost and privilege stay the agent's."""
 
 CATEGORY_OF_PACK = {
     "persistence": "persistence",
@@ -107,6 +107,7 @@ PACK_META: dict[str, dict] = {
     "linux/priv_unprivileged_processes_with_capabilities": {"title": "Processos não-root com capabilities"},
     "linux/priv_ssh_key_exposure": {"title": "Chaves SSH expostas"},
     "linux/priv_remote_login_history": {"title": "Histórico de logins remotos"},
+    "linux/priv_remote_login_history_full": {"title": "Histórico completo de logins remotos (diário)"},
     # --- evasion
     "linux/evasion_history_files_nullified": {"title": "Históricos de shell zerados ou em /dev/null"},
     "linux/evasion_history_logging_disabled": {"title": "Histórico de shell desativado"},

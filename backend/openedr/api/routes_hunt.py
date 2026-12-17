@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from openedr import audit, hunt, livediscover
+from openedr import attack, audit, hunt, livediscover
 from openedr.api.routes_queries import _csv_cell
 from openedr.api.security import Principal, current_principal, require_role
 from openedr.db import get_db
@@ -381,11 +381,16 @@ def get_library(
     if os_name:
         items = [i for i in items if os_name in i["os"]]
     if q:
-        needle = q.casefold()
+        # an ATT&CK id finds the technique by either name (T1562.001 and T1685: openedr/attack.py)
+        needles = {q.casefold(), attack.canonical(q.strip()).casefold()}
         items = [
             i
             for i in items
-            if needle in " ".join([i["title"], i["description"] or "", i["ref"], *i["mitre"]]).casefold()
+            if any(
+                needle in " ".join([i["title"], i["description"] or "", i["ref"], *i["mitre"]]).casefold()
+                or needle in " ".join(attack.canonical(m) for m in i["mitre"]).casefold()
+                for needle in needles
+            )
         ]
     counts = {c["id"]: {"datalake": 0, "live": 0} for c in hunt.CATEGORIES}
     for i in items:

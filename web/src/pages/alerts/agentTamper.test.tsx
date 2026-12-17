@@ -15,7 +15,7 @@ const unauthorizedStop = alertFixture(21, {
   severity: 'critical',
   policy_id: 'SENSOR-STOPPING',
   category: 'agent_tamper',
-  mitre: ['T1562.001'],
+  mitre: ['T1685'],
   summary: {
     authorized: 'false',
     component: 'sensor-agentd',
@@ -34,7 +34,7 @@ const silenced = alertFixture(22, {
   source: 'platform',
   policy_id: 'SENSOR-SILENCED',
   category: 'agent_tamper',
-  mitre: ['T1562.001'],
+  mitre: ['T1685'],
   summary: {
     device_kind: 'server',
     silence_state: 'closed',

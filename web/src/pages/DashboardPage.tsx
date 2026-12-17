@@ -12,7 +12,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { usePolling, useUpdatedAt } from '../hooks/usePolling';
 import './dashboard.css';
 import { formatNumber, shortId } from '../lib/format';
-import { mitreName } from '../lib/mitre';
+import { mitreCanonical, mitreName } from '../lib/mitre';
 import { DEVICE_STATE_LABEL, FEED_LABEL, SEVERITIES, SEVERITY_LABEL, label } from '../lib/labels';
 import { CardTable } from '../components/CardTable';
 
@@ -236,7 +236,7 @@ function Widgets({ d, days }: { d: DashboardData; days: (typeof DAYS)[number] })
               key: m.technique,
               label: (
                 <>
-                  <span className="mono">{m.technique}</span>
+                  <span className="mono">{mitreCanonical(m.technique)}</span>
                   {mitreName(m.technique) ? <> <span className="muted">· {mitreName(m.technique)}</span></> : null}
                 </>
               ),

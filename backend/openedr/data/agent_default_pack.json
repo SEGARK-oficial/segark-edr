@@ -2183,7 +2183,7 @@
       "category": "network",
       "mitre": [
         "T1565.001",
-        "T1562.001"
+        "T1685"
       ],
       "cost": "low",
       "requires": [
@@ -2689,7 +2689,41 @@
       "denylist": true,
       "version": null,
       "shard": null,
-      "description": "Logins remotos registrados no wtmp (usuário, tty, origem, hora). Somente novos.",
+      "description": "Logins remotos registrados no wtmp ou no wtmpdb (usuário, tty, origem, hora). Somente novos.",
+      "value": null,
+      "tag": "linux-baseline",
+      "discovery": [],
+      "supported": true,
+      "unsupported_reason": null,
+      "tables": [
+        "last"
+      ],
+      "functions": [],
+      "category": "privilege",
+      "mitre": [
+        "T1078",
+        "T1021.004"
+      ],
+      "cost": "medium",
+      "requires": [
+        "last"
+      ],
+      "privilege": "root_optional",
+      "enabled": true
+    },
+    {
+      "id": "linux/priv_remote_login_history_full",
+      "pack": "linux",
+      "name": "priv_remote_login_history_full",
+      "sql": "SELECT username, tty, host, time\nFROM last\nWHERE type_name = 'user-process' AND host <> ''\n",
+      "interval": 86400,
+      "platform": "linux",
+      "removed": false,
+      "snapshot": true,
+      "denylist": true,
+      "version": null,
+      "shard": null,
+      "description": "Histórico completo de logins remotos do wtmp ou do wtmpdb (usuário, tty, origem, hora), uma vez por dia. A variante diferencial só manda os novos.",
       "value": null,
       "tag": "linux-baseline",
       "discovery": [],
@@ -2736,7 +2770,7 @@
       "category": "evasion",
       "mitre": [
         "T1070.003",
-        "T1562.003"
+        "T1690"
       ],
       "cost": "low",
       "requires": [
@@ -2771,7 +2805,7 @@
       "functions": [],
       "category": "evasion",
       "mitre": [
-        "T1562.003",
+        "T1690",
         "T1070.003"
       ],
       "cost": "high",
@@ -2909,7 +2943,7 @@
       "functions": [],
       "category": "evasion",
       "mitre": [
-        "T1070.002",
+        "T1685.006",
         "T1222.002"
       ],
       "cost": "low",
@@ -3310,7 +3344,7 @@
         "T1021.004",
         "T1572",
         "T1574.006",
-        "T1562"
+        "T1685"
       ],
       "cost": "low",
       "requires": [
@@ -3444,7 +3478,7 @@
       "functions": [],
       "category": "compliance",
       "mitre": [
-        "T1562.001"
+        "T1685"
       ],
       "cost": "low",
       "requires": [
@@ -3549,7 +3583,7 @@
       "functions": [],
       "category": "compliance",
       "mitre": [
-        "T1562.001",
+        "T1685",
         "T1542",
         "T1068"
       ],
@@ -3619,8 +3653,8 @@
       "functions": [],
       "category": "compliance",
       "mitre": [
-        "T1562.001",
-        "T1562.012"
+        "T1685",
+        "T1685.004"
       ],
       "cost": "low",
       "requires": [

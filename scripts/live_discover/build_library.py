@@ -3,7 +3,7 @@
 
 Two sources:
 
-* the agent's own 109-query default pack (``backend/openedr/data/agent_default_pack.json``,
+* the agent's own 110-query default pack (``backend/openedr/data/agent_default_pack.json``,
   vendored from ``10_remote_actions_and_telemetry_pipeline/packs/default-pack.json``): the SQL,
   MITRE, cost and privilege are the agent's; this script adds the pt-BR title/description;
 * curated hunting / incident-response queries (``curated.py``), written for the agent's 78 tables
@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from curated import CURATED  # noqa: E402
 from pack_meta import CATEGORY_OF_PACK, LARGE_RESULT_NOTE, PACK_META, WINDOWED  # noqa: E402
 
-from openedr import livediscover  # noqa: E402
+from openedr import attack, livediscover  # noqa: E402
 from openedr.http import ApiError  # noqa: E402
 
 DATA = ROOT / "backend" / "openedr" / "data"
@@ -107,7 +107,8 @@ def main(check_only: bool = False) -> int:
             "title": meta["title"],
             "description": meta.get("description") or q["description"],
             "category": CATEGORY_OF_PACK[q["category"]],
-            "mitre": q["mitre"],
+            # the pack is the agent's, in the ATT&CK it speaks; the console's library speaks v20.1 (openedr/attack.py)
+            "mitre": attack.canonical_list(q["mitre"]),
             "cost": q["cost"],
             "privilege": q["privilege"],
             "sql": q["sql"].strip() + "\n",
@@ -135,7 +136,7 @@ def main(check_only: bool = False) -> int:
             "title": c["title"],
             "description": c["description"],
             "category": c["category"],
-            "mitre": c.get("mitre", []),
+            "mitre": attack.canonical_list(c.get("mitre", [])),
             "cost": c["cost"],
             "privilege": c["privilege"],
             "sql": c["sql"].strip() + "\n",

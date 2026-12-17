@@ -14,7 +14,7 @@ library (a query whose SQL changed since goes back to ``not_run``).
 
 usage (from backend/, like run.sh):  uv run --frozen python ../e2e/live_discover_validate.py \
     --work e2e/.work --project openedr-e2e --console https://127.0.0.1:19443 \
-    --agent-image openedr/sensor-agentd-e2e:c49a689c19ab [--only id,id] [--only-not-passed]
+    --agent-image openedr/sensor-agentd-e2e:89adc9cf8725 [--only id,id] [--only-not-passed]
 or simply:  e2e/run.sh live-discover
 """
 

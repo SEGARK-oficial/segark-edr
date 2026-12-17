@@ -10,7 +10,7 @@ advisory lock (one API worker per cycle; the others skip), it:
 1. **opens** an episode for every ``active`` device that was heard from (``last_seen_at``) and whose last contact
    — the latest of ``device.last_seen_at``, ``device_presence.polled_at``, ``stream_seen_at`` and
    ``stream_closed_at`` (when the gateway saw its push stream end) — is older than its threshold: a HIGH
-   ``SENSOR-SILENCED`` alert (``source='platform'``, T1562.001) and ``device.silenced_since`` = that contact. The
+   ``SENSOR-SILENCED`` alert (``source='platform'``, T1685) and ``device.silenced_since`` = that contact. The
    threshold and severity depend on the device class (:func:`device_kind`): a server 10 min / high, a
    workstation or laptop (sleep is normal) 60 min / medium, both per tenant (``tenant.silence_*``, NULL = the
    ``OPENEDR_SILENCE_*`` default). Exempt: a tenant with the alert off, a device isolated by the platform
@@ -30,6 +30,13 @@ advisory lock (one API worker per cycle; the others skip), it:
    (``new``) is resolved automatically (audited ``alert.auto_resolve``); one under analysis only gets the note.
    A device that left ``active`` while silent: revoked, superseded or blocked (operator/platform actions) are
    resolved; deregistered (the agent uninstalled itself without an open maintenance window) stays open.
+
+**Host shutdown** (lab 2026-12-15): the agent's components send ``SENSOR-STOPPING`` with ``host_shutdown`` when
+systemd takes the host down; ingest keeps one LOW alert per shutdown (``alerts._fold_host_shutdowns``). Such a stop is
+not tamper evidence by itself. A silence that follows an announced shutdown opens LOW "Host desligado" instead of the
+HIGH silence, and :func:`verify_shutdowns` checks every shutdown after the fact by the kernel ``boot_id`` the device
+proves in its session (changed = a reboot, resolved; the same = a forged shutdown, HIGH; unknown = unverified, HIGH);
+the conclusion of a silence waits for that check.
 """
 
 import logging
@@ -39,12 +46,28 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, func, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from openedr import audit
-from openedr.alerts import PLATFORM_SOURCE, SENSOR_SILENCED, SENSOR_TAMPER_PREFIX, alert_category
+from openedr import attack, audit
+from openedr.alerts import (
+    CLOSED_STATUSES,
+    HOST_SHUTDOWN_FORGED_TITLE,
+    HOST_SHUTDOWN_GAP,
+    HOST_SHUTDOWN_UNVERIFIED_TITLE,
+    PLATFORM_SOURCE,
+    SENSOR_SILENCED,
+    SENSOR_STOPPING,
+    SENSOR_TAMPER_PREFIX,
+    SHUTDOWN_FORGED,
+    SHUTDOWN_PENDING,
+    SHUTDOWN_REBOOTED,
+    SHUTDOWN_REMOVED,
+    SHUTDOWN_UNVERIFIED,
+    alert_category,
+    is_host_shutdown,
+)
 from openedr.db import session_scope
 from openedr.metrics import ALERTS_CREATED
 from openedr.models import (
@@ -54,6 +77,7 @@ from openedr.models import (
     AlertHistory,
     AlertNote,
     Device,
+    DeviceIdentity,
     DevicePresence,
     DeviceState,
     IsolationState,
@@ -84,6 +108,19 @@ MAX_REPORTED = 20
 BATCH = 500
 SYSTEM_ACTOR = "system:sensor-silenced"
 RESOLVING_STATES = (DeviceState.REVOKED.value, DeviceState.SUPERSEDED.value, DeviceState.BLOCKED.value)
+# Host shutdown check (verify_shutdowns): a proof of the kernel boot_id this soon after the last stop may still come
+# from the host on its way down; one later is the boot the host is running. Without any proof, the device is given
+# one session lifetime (the agent renews its session, with the proof, at least that often) and this slack.
+SHUTDOWN_SETTLE = timedelta(minutes=5)
+SHUTDOWN_PROOF_SLACK = timedelta(minutes=15)
+SHUTDOWN_ACTOR = "system:host-shutdown"
+SHUTDOWN_LABEL = {
+    SHUTDOWN_PENDING: "desligamento do host: aguardando a confirmação do reinício",
+    SHUTDOWN_REBOOTED: "desligamento do host: o host reiniciou",
+    SHUTDOWN_FORGED: "desligamento FORJADO: o host não reiniciou",
+    SHUTDOWN_UNVERIFIED: "desligamento do host sem confirmação de reinício",
+    SHUTDOWN_REMOVED: "desligamento do host: dispositivo retirado",
+}
 
 
 @dataclass(frozen=True)
@@ -158,6 +195,7 @@ def maintenance_open(now: datetime) -> Any:
 class Result:
     opened: int = 0
     returned: int = 0
+    verified: int = 0
     concluded: int = 0
 
 
@@ -175,12 +213,14 @@ def run(db: Session, now: datetime, tenants: Collection[uuid.UUID] | None = None
     result = Result()
     result.opened = open_episodes(db, now, tenants)
     result.returned = mark_returns(db, now, tenants)
+    result.verified = verify_shutdowns(db, now, tenants)
     result.concluded = conclude(db, now, tenants)
-    if result.opened or result.returned or result.concluded:
+    if result.opened or result.returned or result.verified or result.concluded:
         log.info(
-            "sensor silenced: %d opened, %d returned, %d concluded",
+            "sensor silenced: %d opened, %d returned, %d shutdown(s) checked, %d concluded",
             result.opened,
             result.returned,
+            result.verified,
             result.concluded,
         )
     return result
@@ -232,6 +272,7 @@ def _open(db: Session, device: Device, kind: str, last: datetime, config: Tenant
     minutes = max(1, after_s // 60)
     kind_label = "servidor" if kind == SERVER else "estação de trabalho"
     presence = db.get(DevicePresence, device.id)
+    ident = db.get(DeviceIdentity, device.id)
     summary = {
         "hostname": device.hostname[:255],
         "device_kind": kind,
@@ -246,8 +287,28 @@ def _open(db: Session, device: Device, kind: str, last: datetime, config: Tenant
         "plataforma. Pode ser o agente parado ou adulterado (o alerta do próprio agente não chega com o enlace "
         "caído), o host desligado ou sem rede. Verifique o host; quando ele voltar, o que o agente registrou "
         "enquanto calado aparece aqui.",
+        # The kernel boot the device proved last before going quiet (session proof of possession): what a host
+        # shutdown announced just before the silence is checked against when the stops arrived late.
+        "boot_id_at_silence": (ident.last_boot_id or "") if ident is not None else "",
+        "boot_seen_at": (iso(ident.last_pop_at) or "") if ident is not None and ident.last_pop_at else "",
     }
     title = f"Sensor silenciado: sem contato com a plataforma há mais de {minutes} min"
+    shutdown = announced_shutdown(db, device, last)
+    if shutdown is not None:
+        # The agent said the host was going down (systemd shutdown/reboot) right before the silence: a host that is
+        # off, not tampering by itself. LOW, labelled as such; the boot_id check on the return decides.
+        severity = "low"
+        title = f"Host desligado: sem contato com a plataforma desde o desligamento anunciado às {_hhmm(last)} UTC"
+        summary.update(
+            silence_reason="host_shutdown",
+            host_shutdown="true",
+            shutdown_alert_id=str(shutdown.id),
+            details=f"O agente avisou às {_hhmm(shutdown.first_seen)} UTC que o host ({kind_label}) estava desligando "
+            f"ou reiniciando (parada pelo systemd) e o dispositivo está calado há mais de {minutes} min. É o esperado "
+            "de um host desligado e não é indício de adulteração por si. Quando ele voltar, a plataforma confere o "
+            "boot_id do kernel: mudou = o host reiniciou e o episódio se encerra; o mesmo = o desligamento foi "
+            "forjado para parar o agente (alerta HIGH).",
+        )
     alert_id = db.execute(
         pg_insert(Alert)
         .values(
@@ -260,7 +321,7 @@ def _open(db: Session, device: Device, kind: str, last: datetime, config: Tenant
             severity_rank=SEVERITY_RANK[severity],
             title=title,
             policy_id=SENSOR_SILENCED,
-            mitre=["T1562.001"],
+            mitre=[attack.DISABLE_OR_MODIFY_TOOLS],
             summary=summary,
             raw={},
             event_id="",
@@ -301,6 +362,25 @@ def _open(db: Session, device: Device, kind: str, last: datetime, config: Tenant
 
 def _hhmm(value: datetime) -> str:
     return to_utc(value).strftime("%H:%M")
+
+
+def announced_shutdown(db: Session, device: Device, last: datetime) -> Alert | None:
+    """The device's host shutdown still waiting for its boot_id check whose stops came just before ``last`` (the
+    last contact): the silence that follows is the host being off."""
+    return db.execute(
+        select(Alert)
+        .where(
+            Alert.tenant_id == device.tenant_id,
+            Alert.device_id == device.id,
+            Alert.policy_id == SENSOR_STOPPING,
+            Alert.summary["host_shutdown"].astext == "true",
+            Alert.summary["shutdown_state"].astext == SHUTDOWN_PENDING,
+            Alert.last_seen >= last - REPORT_LOOKBACK,
+            Alert.first_seen <= last + HOST_SHUTDOWN_GAP,
+        )
+        .order_by(Alert.last_seen.desc())
+        .limit(1)
+    ).scalar_one_or_none()
 
 
 # ------------------------------------------------------------------------------ 2. return
@@ -345,13 +425,185 @@ def mark_returns(db: Session, now: datetime, only: Collection[uuid.UUID] | None 
     return returned
 
 
-# ------------------------------------------------------------------------------ 3. conclude
+# ------------------------------------------------------------------------------ 3. host shutdown check
+
+
+def verify_shutdowns(db: Session, now: datetime, only: Collection[uuid.UUID] | None = None) -> int:
+    """Check every announced host shutdown (``SENSOR-STOPPING`` with ``host_shutdown``, ``shutdown_state=pending``)
+    after the fact, by the kernel ``boot_id`` the device proves in its session proof of possession (signed by its key;
+    ``device_identity.last_boot_id``), once the device talks again:
+
+    * a proof later than the shutdown with **another** boot: the host rebooted (``rebooted``), the LOW alert is
+      resolved automatically;
+    * the **same** boot: the host never went down. The shutdown was faked (e.g. ``systemctl start shutdown.target
+      --no-block`` and then cancelled) to stop the agent without an unauthorized stop: ``forged``, HIGH;
+    * no boot to compare (none before the shutdown, or no proof within a session lifetime after the return):
+      ``unverified``, HIGH (the conservative reading of an unauthorized stop: never dropped).
+
+    A device still silent stays ``pending`` (a host that is off); one that left ``active`` is not checked. Returns the
+    shutdowns decided."""
+    settings = get_settings()
+    wait = timedelta(seconds=settings.agent_session_ttl_s) + SHUTDOWN_PROOF_SLACK
+    contact = contact_expr()
+    query = (
+        select(Alert, Device)
+        .join(Device, Device.id == Alert.device_id)
+        .outerjoin(DevicePresence, DevicePresence.device_id == Device.id)
+        .where(
+            Alert.policy_id == SENSOR_STOPPING,
+            Alert.summary["host_shutdown"].astext == "true",
+            Alert.summary["shutdown_state"].astext == SHUTDOWN_PENDING,
+            or_(Device.state != DeviceState.ACTIVE.value, contact >= Alert.last_seen + SHUTDOWN_SETTLE),
+        )
+    )
+    if only is not None:
+        query = query.where(Alert.tenant_id.in_(list(only)))
+    done = 0
+    for alert, device in db.execute(query.order_by(Alert.last_seen).limit(BATCH)).all():
+        summary = dict(alert.summary or {})
+        if device.state != DeviceState.ACTIVE.value:
+            summary.update(shutdown_state=SHUTDOWN_REMOVED, shutdown_checked_at=iso(now))
+            alert.summary, alert.updated_at = summary, now
+            done += 1
+            continue
+        after = _boot_after(db.get(DeviceIdentity, device.id), alert)
+        before = str(summary.get("shutdown_boot_id") or "") or _boot_at_silence(db, alert)
+        if after:
+            verdict = SHUTDOWN_UNVERIFIED if not before else SHUTDOWN_FORGED if before == after else SHUTDOWN_REBOOTED
+        else:
+            back_at = _parse(summary.get("shutdown_back_at"))
+            if back_at is None:
+                summary["shutdown_back_at"] = iso(now)  # the device talks again: the proof is due within `wait`
+                alert.summary = summary
+                continue
+            if now < back_at + wait:
+                continue
+            verdict = SHUTDOWN_UNVERIFIED
+        _shutdown_verdict(db, alert, verdict, before, after, now)
+        done += 1
+    return done
+
+
+def _boot_after(ident: DeviceIdentity | None, shutdown: Alert) -> str:
+    """The kernel boot the device proved after the shutdown settled, ``""`` when it has not proved one yet."""
+    if ident is None or not ident.last_boot_id or ident.last_pop_at is None:
+        return ""
+    return ident.last_boot_id if to_utc(ident.last_pop_at) >= to_utc(shutdown.last_seen) + SHUTDOWN_SETTLE else ""
+
+
+def _boot_at_silence(db: Session, shutdown: Alert) -> str:
+    """The boot the device proved before the silence episode that followed the shutdown (``boot_id_at_silence``),
+    when that proof predates the shutdown: the stops arrived only after the return, when the proof of the device had
+    already moved to the new boot."""
+    row = db.execute(
+        select(Alert.summary)
+        .where(
+            Alert.tenant_id == shutdown.tenant_id,
+            Alert.device_id == shutdown.device_id,
+            Alert.policy_id == SENSOR_SILENCED,
+            Alert.source == PLATFORM_SOURCE,
+            Alert.first_seen >= to_utc(shutdown.first_seen) - REPORT_LOOKBACK,
+            Alert.first_seen <= to_utc(shutdown.last_seen) + HOST_SHUTDOWN_GAP,
+        )
+        .order_by(Alert.first_seen)
+        .limit(1)
+    ).scalar_one_or_none()
+    if not row:
+        return ""
+    seen = _parse(row.get("boot_seen_at"))
+    boot = str(row.get("boot_id_at_silence") or "")
+    return boot if boot and seen is not None and seen <= to_utc(shutdown.first_seen) else ""
+
+
+def _shutdown_verdict(db: Session, alert: Alert, verdict: str, before: str, after: str, now: datetime) -> None:
+    summary = {
+        **(alert.summary or {}),
+        "shutdown_state": verdict,
+        "shutdown_checked_at": iso(now),
+        "shutdown_boot_id": before,
+        "shutdown_boot_after": after,
+    }
+    components = ", ".join(c for c in str(summary.get("components") or "").split(",") if c and c != "-")
+    change: dict[str, Any] = {"host_shutdown": verdict}
+    title = ""
+    if verdict == SHUTDOWN_REBOOTED:
+        line = (
+            f"O host reiniciou: o boot_id do kernel mudou ({before[:8]}… → {after[:8]}…). Desligamento confirmado, "
+            "não é adulteração."
+        )
+    elif verdict == SHUTDOWN_FORGED:
+        line = (
+            f"O host NÃO reiniciou: o dispositivo provou o mesmo boot_id do kernel de antes do desligamento anunciado "
+            f"({after[:8]}…). O desligamento foi forjado (ex.: shutdown.target iniciado e cancelado) para parar o "
+            "agente sem disparar a parada não autorizada: trate como adulteração."
+        )
+        title = HOST_SHUTDOWN_FORGED_TITLE
+    else:
+        reason = (
+            "não há boot_id do kernel de antes do desligamento para comparar"
+            if after
+            else "o dispositivo voltou a falar, mas não provou o boot_id do kernel (sessão com prova de posse) a tempo"
+        )
+        line = (
+            f"Não foi possível confirmar que o host reiniciou: {reason}. Tratado como parada não autorizada do agente."
+        )
+        title = HOST_SHUTDOWN_UNVERIFIED_TITLE
+    if verdict == SHUTDOWN_REBOOTED:
+        if alert.status == "new":
+            resolution = "Resolvido automaticamente: o host reiniciou (o boot_id do kernel mudou)."
+            change["status"] = [alert.status, "resolved"]
+            alert.status, alert.resolution, alert.closed_at, alert.closed_by = "resolved", resolution, now, None
+            _audit_resolve(db, alert, verdict)
+    else:
+        alert.title = (title + (f": {components}" if components else ""))[:300]
+        if alert.severity_rank < SEVERITY_RANK["high"]:
+            change["severity"] = [alert.severity, "high"]
+            alert.severity, alert.severity_rank = "high", SEVERITY_RANK["high"]
+        if alert.status in CLOSED_STATUSES:
+            change["status"] = [alert.status, "new"]
+            alert.status, alert.closed_at, alert.closed_by = "new", None, None
+            audit.record(
+                db,
+                action="alert.reopen",
+                actor_type="system",
+                actor_id="host-shutdown",
+                tenant_id=alert.tenant_id,
+                target_type="alert",
+                target_id=str(alert.id),
+                detail={"policy_id": alert.policy_id, "host_shutdown": verdict, "device_id": str(alert.device_id)},
+            )
+    alert.summary, alert.updated_at = summary, now
+    db.add(AlertNote(alert_id=alert.id, tenant_id=alert.tenant_id, author_id=None, body=line))
+    db.add(AlertHistory(alert_id=alert.id, tenant_id=alert.tenant_id, actor=SHUTDOWN_ACTOR, change=change))
+
+
+def _audit_resolve(db: Session, alert: Alert, outcome: str) -> None:
+    audit.record(
+        db,
+        action="alert.auto_resolve",
+        actor_type="system",
+        actor_id="host-shutdown",
+        tenant_id=alert.tenant_id,
+        target_type="alert",
+        target_id=str(alert.id),
+        detail={"policy_id": alert.policy_id, "outcome": outcome, "device_id": str(alert.device_id)},
+    )
+
+
+# ------------------------------------------------------------------------------ 4. conclude
 
 
 def is_tamper_evidence(policy_id: str, summary: dict[str, Any]) -> bool:
     """What the device reported on return that says the silence was tampering, not a power cut."""
     if policy_id.startswith(SENSOR_TAMPER_PREFIX):
         return True
+    if summary.get("device_signature") in ("invalid", "key_mismatch"):
+        return True
+    if is_host_shutdown(policy_id, summary):
+        # The agent stopped by systemd taking the host down: not tampering by itself. The boot_id check decides
+        # (verify_shutdowns): a host that never rebooted (forged) or could not be checked counts; a stored stop from
+        # before the check existed (no shutdown_state) keeps the old, conservative reading.
+        return summary.get("shutdown_state") not in (SHUTDOWN_PENDING, SHUTDOWN_REBOOTED, SHUTDOWN_REMOVED)
     if policy_id in ("SENSOR-STOPPING", "SENSOR-DOWN"):
         authorized = str(summary.get("authorized") or "")
         # Not authorized, or "authorized" only by the host (the installer base root can forge, §18.2).
@@ -380,6 +632,8 @@ def conclude(db: Session, now: datetime, only: Collection[uuid.UUID] | None = No
         device = db.get(Device, alert.device_id)
         if device is None:
             continue
+        if any(_shutdown_pending(a) for a in reported_alerts(db, alert, now)):
+            continue  # the host shutdown it reported is not checked yet (verify_shutdowns always decides, in time)
         _conclude_one(db, alert, device, now)
         done += 1
     return done
@@ -420,6 +674,11 @@ def reported_alerts(db: Session, alert: Alert, now: datetime) -> list[Alert]:
     return [a for a in rows if alert_category(a.policy_id)][:MAX_REPORTED]
 
 
+def _shutdown_pending(a: Alert) -> bool:
+    s = a.summary or {}
+    return is_host_shutdown(a.policy_id, s) and s.get("shutdown_state") == SHUTDOWN_PENDING
+
+
 def _reported_view(a: Alert) -> dict[str, str]:
     s = a.summary or {}
     return {
@@ -434,6 +693,8 @@ def _reported_view(a: Alert) -> dict[str, str]:
         "requested_by_uid": str(s.get("requested_by_uid") or ""),
         "authorization_check": str(s.get("authorization_check") or ""),
         "device_signature": str(s.get("device_signature") or ""),
+        "host_shutdown": "true" if is_host_shutdown(a.policy_id, s) else "",
+        "shutdown_state": str(s.get("shutdown_state") or "") if is_host_shutdown(a.policy_id, s) else "",
         "evidence": "true" if is_tamper_evidence(a.policy_id, s) else "false",
     }
 
@@ -461,13 +722,26 @@ def _conclude_one(db: Session, alert: Alert, device: Device, now: datetime) -> N
         lines.append("Ao voltar, o agente relatou:")
         for r in reported:
             extra = ""
-            if r["authorized"] == "false":
+            if r["host_shutdown"] == "true":
+                extra = f" [{SHUTDOWN_LABEL.get(r['shutdown_state'], 'desligamento do host não verificado')}]"
+            elif r["authorized"] == "false":
                 extra = " [NÃO autorizada]"
             elif r["authorized"] == "true":
                 extra = " [autorizada]" if r["authorization_check"] != "unverified" else " [autorizada só no host]"
             lines.append(f"- {r['observed_at']} {r['policy_id']}: {r['title']}{extra}")
     else:
         lines.append("O agente não relatou parada, queda nem adulteração no período.")
+    shutdowns = {r["shutdown_state"] for r in reported if r["host_shutdown"] == "true"}
+    check = next(
+        (s for s in (SHUTDOWN_FORGED, SHUTDOWN_UNVERIFIED, SHUTDOWN_REBOOTED, SHUTDOWN_REMOVED) if s in shutdowns),
+        "",
+    )
+    if check:
+        summary["shutdown_check"] = check
+    if check == SHUTDOWN_FORGED:
+        alert.title = "Sensor silenciado após desligamento forjado: o host não reiniciou"
+    elif check == SHUTDOWN_UNVERIFIED and summary.get("host_shutdown") == "true":
+        alert.title = "Sensor silenciado após desligamento do host sem confirmação de reinício"
     if evidence:
         lines.append("Há indícios de adulteração do agente: o alerta continua aberto.")
     summary.update(
@@ -487,11 +761,15 @@ def _conclude_one(db: Session, alert: Alert, device: Device, now: datetime) -> N
         or (outcome == "device_removed" and not evidence and device.state in RESOLVING_STATES)
     )
     if resolve:
-        resolution = (
-            "Resolvido automaticamente: o dispositivo voltou a se comunicar e não relatou adulteração."
-            if outcome == "returned_clean"
-            else f"Resolvido automaticamente: o dispositivo foi retirado pela plataforma ({device.state})."
-        )
+        if outcome != "returned_clean":
+            resolution = f"Resolvido automaticamente: o dispositivo foi retirado pela plataforma ({device.state})."
+        elif check == SHUTDOWN_REBOOTED:
+            resolution = (
+                "Resolvido automaticamente: o host reiniciou (o boot_id do kernel mudou) e o agente não relatou "
+                "adulteração."
+            )
+        else:
+            resolution = "Resolvido automaticamente: o dispositivo voltou a se comunicar e não relatou adulteração."
         change["status"] = [alert.status, "resolved"]
         alert.status, alert.resolution, alert.closed_at, alert.closed_by = "resolved", resolution, now, None
         lines.append(resolution)

@@ -47,6 +47,20 @@ export interface DeviceUpdate {
   reported_ring?: string | null;
   /** Audit M3: the ring whose catalog the agent really reads (an agent before §16 reads the default ring's). */
   effective_ring?: string | null;
+  /** Detail only, Linux with a `behavior-rules` pack stored: what the ring offers against the agent's scale. */
+  behavior_rules?: BehaviorRulesDelivery;
+}
+
+/**
+ * The `behavior-rules` content channel for one host: the scale its agent announces (`<policy behaviorRulesAbi>`,
+ * absent = 1), the pack its ring's catalog offers and, when a newer pack is held back by the scale, that pack and
+ * whose scale holds it (`agent`: this host's; `ring`: another host of the ring).
+ */
+export interface BehaviorRulesDelivery {
+  ring: string;
+  abi: number;
+  offered: { sequence: number; min_engine: number } | null;
+  held: { sequence: number; min_engine: number; reason: 'agent' | 'ring' } | null;
 }
 
 /** The health gate that holds a release back from the next ring (contract §16). */

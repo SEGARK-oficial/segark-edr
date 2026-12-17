@@ -110,7 +110,7 @@ that arrived as none.
 
 `backend/openedr/data/live_discover_library.json`, built by `scripts/live_discover/build_library.py`:
 
-- **109 queries of the agent's default pack** (`backend/openedr/data/agent_default_pack.json`, vendored
+- **110 queries of the agent's default pack** (`backend/openedr/data/agent_default_pack.json`, vendored
   from `crates/linux/10_remote_actions_and_telemetry_pipeline/packs/default-pack.json` of
   `SEGARK-oficial/segark-edr-agent`): SQL, MITRE, cost and privilege are the agent's; the build adds pt-BR
   titles and descriptions. Ids `agent:<pack id>`, all `agent:linux/*` (the 14 former `agent:schedule/*` and
@@ -290,7 +290,7 @@ What each one does, from the public documentation only. Reference 2 publishes li
 | Pagination | merged rows paged on the server (up to 1 000 per page), text filter by column; none on the agent | — | API `limit`/`offset`/`total` and an asynchronous results search | at parity in the console; nothing to page on the agent once large results go as files |
 | Time limit | 30 s per query on the agent; the envelope lives 900 s; idle poll up to 300 s | no timeout; the watchdog stops a query above 30 % CPU for 12 s or 256 MB | `execution_timeout` per policy; a remote shell command waits 30 s by default, up to 5 min | a per-policy time limit (up to ~120 s) for hashing and file scans |
 | Tables | Linux 78 (system, sockets, packages, containers, journaled events); Windows 13 (processes with token identity and image hashes, services, registry, tasks, WMI, startup, sessions, journal) | a standard query engine plus its own journal tables; Linux, Windows and macOS | a standard query engine on Windows, macOS and Linux | Windows is the real gap: registry, scheduled tasks, autoruns, users and sessions, connections, the event journal |
-| Ready queries | 159 Linux (109 of the agent's pack and 50 curated) and 21 Windows; 29 data lake searches linked to them | a library by category, with each query's system impact | "150+" (2024) | parity on Linux; Windows needs about 60 |
+| Ready queries | 160 Linux (110 of the agent's pack and 50 curated) and 21 Windows; 29 data lake searches linked to them | a library by category, with each query's system impact | "150+" (2024) | parity on Linux; Windows needs about 60 |
 | Typed variables | 11 types (`string`, `integer`, `path`, `sha256`, `md5`, `ip`, `ip_or_cidr`, `username`, `process_name`, `port`, `unix_time`), optional ones, exact/contains/prefix, checked in the console and the API | typed `$$Name$$` (the official list is not public) | parameters with input and validation types (the list is not public) | add a date/time picker over `unix_time`, URL and registry key (Windows) |
 | Fleet | up to 500 devices per run, online only by default, confirmation above 10; an offline device waits only the 900 s of the envelope; no scheduled Live Discover (the agent's packs are scheduled by the data collection policy) | connected devices only; scheduled queries only on the data lake (100 per administrator); 4 at once | target by filter; offline queue (remote shell: 7 days); scheduled tasks that reach new and offline hosts, with concurrency limits | runs over 500 devices, queuing for offline devices (longer envelope, re-sent on return) and scheduled runs with results in the data lake |
 | Export | CSV up to 100 000 rows, formula cells neutralised, audited; JSON API | API (CSV not documented) | API; CSV through its app platform | ahead; add JSON |

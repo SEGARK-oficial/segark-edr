@@ -1006,6 +1006,9 @@ def parse_anti_tamper(attrs: Any) -> dict[str, str]:
 BEHAVIOR_MODES = ("off", "shadow")
 BEHAVIOR_POLICY_MODES = ("off", "shadow", "alert")
 BEHAVIOR_TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+# ``packWeights`` (agent contract §2.1, additive): the first 12 lowercase hex of the SHA-256 of the pack's
+# ``weights.json`` (the measured weights of the marks); omitted when the pack has none (every mark weighs 1).
+BEHAVIOR_PACK_WEIGHTS = re.compile(r"[0-9a-f]{12}")
 BEHAVIOR_COUNTERS = (
     "policySeq",
     "policyRefused",
@@ -1119,6 +1122,9 @@ def parse_behavior(attrs: Any) -> dict[str, str]:
         value = attrs.get(key)
         if isinstance(value, str) and len(value.strip()) <= limit and BEHAVIOR_TOKEN.fullmatch(value.strip()):
             out[key] = value.strip()
+    weights = attrs.get("packWeights")
+    if isinstance(weights, str) and BEHAVIOR_PACK_WEIGHTS.fullmatch(weights.strip()):
+        out["packWeights"] = weights.strip()
     for key in BEHAVIOR_COUNTERS:
         value = attrs.get(key)
         if isinstance(value, str) and SEQ_DIGITS.fullmatch(value.strip()):

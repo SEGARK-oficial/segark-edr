@@ -283,7 +283,7 @@ def test_risky_changes_are_relative_to_the_reference():
 
 def test_default_pack_is_the_agents_and_every_query_passes_the_sql_mirror():
     queries = pack.default_pack()["queries"]
-    assert len(queries) == 109 and len(pack.pack_queries()) == 109
+    assert len(queries) == 110 and len(pack.pack_queries()) == 110
     for q in queries:
         for sql in [q["sql"], *q["discovery"]]:
             pack.check_read_only_sql(sql)
@@ -347,11 +347,11 @@ def test_telemetry_pack_respects_the_agents_limits():
     built = pack.build_telemetry_pack(sq, "src")
     pack.validate_pack_file(built)
     by_name = {q["name"]: q for q in built["queries"]}
-    assert len(by_name) == 110 and by_name["net_arp_neighbors"]["enabled"] is False
+    assert len(by_name) == 111 and by_name["net_arp_neighbors"]["enabled"] is False
     assert by_name["net_arp_neighbors"]["interval"] == 7200
     assert by_name["q1"]["pack"] == "custom" and by_name["q1"]["id"] == "custom/q1" and by_name["q1"]["snapshot"]
     assert pack.build_telemetry_pack({**sq, "mode": "agent_default"}, "src") is None
-    too_many = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(148)]}
+    too_many = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(147)]}
     with pytest.raises(ValueError, match="at most 256"):
         pack.validate_scheduled_queries(too_many)
     disabled = {n: {"enabled": False} for n in list(pack.pack_queries())[:2]}
@@ -375,7 +375,7 @@ def test_the_agents_renamed_queries_map_to_the_current_pack():
     queries = pack.default_pack()["queries"]
     by_id = {q["id"]: q for q in queries}
     names = {q["name"] for q in queries}
-    assert len(queries) == 109 and all(q["id"] == f"linux/{q['name']}" for q in queries)
+    assert len(queries) == 110 and all(q["id"] == f"linux/{q['name']}" for q in queries)
     assert len(pack.LEGACY_QUERY_IDS) == len(pack.LEGACY_QUERY_NAMES) == 14
     assert sum(old.startswith("schedule/") for old in pack.LEGACY_QUERY_IDS) == 9
     assert set(pack.LEGACY_QUERY_IDS.values()) <= set(by_id)
@@ -443,7 +443,7 @@ def test_windows_default_pack_is_the_agents_and_disjoint_from_the_linux_one():
     assert pack.WINDOWS_TABLES.isdisjoint(pack.TABLE_FUNCTIONS)
     # The Linux pack and its mirror are untouched.
     assert pack.default_pack() == pack.default_pack("linux")
-    assert len(pack.default_pack()["queries"]) == 109
+    assert len(pack.default_pack()["queries"]) == 110
 
 
 def test_sql_mirror_is_per_os():
@@ -492,7 +492,7 @@ def test_telemetry_pack_is_built_per_os_and_never_mixes_them():
     assert linux == pack.build_telemetry_pack(linux_only, "src")
     assert linux == pack.build_telemetry_pack(linux_only, "src", "linux")
     by_name = {q["name"]: q for q in linux["queries"]}
-    assert len(by_name) == 110 and not any(n.startswith("windows_") or n == "w1" for n in by_name)
+    assert len(by_name) == 111 and not any(n.startswith("windows_") or n == "w1" for n in by_name)
     assert {q["platform"] for q in linux["queries"]} <= {"linux", "all"}
     assert by_name["q1"]["platform"] == "linux" and "w1" not in by_name
     windows = pack.build_telemetry_pack(sq, "src", "windows")
@@ -516,9 +516,9 @@ def test_telemetry_pack_is_built_per_os_and_never_mixes_them():
     ]
     for os_name in ("linux", "windows"):
         assert pack.build_telemetry_pack({**sq, "mode": "agent_default"}, "src", os_name) is None
-    # The 256 limit is the agent's, per OS: 109 Linux + 147 Linux customs is the Linux maximum, whatever runs on
+    # The 256 limit is the agent's, per OS: 110 Linux + 146 Linux customs is the Linux maximum, whatever runs on
     # Windows; 12 + 245 Windows customs is over the Windows one.
-    per_os = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(147)]}
+    per_os = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(146)]}
     per_os["custom"] += [_win_custom(f"w{i}") for i in range(244)]
     assert len(pack.validate_scheduled_queries(per_os)) == 256
     assert len(pack.validate_scheduled_queries(per_os, "windows")) == 256
@@ -725,7 +725,7 @@ def test_policy_types_catalog_and_target_options(api, org):
     meta = api.get("/api/policy-types", headers=auth(org["viewer"])).json()
     assert [t["type"] for t in meta["types"]] == list(T.TYPE_ORDER)
     catalog = api.get("/api/policy-types/scheduled-queries", headers=auth(org["viewer"])).json()
-    assert len(catalog["queries"]) == 109 and catalog["max_queries"] == 256 and catalog["min_interval"] == 5
+    assert len(catalog["queries"]) == 110 and catalog["max_queries"] == 256 and catalog["min_interval"] == 5
     assert {q["platform"] for q in catalog["queries"]} == {"linux"}
     assert [q["name"] for q in catalog["windows_queries"]] == list(pack.pack_queries("windows"))
     assert {q["platform"] for q in catalog["windows_queries"]} == {"windows"}
@@ -904,7 +904,7 @@ def test_flags_merge_and_telemetry_pack_in_custom_mode(api, gw, org):
     telemetry_pack = _chunk(org["web"], "telemetry_pack")
     by_name = {q["name"]: q for q in telemetry_pack["queries"]}
     # an agent that does not announce the renamed format gets the name it reads (agents before the rename)
-    assert telemetry_pack["format"] == pack.LEGACY_FORMAT and len(by_name) == 110
+    assert telemetry_pack["format"] == pack.LEGACY_FORMAT and len(by_name) == 111
     assert (
         by_name["net_arp_neighbors"]["enabled"] is False
         and by_name["net_tcp_listeners_non_loopback"]["interval"] == 120

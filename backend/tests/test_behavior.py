@@ -6,16 +6,19 @@ validation (8 KiB, 16 steps, evidence allow-list), the ``<behavior/>`` status el
 
 import copy
 import json
+import os
+import re
 import time
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import select
 
 from openedr import behavior, clickhouse
-from openedr.alerts import FeedRow, candidates
+from openedr.alerts import FeedRow, behavior_alert_block, candidates
 from openedr.db import session_scope
 from openedr.gateway.status_xml import parse_behavior, parse_refused_by, parse_status
 from openedr.models import Alert, Device, PolicyVersion
@@ -615,6 +618,68 @@ def test_an_invalid_chain_has_a_reason(chain, why):
     assert why in (behavior.chain_error(_text(chain)) or ""), behavior.chain_error(_text(chain))
 
 
+# The kinds the agent added after the first vocabulary: ``process_fork`` (L3) and, 14/12/2026, the sensor sources
+# ``os_event``, ``mount`` and ``file_setattr`` (agent rules 0315-0349), with the evidence they carry.
+LATER_KINDS = {
+    "process_fork": {"image": "/usr/bin/bash"},
+    "os_event": {"path": "Security/4625", "auth_user": "operador"},
+    "mount": {"path": "/mnt/usb", "module": "vfat"},
+    "file_setattr": {"path": "/etc/shadow", "auth_user": "root"},
+}
+
+
+@pytest.mark.parametrize("kind", sorted(LATER_KINDS))
+def test_the_step_kinds_the_agent_added_later_are_accepted(kind):
+    text = _text(_chain_with(steps=[_step(1, kind=kind, evidence=LATER_KINDS[kind])]))
+    assert behavior.chain_error(text) is None
+    # the observation keeps its chain (a refused chain is dropped from the row, the row stays)
+    cols = behavior.sanitize({"kind": "behavior_observation", "behavior_chain": text, "rule_id": "OEDR-BHV-0315"})
+    assert cols["behavior_chain"] == text and "behavior_chain_rejected" not in cols
+    # and so does an L2 alert's block (the alert stays either way; only the chain would be lost)
+    block = behavior_alert_block({"threat_source": "behavioral", "mode": "alert", "behavior_chain": text})
+    assert block is not None and block["chain"]["steps"][0]["kind"] == kind
+
+
+@pytest.mark.parametrize("kind", ["process_clone", "Mount", "file_set_attr", ""])
+def test_a_kind_outside_the_vocabulary_is_still_refused(kind):
+    assert behavior.chain_error(_text(_chain_with(steps=[_step(1, kind=kind)]))) == "kind outside the vocabulary"
+
+
+_WIRE_KINDS = re.compile(r"pub const STEP_KINDS: &\[&str\] = &\[(.*?)\];", re.S)
+_REPO = Path(__file__).resolve().parents[2]
+WIRE = Path("crates/linux/17_sensor_wire/behavior.rs")
+
+
+def wire_step_kinds(path: Path) -> frozenset[str]:
+    """``sensor_wire::behavior::STEP_KINDS`` read from the agent's source (comments ignored)."""
+    found = _WIRE_KINDS.search(path.read_text(encoding="utf-8"))
+    assert found is not None, f"no STEP_KINDS in {path}"
+    code = "\n".join(line.split("//", 1)[0] for line in found.group(1).splitlines())
+    return frozenset(re.findall(r'"([a-z_]+)"', code))
+
+
+def test_the_step_kinds_cover_the_vendored_sensor_wire():
+    """The signer's vendored ``sensor_wire`` (signer/vendor/VENDORED.md) is the agent's at a known commit: every kind
+    it can put in a chain must be in the platform's vocabulary (``process_fork`` was not: its chains were dropped)."""
+    path = _REPO / "signer" / "vendor" / WIRE
+    if not path.is_file():
+        pytest.skip(f"{path} not in this checkout")
+    vendored = wire_step_kinds(path)
+    assert "process_fork" in vendored
+    assert vendored <= behavior.STEP_KINDS, sorted(vendored - behavior.STEP_KINDS)
+
+
+def test_the_step_kinds_cover_the_agent_checkout():
+    """Against a checkout of the agent repository (``OPENEDR_AGENT_SOURCE``, else ``segark-edr-agent`` next to this
+    repository): the platform accepts every kind the agent emits."""
+    root = Path(os.environ.get("OPENEDR_AGENT_SOURCE") or _REPO.parent / "segark-edr-agent")
+    path = root / WIRE
+    if not path.is_file():
+        pytest.skip(f"no agent checkout with {WIRE} (set OPENEDR_AGENT_SOURCE)")
+    agent = wire_step_kinds(path)
+    assert agent <= behavior.STEP_KINDS, sorted(agent - behavior.STEP_KINDS)
+
+
 def test_a_chain_above_8_kib_is_invalid():
     steps = [_step(i, evidence={"path": "/" + "p" * 250, "image": "/" + "i" * 250}) for i in range(1, 17)]
     text = _text(_chain_with(steps=steps, steps_total=16))
@@ -1021,6 +1086,16 @@ def test_the_additive_attributes_are_validated():
     many = " ".join(f'a{i}="{i}"' for i in range(40))
     xml = status_xml(OFFLINE_DEVICE).replace("</cs:computerStatus>", f"<futureThing {many}/></cs:computerStatus>")
     assert len(parse_status(xml.encode()).extensions["futureThing"]) == 32
+
+
+def test_the_pack_weights_are_read_as_12_lowercase_hex():
+    """``packWeights`` (agent contract §2.1 and §4, additive): the first 12 hex of the SHA-256 of the pack's
+    ``weights.json``; omitted by the agent when the pack has no weights table."""
+    weights = "0123456789ab"
+    assert parse_behavior({"pack": "builtin:3f1a9c0e77b2", "packWeights": weights})["packWeights"] == weights
+    for bad in ("0123456789AB", "0123456789abc", "0123456789a", "sha256:0123456789ab", ""):
+        assert "packWeights" not in parse_behavior({"packWeights": bad}), bad
+    assert "packWeights" not in parse_behavior({"pack": "builtin:3f1a9c0e77b2"})
 
 
 def test_the_v3_status_is_stored_and_shown_on_the_device(api, gw, org):

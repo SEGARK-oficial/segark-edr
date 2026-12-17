@@ -109,6 +109,8 @@ export type BehaviorEngine = Partial<Record<
   | 'alertsDropped'
   // `behavior-rules` content channel (additive): builtin | channel
   | 'packSource'
+  // 12 hex of the pack's weights.json (measured weights of the marks); absent = no table, every mark weighs 1
+  | 'packWeights'
   | 'packSequence'
   | 'packSwaps'
   | 'packRefused'

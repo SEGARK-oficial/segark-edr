@@ -13,6 +13,7 @@ Contract K3 of the agent (`docs/contratos/canais-conteudo-av.md` in the agent re
 | `hashes` (legacy), `hashes-authored` | `hashes-authored` | hashes |
 | `hashes-feeds` | `hashes-feeds` | hashes |
 | `reputation`, `model`, `model-elf`, `model-pe` | themselves | reputation / model |
+| `behavior-rules` | itself | behavior-rules (motor comportamental, §1.2) |
 
 ### 1.1 Requisitos de entrega por canal (`av_content.CHANNEL_REQUIREMENTS`)
 
@@ -24,6 +25,7 @@ que conhece o canal). O `kind` não protege aí; cada canal novo declara a quem 
 |---|---|---|---|
 | `model-elf` | Linux (`x86_64`, `aarch64`) | (nenhuma: todo agente que lê `av_content_v2` conhece o nome) | não |
 | `model-pe` | `windows-x86_64` | 4 (`store::WINDOWS_ENGINE_ABI` do agente) | sim |
+| `behavior-rules` | Linux (`x86_64`, `aarch64`) | escala própria por pacote (`min_engine`, §1.2) | sim, pela escala |
 
 - **ABI do payload**: o catálogo de um (alvo, anel) só lista o canal quando a release do anel publica
   `engine_abi` (release.json) maior ou igual à mínima.
@@ -39,6 +41,33 @@ que conhece o canal). O `kind` não protege aí; cada canal novo declara a quem 
   só é cobrado pelas vagas que o catálogo ativo do anel dele (`<update ring>`, senão o padrão) lista e que a ABI
   dele aceita (`av_model_missing` para `model-pe`). Um host ABI 3 nunca é cobrado por `model-pe`.
 
+### 1.2 `behavior-rules`: escala própria do `min_engine` (`av_content.engine_satisfied`, `agent_updates.fleet_rules_abi`)
+
+O pacote de regras do motor comportamental (agente `docs/contratos/comportamental.md` §2.1) chega pela trilha de
+conteúdo como qualquer outro (`kind: av_content` no `release.json`, canal `behavior-rules`), vai no catálogo como
+`av_content_v4` (um agente que conhece até o v3 ignora a entrada em vez de recusar o catálogo inteiro) e só a
+catálogos Linux: o agente Windows não consome o canal.
+
+- **Escala**: o `min_engine` do pacote não é a ABI do antimalware, e sim a do canal (`BEHAVIOR_RULES_ABI` do agente):
+  `1` = o pacote de sempre (`*.yaml` e `vectors/*.json`); `2` = o pacote traz `weights.json` (pesos medidos das
+  marcas). O agentd Linux anuncia a que entende em `<policy behaviorRulesAbi="N">`; **sem o atributo, 1**. Um agente
+  na escala 1 recusa o pacote 2 com `engine_too_old` e fica no que tem: seguro, mas a recusa conta, segura o portão
+  do anel (`content_rejected`) e o download foi à toa.
+- **Filtro**: por (alvo, anel), vai o pacote **mais novo** (até o teto do anel de conteúdo, §3) cujo `min_engine` a
+  **menor** escala anunciada pelos hosts ativos do alvo que leem aquele anel atende (os mesmos hosts e a mesma
+  janela de 30 dias da "frota" acima; anúncio guardado no `status_snapshot`, `policy.behaviorRulesAbi`, sem coluna
+  nova). Anel sem host conta como 1 (a release não publica a escala do payload). A `engine_abi` do payload nunca
+  entra na conta. Nenhum pacote atende: o canal fica fora do catálogo do anel e cada host fica no pacote que tem.
+- **Forma**: só vai pacote cujo manifesto tem ao menos um `*.yaml` e apenas `*.yaml`/`weights.json` na raiz e
+  `vectors/*.json`, e cujo `weights.json`, se houver, vem com `min_engine` ≥ 2 (`av_content.behavior_files_ok`);
+  cabeçalho ilegível nunca vai.
+- **Motivo no dispositivo**: `GET /api/devices/{id}` traz `update.behavior_rules` (Linux, com algum pacote do canal
+  guardado): `{ring, abi, offered: {sequence, min_engine} | null, held: {sequence, min_engine, reason} | null}`, com
+  `reason` `agent` (este host anuncia escala abaixo do `min_engine` do pacote mais novo que o anel já pode receber)
+  ou `ring` (outro host do anel anuncia; os hosts dos outros tenants nunca aparecem). O cartão Atualização mostra
+  a linha "Regras comportamentais (canal)" (`agent_updates.rules_delivery`). A vaga não entra no check
+  `av_content` da saúde.
+
 A **slot** is the unit of state, here and on the host: one offered pack per catalog, one retention group
 (`OPENEDR_AV_CONTENT_KEEP` per slot), one sequence floor (`sequence_jump` and the "same sequence, other bytes"
 refusal look at every pack of the slot, whatever its wire name). A feeds pack with a sequence below the authored
@@ -50,6 +79,8 @@ one is therefore normal: it is another slot.
 * `av_content` for a legacy wire name, which every agent reads;
 * `av_content_v2` for a K3 name. Agents before K3 ignore an unknown kind (their `select_entries`) but would refuse
   the whole catalog over `av-content-signatures-feeds` with `kind: av_content`.
+* `av_content_v3` for `model-pe` and `av_content_v4` for `behavior-rules`: agents that know up to the previous kind
+  ignore the entry instead of refusing the catalog over a channel name they do not know.
 
 So while the fleet has agents before K3, the agent's pipeline keeps the authored content on the legacy names
 (`make_av_content.sh --authored-names legacy`): if the authored slot's newest pack had a K3 name, older agents

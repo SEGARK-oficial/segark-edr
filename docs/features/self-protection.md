@@ -192,7 +192,8 @@ Device health (both with SQL twins in `device_health.state_expr`):
 | `SENSOR-SELF-HEAL-FAILED` | high | same | the same plus `self_heal_reason` |
 | `SENSOR-TAMPER-BLOCKED` | high when denied (`acao=negada`), medium when audited | device, (operation, target, process) and 10 min | `tamper_action`, `tamper_operation`, `tamper_target`, `tamper_signal`, `actor_comm`/`actor_pid`/`actor_uid`, `suppressed` |
 
-MITRE `T1562.001` for all three. Without `tentativa`, the self-heal alerts are keyed by the agent's `alert_id`.
+MITRE `T1685` (ATT&CK v20.1 Disable or Modify Tools, formerly `T1562.001`: docs/AGENT_FEEDS.md §5.1) for all three.
+Without `tentativa`, the self-heal alerts are keyed by the agent's `alert_id`.
 
 The anti-tamper agent's `authorized`/`requestedBy`/`component` on `SENSOR-STOPPING`, the other `SENSOR-TAMPER-*`
 rules, the platform's own `SENSOR-SILENCED` (a device that stopped talking: the agent's alerts cannot arrive with the

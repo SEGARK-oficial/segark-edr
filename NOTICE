@@ -27,3 +27,11 @@ license. Notes on components with obligations beyond attribution:
   their own licenses (Grafana: AGPL-3.0).
 
 backend/tests/fixtures/agent/ holds copies of the agent's example configuration files used by tests.
+
+MITRE ATT&CK
+------------
+backend/openedr/data/attack_enterprise.json (and the technique names in web/src/lib/mitre.ts) is
+derived from MITRE ATT&CK Enterprise (repository mitre-attack/attack-stix-data), under the ATT&CK
+Terms of Use: © 2026 The MITRE Corporation. This work is reproduced and distributed with the
+permission of The MITRE Corporation. MITRE ATT&CK and ATT&CK are registered trademarks of The MITRE
+Corporation.

@@ -2191,7 +2191,7 @@
    "category": "network",
    "mitre": [
     "T1565.001",
-    "T1562.001"
+    "T1685"
    ],
    "cost": "low",
    "privilege": "none",
@@ -2698,7 +2698,7 @@
    "engine": "endpoint",
    "pack_id": "linux/priv_remote_login_history",
    "title": "Histórico de logins remotos",
-   "description": "Logins remotos registrados no wtmp (usuário, tty, origem, hora). Somente novos.",
+   "description": "Logins remotos registrados no wtmp ou no wtmpdb (usuário, tty, origem, hora). Somente novos.",
    "category": "privilege",
    "mitre": [
     "T1078",
@@ -2727,6 +2727,40 @@
    }
   },
   {
+   "id": "agent:linux/priv_remote_login_history_full",
+   "source": "agent_pack",
+   "engine": "endpoint",
+   "pack_id": "linux/priv_remote_login_history_full",
+   "title": "Histórico completo de logins remotos (diário)",
+   "description": "Histórico completo de logins remotos do wtmp ou do wtmpdb (usuário, tty, origem, hora), uma vez por dia. A variante diferencial só manda os novos.",
+   "category": "privilege",
+   "mitre": [
+    "T1078",
+    "T1021.004"
+   ],
+   "cost": "medium",
+   "privilege": "root_optional",
+   "sql": "SELECT username, tty, host, time\nFROM last\nWHERE type_name = 'user-process' AND host <> ''\n",
+   "variables": [],
+   "references": [
+    "Agente (pacote padrão): linux/priv_remote_login_history_full"
+   ],
+   "false_positives": null,
+   "notes": null,
+   "tables": [
+    "last"
+   ],
+   "needs": [],
+   "validation": {
+    "status": "not_run",
+    "rows": null,
+    "bytes": null,
+    "message": null,
+    "checked_at": null,
+    "environment": null
+   }
+  },
+  {
    "id": "agent:linux/evasion_history_files_nullified",
    "source": "agent_pack",
    "engine": "endpoint",
@@ -2736,7 +2770,7 @@
    "category": "evasion",
    "mitre": [
     "T1070.003",
-    "T1562.003"
+    "T1690"
    ],
    "cost": "low",
    "privilege": "root_optional",
@@ -2769,7 +2803,7 @@
    "description": "HISTFILE=/dev/null, HISTSIZE=0 ou HISTFILESIZE=0 em ambientes de processos e arquivos de inicialização de shell.",
    "category": "evasion",
    "mitre": [
-    "T1562.003",
+    "T1690",
     "T1070.003"
    ],
    "cost": "high",
@@ -2906,7 +2940,7 @@
    "description": "Logs em /var/log redirecionados a /dev/null, logs críticos vazios ou arquivos de log graváveis por todos.",
    "category": "evasion",
    "mitre": [
-    "T1070.002",
+    "T1685.006",
     "T1222.002"
    ],
    "cost": "low",
@@ -3290,7 +3324,7 @@
     "T1021.004",
     "T1572",
     "T1574.006",
-    "T1562"
+    "T1685"
    ],
    "cost": "low",
    "privilege": "none",
@@ -3423,7 +3457,7 @@
    "description": "Estado do SELinux/AppArmor: SELinux fora de 'enforcing', perfis AppArmor fora de 'enforce' e ausência de qualquer MAC em modo enforce.",
    "category": "compliance",
    "mitre": [
-    "T1562.001"
+    "T1685"
    ],
    "cost": "low",
    "privilege": "root_optional",
@@ -3528,7 +3562,7 @@
    "description": "Linha de comando do kernel que enfraquece a segurança (selinux=0, apparmor=0, audit=0, mitigations=off, nokaslr, init=/bin/sh) e handlers de kernel alterados (core_pattern com pipe fora dos coletores conhecidos; kernel.modprobe não padrão).",
    "category": "compliance",
    "mitre": [
-    "T1562.001",
+    "T1685",
     "T1542",
     "T1068"
    ],
@@ -3598,8 +3632,8 @@
    "description": "Ausência de daemon de log (rsyslog/syslog-ng/journald) ou de auditd.",
    "category": "compliance",
    "mitre": [
-    "T1562.001",
-    "T1562.012"
+    "T1685",
+    "T1685.004"
    ],
    "cost": "low",
    "privilege": "none",
@@ -5564,9 +5598,9 @@
    "description": "Execuções que param auditoria/firewall/SELinux/AppArmor, apagam logs ou o histórico do shell.",
    "category": "evasion",
    "mitre": [
-    "T1562.001",
-    "T1562.004",
-    "T1070.002",
+    "T1685",
+    "T1686",
+    "T1685.006",
     "T1070.003"
    ],
    "cost": "low",
@@ -5608,7 +5642,7 @@
    "description": "Remoções e renomeações sob /var/log, com o processo responsável.",
    "category": "evasion",
    "mitre": [
-    "T1070.002"
+    "T1685.006"
    ],
    "cost": "low",
    "privilege": "none",
@@ -5649,7 +5683,7 @@
    "description": "Eventos de política de segurança registrados pelo sensor.",
    "category": "evasion",
    "mitre": [
-    "T1562.001"
+    "T1685"
    ],
    "cost": "low",
    "privilege": "none",

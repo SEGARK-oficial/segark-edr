@@ -18,6 +18,7 @@ import { Icon } from '../../components/icons';
 import { Badge, Mono, SeverityBadge, Time, type Tone } from '../../components/ui';
 import { formatBytes, formatNumber } from '../../lib/format';
 import { ALERT_STATUS_LABEL, INTEGRITY_LABEL, label, THREAT_SOURCE_LABEL } from '../../lib/labels';
+import { mitreShown, mitreTitle } from '../../lib/mitre';
 import { processStoryHref, processTreeHref } from '../../lib/routes';
 import { ChainSteps } from '../devices/DeviceBehaviorCard';
 import { EVIDENCE_TEXT, KIND_ICON, KIND_LABEL, tallyText } from './StoryGraph';
@@ -429,9 +430,10 @@ function DetectionBody({ d }: { d: StoryDetection }) {
             'MITRE ATT&CK',
             d.mitre.length ? (
               <span key="m" className="tag-list">
-                {d.mitre.map((t) => (
-                  <ContextLink key={t} className="tag" to={`/alerts?status=&mitre=${encodeURIComponent(t)}`}>
-                    {t}
+                {/* the data lake keeps the ids as received: shown in ATT&CK v20.1 (lib/mitre.ts) */}
+                {mitreShown(d.mitre).map(({ id, from }) => (
+                  <ContextLink key={id} className="tag" title={mitreTitle(id, from)} to={`/alerts?status=&mitre=${encodeURIComponent(id)}`}>
+                    {id}
                   </ContextLink>
                 ))}
               </span>

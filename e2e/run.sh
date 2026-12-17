@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end test with the REAL SEGARK agent (see e2e/README.md).
 #
-#   AGENT_IMAGE=openedr/sensor-agentd-e2e:c49a689c19ab e2e/run.sh [up|scenario|down]
+#   AGENT_IMAGE=openedr/sensor-agentd-e2e:89adc9cf8725 e2e/run.sh [up|scenario|down]
 #
 # up        build images, generate PKI/secrets/keys into $E2E_WORK, start the stack, bootstrap
 #           (single company; E2E_MULTI_TENANT=true for the experimental mode the scenario needs)
@@ -24,7 +24,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=${E2E_PROJECT:-openedr-e2e}
 WORK=${E2E_WORK:-$ROOT/e2e/.work}
-AGENT_IMAGE=${AGENT_IMAGE:-openedr/sensor-agentd-e2e:c49a689c19ab}
+AGENT_IMAGE=${AGENT_IMAGE:-openedr/sensor-agentd-e2e:89adc9cf8725}
 TAG=${OPENEDR_VERSION:-e2e}
 export OPENEDR_VERSION=$TAG
 AGENT_PORT=${E2E_AGENT_PORT:-19080}
@@ -164,28 +164,15 @@ dr() {
   counts > "$WORK/dr-before.txt"
   (cd "$ROOT/deploy" && ./backup/backup.sh "$backup") >/dev/null
   dc down -v --remove-orphans
-  dc up -d --no-build --wait
+  # Keep the platform writers stopped until the restored snapshot has been checked. On startup,
+  # jobs such as the sensor silence evaluator can legitimately create new rows.
+  dc up -d --no-build --wait postgres clickhouse
+  dc run --rm --no-deps -T migrate
   (cd "$ROOT/deploy" && ./backup/restore.sh "$backup") >/dev/null
-  dc restart signer gateway api >/dev/null
-  for _ in $(seq 1 30); do   # until nginx routes the console to the restarted api again
-    curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$CONSOLE_PORT/api/health/ready" | grep -q 200 && break
-    sleep 1
-  done
   counts > "$WORK/dr-after.txt"
-  # Every table must come back with exactly its rows, except the audit trail: whatever runs after the restore
-  # (services starting, the first periodic jobs) is audited too, so it may only GROW. That nothing before the
-  # backup was lost or changed is verify-audit --anchor's job, right below.
-  local audit_before audit_after
-  audit_before=$(sed -n 's/^pg\.audit_event|//p' "$WORK/dr-before.txt")
-  audit_after=$(sed -n 's/^pg\.audit_event|//p' "$WORK/dr-after.txt")
-  if diff -u <(grep -v '^pg\.audit_event|' "$WORK/dr-before.txt") <(grep -v '^pg\.audit_event|' "$WORK/dr-after.txt") \
-    && (( audit_after >= audit_before )); then
-    echo "[PASS] dr: row counts identical after restore (audit_event $audit_before -> $audit_after)"
-  else echo "[FAIL] dr: row counts differ (audit_event $audit_before -> $audit_after)"; return 1; fi
-  if (( audit_after > audit_before )); then  # visible, never silent: what was audited after the restore
-    dc exec -T postgres psql -U openedr -d openedr -tA -c \
-      "select id, actor_type, action, target_type from audit_event order by id desc limit $(( audit_after - audit_before ))"
-  fi
+  if diff -u "$WORK/dr-before.txt" "$WORK/dr-after.txt"; then
+    echo "[PASS] dr: row counts identical after restore"
+  else echo "[FAIL] dr: row counts differ"; return 1; fi
   dc run --rm --no-deps migrate python -m openedr.cli verify-audit --anchor "$anchor"
   # A tampered backup is refused.
   cp -R "$backup" "$WORK/backup-tampered" && printf 'x' >> "$WORK/backup-tampered/postgres.dump"
@@ -193,6 +180,7 @@ dr() {
     echo "[FAIL] dr: tampered backup was restored"; return 1
   else echo "[PASS] dr: tampered backup refused"; fi
   rm -rf "$WORK/backup-tampered"
+  dc up -d --no-build --wait
   if [[ "${E2E_NO_AGENT:-0}" == 1 ]]; then echo "dr: agent phase skipped (E2E_NO_AGENT=1)"; else scenario after-dr; fi
 }
 

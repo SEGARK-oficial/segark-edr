@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from openedr import attack
 from openedr.policy import promotion
 from openedr.policy import shadow_measure as sm
 from tests.conftest import auth, enroll, feed_request, login, make_enrollment_token, make_tenant, make_user
@@ -127,10 +128,11 @@ def run(
     policy: dict[str, Any] | None = None,
     since: datetime = SINCE,
     expected: str | None = None,
+    matrix: dict[str, Any] = MATRIX,
 ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     rep = sm.analyze(
         data,
-        matrix=MATRIX,
+        matrix=matrix,
         platform="linux",
         since=since,
         until=UNTIL,
@@ -164,10 +166,40 @@ def test_the_criteria_are_the_agent_repositorys_file_unchanged():
 
 
 def test_the_rule_catalog_is_the_agent_matrix():
+    # segark-edr-agent docs/MATRIZ_ATTACK_COMPORTAMENTAL.json @ 0f1d7a2: ATT&CK v20.1, 239 rules (4 on both platforms)
+    assert MATRIX["attack_versao"] == "ATT&CK Enterprise v20.1" and MATRIX["pacote"]["regras"] == 239
     linux, windows = sm.pack_rules(MATRIX, "linux"), sm.pack_rules(MATRIX, "windows")
-    assert len(linux) == 72 and len(windows) == 110
+    assert len(linux) == 110 and len(windows) == 133 and len(linux.keys() | windows.keys()) == 239
     assert linux["OEDR-BHV-0101"]["versao"] == 1 and linux["OEDR-BHV-0101"]["emite"] is True
     assert all(r["id"].startswith("OEDR-BHV-") for r in [*linux.values(), *windows.values()])
+
+
+def test_the_decisions_are_per_rule_and_version_whatever_the_attack_ids():
+    """The criteria never read a technique id: the same fleet measured with the v20.1 matrix and with the same matrix
+    in the ids of v18.1 (each v20.1 technique back to a former id, the others to an id nobody knows) proposes the same
+    rules for the same reasons, with the same counts; only the ``tecnicas`` of the report differ."""
+    data = build(
+        counts={
+            "OEDR-BHV-0101": {0: [0, 1, 0, 0, 0, 0, 0]},
+            "OEDR-BHV-0105": {h: [2, 3, 1, 0, 4, 2, 1] for h in range(6)},
+        }
+    )
+    former = {new: old for old, new in sorted(attack.REVOKED.items())}
+    old_ids = copy.deepcopy(MATRIX)
+    for pm in old_ids["plataformas"].values():
+        for row in pm["linhas"]:
+            row["tecnica"] = former.get(row["tecnica"], "T0000")
+    assert any(row["tecnica"] in attack.REVOKED for row in old_ids["plataformas"]["linux"]["linhas"])
+    rep, by = run(data)
+    rep_old, by_old = run(data, matrix=old_ids)
+    assert rep["promovidas_na_proposta"] == ["OEDR-BHV-0100", "OEDR-BHV-0101"]
+    assert by["OEDR-BHV-0105"]["promocao"]["elegivel"] is False
+
+    def without_ids(report: dict[str, Any]) -> dict[str, Any]:
+        return {**report, "regras": [{k: v for k, v in r.items() if k != "tecnicas"} for r in report["regras"]]}
+
+    assert without_ids(rep) == without_ids(rep_old)
+    assert by.keys() == by_old.keys() and any(by[r]["tecnicas"] != by_old[r]["tecnicas"] for r in by)
 
 
 def test_the_attached_files_are_read_strictly():

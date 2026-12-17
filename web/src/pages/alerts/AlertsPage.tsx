@@ -56,7 +56,7 @@ import {
   ALERT_CATEGORY_LABEL,
   label,
 } from '../../lib/labels';
-import { mitreName } from '../../lib/mitre';
+import { mitreName, mitreShown } from '../../lib/mitre';
 import { AlertPreview } from './AlertPreview';
 import { AssignDialog } from './AssignDetection';
 import { LinkCaseDialog } from '../cases/CaseDialogs';
@@ -198,8 +198,10 @@ function takeOpened(filterKey: string): string | null {
 }
 
 /** The first technique, and the others one click away (a long list made the rows two lines tall). */
-function MitreCell({ mitre }: { mitre: string[] }) {
+function MitreCell({ mitre: stored }: { mitre: string[] }) {
   const [open, setOpen] = useState(false);
+  // ATT&CK v20.1, as the platform stores them (lib/mitre.ts); a former id would show as its successor
+  const mitre = mitreShown(stored).map((m) => m.id);
   if (mitre.length === 0) return <>—</>;
   const all = mitre.map((m) => (mitreName(m) ? `${m} · ${mitreName(m)}` : m)).join('\n');
   if (mitre.length === 1 || open) {
@@ -784,7 +786,7 @@ export function AlertsPage() {
                                 </ContextLink>
                                 <CategoryBadge alert={a} />
                                 <PolicyCategoryBadge alert={a} />
-                                <AuthorizationBadge value={a.summary?.authorized} check={a.summary?.authorization_check} shutdown={a.summary?.host_shutdown} />
+                                <AuthorizationBadge value={a.summary?.authorized} check={a.summary?.authorization_check} shutdown={a.summary?.host_shutdown} shutdownState={a.summary?.shutdown_state} />
                                 {Number(a.summary?.occurrences ?? 1) > 1 ? (
                                   <span className="occurrences" title="A mesma ação vista mais vezes na mesma janela">
                                     ×{a.summary?.occurrences}

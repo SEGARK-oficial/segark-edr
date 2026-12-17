@@ -25,7 +25,7 @@ Código: `backend/openedr/device_users.py`, tabela `device_user` e colunas `devi
 O gateway entrega as linhas desses feeds a `device_users.observe_batch` no mesmo passo em que grava o lote. Um feed de
 Linux vindo de um host Windows (ou o contrário) é ignorado.
 
-A consulta `priv_remote_login_history` **não** é lida de propósito. Ela vem da tabela `last` do LiveQuery do agente,
+A consulta `priv_remote_login_history` (e a variante diária `priv_remote_login_history_full`) **não** é lida de propósito. Ela vem da tabela `last` do LiveQuery do agente,
 cujo leitor de wtmp assume o tamanho de registro do x86_64, e toda sessão que ela lista já está em `user_events`.
 
 ## O que fica guardado

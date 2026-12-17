@@ -156,7 +156,7 @@ def test_library_holds_the_agent_pack_and_curated_hunts(api, ctx):
     lib = api.get("/api/live-discover/library", headers=auth(ctx["viewer"])).json()
     queries = lib["queries"]
     categories = {c["id"] for c in lib["categories"]}
-    assert sum(q["source"] == "agent_pack" for q in queries) == 109
+    assert sum(q["source"] == "agent_pack" for q in queries) == 110
     assert sum(q["source"] == "curated" for q in queries) >= 40
     assert len({q["id"] for q in queries}) == len(queries)
     for q in queries:

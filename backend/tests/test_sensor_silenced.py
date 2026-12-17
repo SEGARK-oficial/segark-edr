@@ -109,7 +109,7 @@ def test_a_quiet_server_raises_one_high_alert_and_turns_bad():
     recent = _device(tenant, 9 * MIN, "srv-recent")
     assert _run(tenant).opened == 1
     [alert] = _silenced_alerts(quiet)
-    assert (alert.severity, alert.source, alert.mitre) == ("high", "platform", ["T1562.001"])
+    assert (alert.severity, alert.source, alert.mitre) == ("high", "platform", ["T1685"])  # ATT&CK v20.1
     assert alert.title == "Sensor silenciado: sem contato com a plataforma há mais de 10 min"
     assert alert.summary["device_kind"] == "server" and alert.summary["silence_state"] == "silenced"
     assert alert.status == "new"
@@ -480,7 +480,7 @@ def test_every_contract_intent_rule_has_its_title(policy, label):
     [a] = _candidates([_intent_row("i-1", 1_762_400_000, policy)])
     # SENSOR-TAMPER-POLICY (agent PR A): the agent's policy or state tampered with, the protection may be off
     expected = "critical" if policy == alerts.SENSOR_TAMPER_POLICY else "high"
-    assert a["severity"] == expected and a["mitre"][0] == "T1562.001"
+    assert a["severity"] == expected and a["mitre"][0] == "T1685"  # ATT&CK v20.1 (formerly T1562.001)
     assert a["title"] == f"Adulteração do agente: {label} por uid 0"
     assert alerts.alert_category(policy) == "agent_tamper"
 
@@ -499,7 +499,9 @@ def test_tamper_intent_alerts_carry_the_contract_fields_and_dedup_per_window():
     assert len(out) == 3
     f = by_policy["SENSOR-TAMPER-FILE"]
     assert f["external_id"].startswith("SENSOR-TAMPER-FILE:") and f["external_id"].endswith(f":{at // 600}")
-    assert f["mitre"] == ["T1562.001", "T1222.002"]
+    # an agent on ATT&CK v18.1: the techniques in v20.1, the row's list kept as sent (openedr/attack.py)
+    assert f["mitre"] == ["T1685", "T1222.002"]
+    assert f["summary"]["mitre_received"] == ["T1562.001", "T1222.002"]
     s = f["summary"]
     assert s["rule_id"] == "SENSOR-TAMPER-FILE"
     assert (s["tamper_category"], s["tamper_operation"], s["tamper_target"], s["tamper_via"]) == (
@@ -988,3 +990,274 @@ def test_a_late_update_confirmation_labels_the_alerts_already_stored():
     # Once labelled, a repeat confirmation changes nothing.
     with session_scope() as db:
         assert alerts._label_stored_after_update(db, tenant, device, [datetime.fromtimestamp(at, UTC)], now) == 0
+
+
+# ------------------------------------------------------------------------------ host shutdown (lab 2026-12-15)
+# Agent 3.3.0-dev.933: every component sends SENSOR-STOPPING with ``estado_sistema=desligando`` when systemd takes the
+# host down. One alert per shutdown, a LOW "host desligado" silence, and the kernel boot_id decides on the return:
+# changed = a reboot, the same = the shutdown was forged to stop the agent (HIGH), unknown = treated as unauthorized.
+
+SHUTDOWN_COMPONENTS = ("agentd", "sensor", "onaccess", "responder", "isolation_watchdog")
+BOOT_A = "0f6b5c1e-4d2a-4b8e-9c3f-aaaaaaaaaaaa"
+BOOT_B = "7d1e2f3a-5b6c-4d7e-8f90-bbbbbbbbbbbb"
+
+
+def _shutdown_stop(alert_id: str, ts: int, component: str, pid: int, shutdown: bool = True) -> dict[str, Any]:
+    details = (
+        f"sinal=15 (SIGTERM) remetente_pid=1 remetente_uid=0 comm=systemd via_systemd=true componente={component} "
+        "autorizado=false base=none autorizacao=- nota=sem_autorizacao"
+    ) + (" estado_sistema=desligando" if shutdown else "")
+    return _stop_row(alert_id, ts, details=details, pid=str(pid))
+
+
+def _shutdown_rows(prefix: str, ts: int, components: tuple[str, ...] = SHUTDOWN_COMPONENTS) -> list[dict[str, Any]]:
+    """One stop per component, a second apart, each from its own process."""
+    return [_shutdown_stop(f"{prefix}-{i}", ts + i, c, 1000 + i) for i, c in enumerate(components)]
+
+
+def _prove_boot(device: uuid.UUID, boot: str, at: datetime) -> None:
+    """A verified session proof of possession (what the gateway hands to device_identity.observe)."""
+    from openedr import device_identity
+
+    pop = device_identity.PopBody(
+        ts=int(at.timestamp()), nonce="ab" * 8, boot_id=boot, fingerprint="0" * 32, sig="0" * 128
+    )
+    with session_scope() as db:
+        d = db.get(Device, device)
+        ident = db.get(DeviceIdentity, device) or DeviceIdentity(device_id=device, tenant_id=d.tenant_id)
+        db.add(ident)
+        db.flush()
+        proof = device_identity.Proof(pop=pop, components=None)
+        device_identity.observe(db, d, ident, proof, at, 600, authorized=True, ip=None)
+
+
+def _shutdowns(device: uuid.UUID) -> list[Alert]:
+    with session_scope() as db:
+        rows = db.execute(
+            select(Alert)
+            .where(Alert.device_id == device, Alert.policy_id == alerts.SENSOR_STOPPING)
+            .order_by(Alert.first_seen)
+        ).scalars()
+        out = list(rows)
+        for a in out:
+            db.expunge(a)
+        return out
+
+
+def _high(device: uuid.UUID) -> list[str]:
+    with session_scope() as db:
+        rows = db.execute(
+            select(Alert.policy_id, Alert.title).where(Alert.device_id == device, Alert.severity_rank >= 3)
+        ).all()
+    return [f"{p}: {t}" for p, t in rows]
+
+
+def test_one_alert_per_host_shutdown_not_one_per_component():
+    tenant = make_tenant()
+    device = _device(tenant, MIN, "srv-7-stops")
+    # Across a 10-min window boundary (the old per-window key split them), in two batches, with the same process
+    # reported twice (agentd and the sensor relay the same stop): 7 rows, one shutdown.
+    window = alerts.SELF_PROTECTION_WINDOW_S
+    ts = (int((utc_now() - 30 * MIN).timestamp()) // window + 1) * window - 3
+    rows = _shutdown_rows("sh", ts)
+    rows += [_shutdown_stop("sh-dup-0", ts + 5, "agentd", 1000), _shutdown_stop("sh-dup-1", ts + 6, "sensor", 1001)]
+    assert len(rows) == 7
+    _ingest(tenant, device, rows[:3])
+    _ingest(tenant, device, rows[3:])
+    _ingest(tenant, device, rows)  # a redelivered batch changes nothing
+    [alert] = _shutdowns(device)
+    assert alert.severity == "low"
+    assert (
+        alert.title
+        == "Agente parado pelo desligamento do host: agentd, isolation_watchdog, onaccess, responder, sensor"
+    )
+    s = alert.summary
+    assert s["host_shutdown"] == "true" and s["shutdown_state"] == "pending"
+    assert s["components"] == "agentd,isolation_watchdog,onaccess,responder,sensor"
+    assert s["stops"] == "7" and len(s["stopped"]) == 5
+    # The same components started again (new processes) and stopped by the next shutdown: a second alert.
+    again = [_shutdown_stop(f"sh2-{i}", ts + 180 + i, c, 2000 + i) for i, c in enumerate(SHUTDOWN_COMPONENTS)]
+    _ingest(tenant, device, again)
+    assert len(_shutdowns(device)) == 2
+    # A stop without the shutdown flag keeps its own per-component CRITICAL alert.
+    _ingest(tenant, device, [_shutdown_stop("kill-1", ts + 400, "agentd", 3000, shutdown=False)])
+    tamper = [a for a in _shutdowns(device) if a.summary.get("host_shutdown") != "true"]
+    assert [(a.severity, a.title) for a in tamper] == [
+        ("critical", "Parada não autorizada do agente: agentd por systemd")
+    ]
+
+
+def test_a_shutdown_and_a_return_with_a_new_boot_is_a_reboot_not_tampering():
+    tenant = make_tenant()
+    now = utc_now()
+    device = _device(tenant, 30 * MIN, "srv-reboot")
+    _prove_boot(device, BOOT_A, now - 50 * MIN)
+    _ingest(tenant, device, _shutdown_rows("rb", int((now - 31 * MIN).timestamp())))
+    [shutdown] = _shutdowns(device)
+    assert shutdown.summary["shutdown_boot_id"] == BOOT_A
+    # Silent after the announced shutdown: a LOW "host desligado", not a HIGH silence.
+    assert _run(tenant, now).opened == 1
+    [episode] = _silenced_alerts(device)
+    assert episode.severity == "low" and episode.title.startswith("Host desligado:")
+    assert episode.summary["host_shutdown"] == "true" and episode.summary["shutdown_alert_id"] == str(shutdown.id)
+    assert "adulteração" not in episode.title
+    # The host comes back on another boot.
+    _talk(device, now + 10 * MIN)
+    _prove_boot(device, BOOT_B, now + 10 * MIN)
+    result = _run(tenant, now + 11 * MIN)
+    assert (result.returned, result.verified) == (1, 1)
+    [shutdown] = _shutdowns(device)
+    assert shutdown.summary["shutdown_state"] == "rebooted" and shutdown.summary["shutdown_boot_after"] == BOOT_B
+    assert shutdown.status == "resolved" and shutdown.severity == "low"
+    grace = get_settings().silence_return_grace_s
+    assert _run(tenant, now + 11 * MIN + timedelta(seconds=grace + 5)).concluded == 1
+    [episode] = _silenced_alerts(device)
+    assert episode.status == "resolved" and episode.summary["outcome"] == "returned_clean"
+    assert episode.summary["shutdown_check"] == "rebooted" and episode.summary["tamper_reported"] == "false"
+    assert "reiniciou" in episode.resolution
+    assert _high(device) == []
+
+
+def test_a_forged_shutdown_the_host_never_rebooted_is_high():
+    """Root ran ``systemctl start shutdown.target --no-block`` and cancelled it: the agent stopped with the shutdown
+    flag, the host never went down, and the device comes back on the same kernel boot."""
+    tenant = make_tenant()
+    now = utc_now()
+    device = _device(tenant, 30 * MIN, "srv-forged")
+    _prove_boot(device, BOOT_A, now - 50 * MIN)
+    _ingest(tenant, device, _shutdown_rows("fg", int((now - 31 * MIN).timestamp())))
+    _run(tenant, now)
+    [episode] = _silenced_alerts(device)
+    assert episode.severity == "low"
+    _talk(device, now + 10 * MIN)
+    _prove_boot(device, BOOT_A, now + 10 * MIN)
+    assert _run(tenant, now + 11 * MIN).verified == 1
+    [shutdown] = _shutdowns(device)
+    assert (shutdown.severity, shutdown.status, shutdown.summary["shutdown_state"]) == ("high", "new", "forged")
+    assert shutdown.title.startswith("Parada com desligamento forjado: o host não reiniciou")
+    with session_scope() as db:
+        [note] = db.execute(select(AlertNote.body).where(AlertNote.alert_id == shutdown.id)).scalars()
+        [change] = db.execute(select(AlertHistory.change).where(AlertHistory.alert_id == shutdown.id)).scalars()
+    assert "forjado" in note and change == {"host_shutdown": "forged", "severity": ["low", "high"]}
+    grace = get_settings().silence_return_grace_s
+    _run(tenant, now + 11 * MIN + timedelta(seconds=grace + 5))
+    [episode] = _silenced_alerts(device)
+    assert (episode.severity, episode.status) == ("high", "new")
+    assert episode.summary["shutdown_check"] == "forged" and episode.summary["tamper_reported"] == "true"
+    assert episode.title == "Sensor silenciado após desligamento forjado: o host não reiniciou"
+
+
+def test_a_forged_shutdown_is_caught_even_without_a_silence():
+    """The agent was started again within minutes (no silence episode): the boot check still runs."""
+    tenant = make_tenant()
+    now = utc_now()
+    device = _device(tenant, MIN, "srv-forged-fast")
+    _prove_boot(device, BOOT_A, now - 20 * MIN)
+    _ingest(tenant, device, _shutdown_rows("ff", int((now - 15 * MIN).timestamp())))
+    _prove_boot(device, BOOT_A, now - MIN)
+    assert _run(tenant, now).verified == 1
+    assert _silenced_alerts(device) == []
+    [shutdown] = _shutdowns(device)
+    assert (shutdown.severity, shutdown.summary["shutdown_state"]) == ("high", "forged")
+
+
+def test_a_host_that_stays_off_is_a_low_offline_episode_not_high():
+    tenant = make_tenant()
+    now = utc_now()
+    device = _device(tenant, 3 * 60 * MIN, "srv-off")
+    _prove_boot(device, BOOT_A, now - 4 * 60 * MIN)
+    _ingest(tenant, device, _shutdown_rows("off", int((now - (3 * 60 + 1) * MIN).timestamp())))
+    assert _run(tenant, now).opened == 1
+    for later in (now + 60 * MIN, now + 24 * 60 * MIN):
+        _run(tenant, later)
+    [episode] = _silenced_alerts(device)
+    assert (episode.severity, episode.summary["silence_state"]) == ("low", "silenced")
+    assert "desligamento anunciado" in episode.title
+    [shutdown] = _shutdowns(device)
+    assert shutdown.summary["shutdown_state"] == "pending" and shutdown.severity == "low"
+    assert _high(device) == []
+
+
+def test_an_unauthorized_stop_without_the_shutdown_flag_is_still_tampering():
+    """FN guard: only the systemd shutdown flag changes anything; a plain unauthorized stop stays evidence, a new
+    boot on the return does not excuse it, and a silence after it is not a "host desligado"."""
+    tenant = make_tenant()
+    now = utc_now()
+    device = _device(tenant, 70 * MIN, "nb-kill", is_server=False)
+    _prove_boot(device, BOOT_A, now - 90 * MIN)
+    _ingest(tenant, device, [_shutdown_stop("ks-1", int((now - 71 * MIN).timestamp()), "agentd", 4242, False)])
+    _run(tenant, now)
+    [episode] = _silenced_alerts(device)
+    assert episode.severity == "medium" and "host_shutdown" not in episode.summary
+    _talk(device, now + 5 * MIN)
+    _prove_boot(device, BOOT_B, now + 5 * MIN)
+    _run(tenant, now + 6 * MIN)
+    _run(tenant, now + 6 * MIN + timedelta(seconds=get_settings().silence_return_grace_s + 5))
+    [episode] = _silenced_alerts(device)
+    assert (episode.severity, episode.status, episode.summary["tamper_reported"]) == ("high", "new", "true")
+    assert "shutdown_check" not in episode.summary
+    [stop] = _shutdowns(device)
+    assert stop.severity == "critical"
+
+
+def test_a_shutdown_whose_boot_cannot_be_checked_is_treated_as_unauthorized():
+    """No proof of the kernel boot (no device identity): never silently dropped. The return waits one session
+    lifetime for the proof, then the stop counts as unauthorized (HIGH) and so does the silence."""
+    tenant = make_tenant()
+    now = utc_now()
+    device = _device(tenant, 30 * MIN, "srv-no-proof")
+    _ingest(tenant, device, _shutdown_rows("np", int((now - 31 * MIN).timestamp())))
+    _run(tenant, now)
+    [episode] = _silenced_alerts(device)
+    assert episode.severity == "low"
+    _talk(device, now + 10 * MIN)
+    grace = get_settings().silence_return_grace_s
+    back = now + 11 * MIN
+    assert _run(tenant, back).verified == 0
+    # The grace is over, but the shutdown is not checked yet: the silence is not concluded (nor resolved) early.
+    assert _run(tenant, back + timedelta(seconds=grace + 5)).concluded == 0
+    [shutdown] = _shutdowns(device)
+    assert shutdown.summary["shutdown_state"] == "pending" and shutdown.summary["shutdown_back_at"]
+    _talk(device, back + 2 * 60 * MIN)
+    late = back + timedelta(seconds=get_settings().agent_session_ttl_s) + silence.SHUTDOWN_PROOF_SLACK + MIN
+    result = _run(tenant, late)
+    assert (result.verified, result.concluded) == (1, 1)
+    [shutdown] = _shutdowns(device)
+    assert (shutdown.severity, shutdown.summary["shutdown_state"]) == ("high", "unverified")
+    [episode] = _silenced_alerts(device)
+    assert (episode.severity, episode.status, episode.summary["shutdown_check"]) == ("high", "new", "unverified")
+
+
+def test_a_late_shutdown_report_uses_the_boot_seen_before_the_silence():
+    """The stops were journaled and arrive after the return, when the device already proved its new boot: the boot
+    it proved before the silence (kept on the episode) is the one compared."""
+    tenant = make_tenant()
+    now = utc_now()
+    device = _device(tenant, 30 * MIN, "srv-late")
+    _prove_boot(device, BOOT_A, now - 50 * MIN)
+    _run(tenant, now)
+    [episode] = _silenced_alerts(device)
+    assert episode.severity == "high" and episode.summary["boot_id_at_silence"] == BOOT_A
+    _talk(device, now + 10 * MIN)
+    _prove_boot(device, BOOT_B, now + 10 * MIN)
+    _ingest(tenant, device, _shutdown_rows("lt", int((now - 31 * MIN).timestamp())))
+    [shutdown] = _shutdowns(device)
+    assert shutdown.summary["shutdown_boot_id"] == ""  # the proof on record is already the new boot
+    _run(tenant, now + 11 * MIN)
+    _run(tenant, now + 11 * MIN + timedelta(seconds=get_settings().silence_return_grace_s + 5))
+    [shutdown] = _shutdowns(device)
+    assert shutdown.summary["shutdown_state"] == "rebooted" and shutdown.summary["shutdown_boot_id"] == BOOT_A
+    [episode] = _silenced_alerts(device)
+    assert episode.status == "resolved" and episode.summary["shutdown_check"] == "rebooted"
+
+
+def test_host_shutdown_evidence_rules():
+    stop = {"host_shutdown": "true", "authorized": "false"}
+    assert not silence.is_tamper_evidence("SENSOR-STOPPING", {**stop, "shutdown_state": "pending"})
+    assert not silence.is_tamper_evidence("SENSOR-STOPPING", {**stop, "shutdown_state": "rebooted"})
+    assert silence.is_tamper_evidence("SENSOR-STOPPING", {**stop, "shutdown_state": "forged"})
+    assert silence.is_tamper_evidence("SENSOR-STOPPING", {**stop, "shutdown_state": "unverified"})
+    assert silence.is_tamper_evidence("SENSOR-STOPPING", stop)  # stored before the check existed: as before
+    signed_badly = {**stop, "shutdown_state": "rebooted", "device_signature": "invalid"}
+    assert silence.is_tamper_evidence("SENSOR-STOPPING", signed_badly)
+    assert silence.is_tamper_evidence("SENSOR-STOPPING", {"authorized": "false"})

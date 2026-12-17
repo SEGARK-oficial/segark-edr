@@ -96,8 +96,10 @@ publicada; sem ela, o da política base) e publicar é um segundo passo confirma
   dentro dos limites), e os processos mais frequentes (contagem da janela). Os critérios são os de
   `ci/eficacia/sombra/criterios-promocao.json`, embutidos sem alteração em
   `openedr/data/behavior_promotion_criteria.json` (agente a165eb0, PR #62), e o catálogo de regras do pacote é o
-  `docs/MATRIZ_ATTACK_COMPORTAMENTAL.json` do agente (ce51eb3) em `openedr/data/behavior_rules_matrix.json`; o
-  relatório diz as duas fontes em `origem`. Laboratório (`resultados.json` do laboratório do ART) e revisão humana
+  `docs/MATRIZ_ATTACK_COMPORTAMENTAL.json` do agente (0f1d7a2: ATT&CK v20.1, 239 regras) em
+  `openedr/data/behavior_rules_matrix.json`; o relatório diz as duas fontes em `origem`. Os critérios são por regra e
+  versão: as técnicas só aparecem no relatório (`tecnicas`), e a troca da v18.1 pela v20.1 não muda nenhuma decisão
+  (teste em `tests/test_behavior_shadow_measure.py`). Laboratório (`resultados.json` do laboratório do ART) e revisão humana
   das regras experimentais (`revisadas.json`) não são dados da plataforma: o administrador os anexa, nos formatos
   do `medir.py`. Sem eles nenhuma regra é proposta e cada uma diz por quê, como no `medir.py`. Gerar não grava
   nada; a auditoria da promoção registra `origin: "plataforma"`.
@@ -174,7 +176,10 @@ dry-run / executadas e as recusas por motivo do último status, com os totais.
   consultas contam `uniqExact(detection_id)` por dispositivo.
 - **Nunca alerta**: `alerts.candidates` pula o tipo antes de qualquer outra regra, em qualquer `severity`.
 - **Validação do `behavior_chain`** (`openedr/behavior.py`, o `BehaviorChain::validate` do agente): ≤ 8 KiB, 1 a 16
-  passos com `n` crescente, `kind` do vocabulário, `ts` RFC 3339 UTC com 9 casas, `pid`/`count` ≥ 1, guids como
+  passos com `n` crescente, `kind` do vocabulário (os 28 de `sensor_wire::behavior::STEP_KINDS`, `process_fork`
+  e, de 14/12/2026, `os_event`, `mount` e `file_setattr` inclusive: antes deles, a cadeia com um desses passos era
+  descartada; o teste compara com o `sensor_wire` vendorizado no signer e, com `OPENEDR_AGENT_SOURCE`, com o do
+  agente), `ts` RFC 3339 UTC com 9 casas, `pid`/`count` ≥ 1, guids como
   token, `truncated` coerente, e evidência **só** com as chaves da lista permitida (§3.3) e seus formatos (IP
   literal, octal, SHA-256 minúsculo, tetos de 256/64 caracteres, sem caractere de controle). Cadeia inválida: a linha
   é guardada **sem** a cadeia, com o motivo em `behavior_chain_rejected` (log `behavior_chain rejected` e métrica
@@ -219,9 +224,12 @@ extensão não vale para ele (`status_xml.EXTENSION_MAX_ATTRS`); antes disso, tu
 | Grupo | Atributos guardados |
 |---|---|
 | v2/L2 | `policyVersion`, `rulesAlert`, `rulesOverrideStale`, `alerts`, `alertsDropped` |
-| Canal `behavior-rules` | `packSource` (`builtin`/`channel`), `packSequence`, `packSwaps`, `packRefused`, `packFallbacks`, `packError` (token ≤ 64), `partialsDroppedSwap` |
+| Canal `behavior-rules` | `packSource` (`builtin`/`channel`), `packSequence`, `packSwaps`, `packRefused`, `packFallbacks`, `packError` (token ≤ 64), `partialsDroppedSwap`, `packWeights` (12 hex minúsculos do SHA-256 do `weights.json` do pacote; ausente = sem pesos, a linha "Pesos das marcas" do cartão nem aparece) |
 | v3, portão de resposta | `responseLatch` (`on`/`off`), `responseDryRun` (`true`/`false`), `responseBreaker` (`closed`/`open`), `responseMaxPerMin`, `responseRulesPermitted`, `responseProposed`, `responseRefused`, `responseRefusedBy` (`motivo=n,…`, só os códigos de `RESPONSE_REFUSALS`), `responseDryRunActions`, `responseExecuted`, `responseBreakerTrips` |
 | Fontes ETW do Windows | `sourceEventsFiltered`, `sourceEventsDropped` |
+
+A entrega do canal `behavior-rules` (só Linux, `av_content_v4`, o pacote com `weights.json` só a anéis cujos hosts
+todos anunciam `<policy behaviorRulesAbi="2">`) está em `content-rings.md` §1.2.
 
 ## 6. Pendências
 

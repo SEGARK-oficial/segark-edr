@@ -70,6 +70,13 @@ STEP_KINDS = frozenset(
         "auth",
         "script",
         "signal",
+        # L3 (additive): process birth by fork; only in a chain when a rule uses the kind
+        "process_fork",
+        # 14/12/2026 (additive, sensor sources): the system's own event (Windows event logs), a mount and a file's
+        # owner change or backdated timestamp (Linux). Their evidence is ``path`` and ``auth_user``/``module``.
+        "os_event",
+        "mount",
+        "file_setattr",
     }
 )
 # §3.3, the evidence allow-list: text (<= 256 characters, no control character), with their own limits/formats.

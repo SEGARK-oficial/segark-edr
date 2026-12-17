@@ -12,6 +12,7 @@ import {
   UPDATE_STATE_LABEL,
   updateNowText,
   updateResultText,
+  type BehaviorRulesDelivery,
   type DeviceUpdate,
 } from '../../api/updates';
 import { useAuth } from '../../auth/AuthContext';
@@ -25,7 +26,7 @@ import { deviceHref } from '../../lib/routes';
 
 const STATE_TONE: Record<string, Tone> = { outdated: 'warning', current: 'success', ahead: 'info', unknown: 'neutral' };
 // Os slots K3 que o agente Linux informa: os autorais mantêm o nome legado (signatures/hashes)
-const CHANNEL_ORDER = ['signatures', 'signatures-feeds', 'hashes', 'hashes-feeds', 'reputation', 'model', 'model-elf', 'model-pe'];
+const CHANNEL_ORDER = ['signatures', 'signatures-feeds', 'hashes', 'hashes-feeds', 'reputation', 'model', 'model-elf', 'model-pe', 'behavior-rules'];
 
 function contentText(update: DeviceUpdate): string | null {
   const entries = Object.entries(update.content ?? {}).sort(
@@ -33,6 +34,14 @@ function contentText(update: DeviceUpdate): string | null {
   );
   if (entries.length) return entries.map(([channel, seq]) => `${channel} ${seq}`).join(' · ');
   return update.content_sequence ? `signatures ${update.content_sequence}` : null;
+}
+
+/** The `behavior-rules` channel in one line: the pack the ring offers and, when a newer one is held back, why. */
+export function rulesDeliveryText(d: BehaviorRulesDelivery): string {
+  const offered = d.offered ? `sequência ${d.offered.sequence}` : 'nada ofertado (fica no pacote que tem)';
+  if (!d.held) return `${offered} · escala ${d.abi}`;
+  const who = d.held.reason === 'agent' ? `este agente anuncia ${d.abi}` : 'outro agente do anel anuncia menos';
+  return `${offered} · a ${d.held.sequence} pede escala ${d.held.min_engine} e ${who}`;
 }
 
 /** "Atualizar agora" (agent contract §11): CORE/UpdateNow, responder; routine, so only an optional comment. */
@@ -232,6 +241,7 @@ export function DeviceUpdateCard({
           ],
           ['Pendente', update.pending_version ? <Mono key="p">{update.pending_version}</Mono> : null],
           ['Conteúdo AV (sequência)', contentText(update)],
+          ['Regras comportamentais (canal)', update.behavior_rules ? rulesDeliveryText(update.behavior_rules) : null],
           [
             'Última verificação',
             update.last_check_at ? (

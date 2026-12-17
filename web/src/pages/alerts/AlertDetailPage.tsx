@@ -208,7 +208,7 @@ export function AlertDetailPage() {
                     <AlertStatusBadge status={a.status} />
                     <CategoryBadge alert={a} />
                     <PolicyCategoryBadge alert={a} />
-                    <AuthorizationBadge value={a.summary?.authorized} check={a.summary?.authorization_check} shutdown={a.summary?.host_shutdown} />
+                    <AuthorizationBadge value={a.summary?.authorized} check={a.summary?.authorization_check} shutdown={a.summary?.host_shutdown} shutdownState={a.summary?.shutdown_state} />
                     <span>{label(ALERT_SOURCE_LABEL, a.source)}</span>
                     <span>
                       em <DeviceRef deviceId={a.device_id} hostname={a.hostname} deleted={a.device_deleted} />

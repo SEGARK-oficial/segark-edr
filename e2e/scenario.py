@@ -80,7 +80,14 @@ CONTAINER_OVERLAY: dict[str, Any] = {
     "self_protection": {"enabled": False},
 }
 CONTAINER_DELETE = [("sensor", "ipc_group"), ("isolation",)]
-BASE_SERVER_KINDS = {"allowlists", "antimalware", "data_collection", "feature_flags", "isolation_exceptions"}
+BASE_SERVER_KINDS = {
+    "allowlists",
+    "antimalware",
+    "data_collection",
+    "feature_flags",
+    "isolation_exceptions",
+    "network_block",
+}
 
 results: list[dict[str, Any]] = []
 
@@ -606,10 +613,10 @@ def main() -> int:
     # manifest carries feature_flags, which agentd pushes to the sensor before activating the policy
     # (the control channel stand-in verifies the signed document like a sensor with --policy-keys).
     def policy_view() -> dict[str, Any]:
-        return admin.get(f"/api/devices/{device_id}/policy").json()
+        return admin.get(f"/api/devices/{device_id}/policy").raise_for_status().json()
 
     def effective() -> dict[str, Any]:
-        return admin.get(f"/api/devices/{device_id}/effective-policies").json()
+        return admin.get(f"/api/devices/{device_id}/effective-policies").raise_for_status().json()
 
     def synced_after(previous: str | None) -> dict[str, Any] | None:
         view = policy_view()
@@ -625,8 +632,8 @@ def main() -> int:
     eff = effective()
     agent_policy = agent_status().get("policy", {})
     rev = (synced or {}).get("desired", {}).get("rev")
-    applied_flags = [e for e in control_log() if e.get("event") == "policy_apply" and e.get("rev") == rev]
-    check(
+    policy_attempts = [e for e in control_log() if e.get("event") == "policy_apply"]
+    base_applied = check(
         "base policies (9 server types, 8 workstation types) signed and applied by the agent (a Linux server); "
         "the signed flags reached the sensor stand-in",
         # 9 tipos para servidor e 8 para estação (FIM só em servidor); os de controle (device_control, firewall,
@@ -638,17 +645,20 @@ def main() -> int:
         and all(t["policy"] and t["policy"]["is_base"] for t in eff["types"])
         # the kinds a Linux server's base policies must carry; newer chunk kinds (ransomguard, behavior, tls_pins…)
         # may join without breaking this check, but none of these may go missing
-        and BASE_SERVER_KINDS <= set(kinds_of(eff))
+        and BASE_SERVER_KINDS.issubset(kinds_of(eff))
         and agent_policy.get("sensor_rev") == rev
-        and any(e.get("verdict") == "applied" for e in applied_flags),
+        and any(e.get("rev") == rev and e.get("verdict") == "applied" for e in policy_attempts),
         {
             "bases": sorted(p["type"] for p in bases),
             "manifest_kinds": kinds_of(eff),
             "desired": rev,
             "agent": {k: agent_policy.get(k) for k in ("rev_applied", "sensor_rev", "verify_failures", "last_error")},
-            "sensor_stand_in": applied_flags[-1:] if applied_flags else None,
+            "sensor_stand_in": policy_attempts[-3:],
         },
     )
+    if not base_applied:
+        # The remaining policy checks depend on the base generation having been applied.
+        return finish(args, "main")
 
     # A data collection policy for the device's tag, with custom scheduled queries: the platform sends
     # the agent's pack (all 109 queries disabled here) plus two own queries as a signed telemetry_pack.
