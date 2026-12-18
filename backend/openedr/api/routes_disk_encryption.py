@@ -42,6 +42,10 @@ STATES = (*AGENT_STATES, "not_reported", "attention")
 _RANK = {"unprotected": 0, "pending": 1, "not_reported": 2, "protected": 3, "not_supported": 4}
 # Um texto de erro presente: nem vazio, nem "false"/"0" (um atributo que o agente zera). Igual a device_health.
 _NO_ERROR = ("", "false", "0")
+# Capacidades em que a ausência do BitLocker é esperada (Windows Server sem o recurso, Windows Home), contrato do
+# agente criptografia-disco.md §3.2: o ``error`` não é falha. Agentes até 3.3.0-dev.962 mandavam nele o HRESULT do
+# WMI (ex.: ``0x8004100e``, namespace inexistente) e o host aparecia com problema.
+UNSUPPORTED_CAPABILITIES = frozenset({"server_feature_missing", "edition_unsupported"})
 
 StateFilter = Literal["protected", "pending", "unprotected", "not_supported", "not_reported", "attention"]
 
@@ -96,7 +100,8 @@ def posture(raw: Any, reported: bool = True) -> Posture:
     * ``state`` ausente ou desconhecido (um agente mais novo, um gateway com texto estranho): ``unprotected`` só se
       ``compliant`` for explicitamente falso (o agente diz que o host está fora da política, então não esconder);
       senão ``not_reported`` (não inventar uma proteção que ninguém afirmou).
-    * ``attention`` (independe do estado; sem elemento não há razão): ``error``, ``policyError``,
+    * ``attention`` (independe do estado; sem elemento não há razão): ``error`` (salvo ``capability`` de ausência
+      esperada, ``UNSUPPORTED_CAPABILITIES``), ``policyError``,
       ``escrowVerify == "error"``, volume com ``protection == "on"`` e ``escrowed`` falso, ``stale`` verdadeiro ou
       ``tamper`` presente, ``rebootPending`` verdadeiro. ``escrowed`` ausente não conta (o Linux não o manda).
     """
@@ -106,7 +111,7 @@ def posture(raw: Any, reported: bool = True) -> Posture:
     if state not in AGENT_STATES:
         state = "unprotected" if _flag(raw.get("compliant")) is False else "not_reported"
     reasons: list[str] = []
-    if _error(raw.get("error")):
+    if _error(raw.get("error")) and _text(raw.get("capability")) not in UNSUPPORTED_CAPABILITIES:
         reasons.append("error")
     if _error(raw.get("policyError")):
         reasons.append("policy_error")
@@ -254,7 +259,7 @@ def _item(r: Row, keys: int) -> dict[str, Any]:
         "managed_by": _text(raw.get("managedBy")) or None,
         "escrow_verify": _text(raw.get("escrowVerify")) or None,
         "reboot_pending": _flag(raw.get("rebootPending")),
-        "error": _error(raw.get("error")),
+        "error": None if _text(raw.get("capability")) in UNSUPPORTED_CAPABILITIES else _error(raw.get("error")),
         "policy_error": _error(raw.get("policyError")),
         "volumes": [
             v

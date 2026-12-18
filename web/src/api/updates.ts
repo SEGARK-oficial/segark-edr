@@ -348,7 +348,7 @@ export const agentUpdatesApi = {
 export const UPDATE_NOW_HELP =
   'O agente confere agora o conteúdo antimalware e, nos modos automático e agendado, a versão do agente, em vez de ' +
   'esperar a verificação da hora. Pedidos repetidos em menos de 5 minutos são agrupados. O resultado aparece em ' +
-  '“Última verificação”; agentes anteriores à Onda 4 recusam a ação.';
+  '“Última verificação”.';
 
 export const UPDATE_STATE_LABEL: Record<UpdateState, string> = {
   outdated: 'Desatualizado',

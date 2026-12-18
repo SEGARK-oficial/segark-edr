@@ -6,6 +6,32 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-18
+
+### Added
+
+- Disk encryption: the Windows agent's `encryption_blocked_by_boot_config` event (the system volume is left unarmed
+  because the BCD `{default}` entry finds Windows by `locate`, or because the BCD could not be read) becomes a `medium`
+  alert of the `disk_encryption` category; the fix (`bcdboot C:\Windows`, then the agent arms on the next cycle) is in
+  its detail. It shows up only with an agent that sends the event (later than `3.3.0-dev.959`).
+
+### Fixed
+
+- Disk encryption on a Windows Server without the BitLocker feature (or on Windows Home) is no longer an error. The
+  agent reports `capability="server_feature_missing"` (or `edition_unsupported`) and `state="not_supported"`; agents
+  up to `3.3.0-dev.962` also sent the WMI HRESULT in `error` (`0x8004100e`, namespace not found), which put the host in
+  attention and in the device health. Now that `error` is ignored for those two capabilities, and the device card
+  explains the absence (install the `BitLocker` feature and restart, on a Server) instead of showing the HRESULT.
+- Console: a degraded "Componentes e coleta do Windows" check tells the operator to run `sensor-health.exe` as
+  administrator on the host (in `%ProgramFiles%\sensor-spl`) to see the affected component, instead of citing the
+  former name of the tool; the "Atualizar agora" help no longer mentions an internal project milestone.
+
+### Agent
+
+Agent `3.3.0-dev.959` (`89adc9c`) stays the recommended agent and the one the e2e runs; this release needs no new
+agent. The two disk encryption entries serve the Windows agents that come after it: the platform already accepts
+their report of a Server without the `BitLocker` feature and their boot configuration event.
+
 ## [1.5.0] - 2026-12-17
 
 ### Changed
@@ -428,6 +454,7 @@ First public release of the SEGARK EDR platform source, under the Elastic Licens
 - Versioned REST API `/api/v1` for SOAR and SIEM with service accounts, scopes and rate limits.
 - SEGARK license key with seats and usage reports; free tier up to 50 endpoints.
 
+[1.5.1]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.5.1
 [1.5.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.5.0
 [1.4.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.4.0
 [1.3.1]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.3.1

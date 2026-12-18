@@ -129,6 +129,7 @@ com a exceção criada a partir do dispositivo visto):
 | `disk_encryption`: `decryption_started`, `protection_disabled`, `protector_removed_externally` | high | sim |
 | `disk_encryption`: `unknown_recovery_password` | critical | sim |
 | `disk_encryption`: `escrow_missing_on_platform` | medium | sim |
+| `disk_encryption`: `encryption_blocked_by_boot_config` (a BCD acha o Windows por `locate` ou não foi lida: o agente não arma o volume do sistema; correção `bcdboot` no `detail`) | medium | sim |
 | `device_control`: `access_requested` (pedido de liberação do usuário) | medium | sim (acionável) |
 | `device_control`: `blocked`, `write_denied` | low | sim, com deduplicação por dispositivo + instância + rev em janela de 1 h |
 | `would_*`, `connected`, `allowed_by_exception`, demais | — | só data lake |

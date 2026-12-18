@@ -117,6 +117,11 @@ def _row(feed: str, columns: dict[str, str], event_id: str = "e" * 64, at: datet
         (win_disk("protector_removed_externally"), "high", "disk_encryption.protector_removed_externally"),
         (win_disk("unknown_recovery_password"), "critical", "disk_encryption.unknown_recovery_password"),
         (win_disk("escrow_missing_on_platform", "info"), "medium", "disk_encryption.escrow_missing_on_platform"),
+        (
+            win_disk("encryption_blocked_by_boot_config", "info"),
+            "medium",
+            "disk_encryption.encryption_blocked_by_boot_config",
+        ),
     ],
 )
 def test_the_contract_events_become_policy_alerts(columns, severity, policy_id):
