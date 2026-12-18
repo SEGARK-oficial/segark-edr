@@ -31,7 +31,8 @@ it('shows the Windows runtime diagnostic with its limited scope and host timesta
     metrics: { coverage: 'runtime', runtimeCheckedAt: 1792384592 },
   }] }} />);
   expect(screen.getByText('Componentes e coleta do Windows')).toBeInTheDocument();
-  expect(screen.getByText(/consulte sensor-health no host/)).toBeInTheDocument();
+  expect(screen.getByText(/rode sensor-health\.exe como administrador no host/)).toBeInTheDocument();
+  expect(screen.queryByText(/myproj_health/)).not.toBeInTheDocument();
   expect(screen.getByText('Escopo da avaliação').parentElement).toHaveTextContent('runtime');
   expect(screen.getByText('Último diagnóstico no host').parentElement?.querySelector('time')).not.toBeNull();
 });

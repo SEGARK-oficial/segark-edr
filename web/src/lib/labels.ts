@@ -67,6 +67,7 @@ export const POLICY_EVENT_LABEL: Record<string, string> = {
   protector_removed_externally: 'Protetor removido fora do agente',
   unknown_recovery_password: 'Senha de recuperação desconhecida criada',
   escrow_missing_on_platform: 'Senha de recuperação não guardada na plataforma',
+  encryption_blocked_by_boot_config: 'Criptografia segurada pela configuração de boot (BCD)',
   // firewall (from the device status: platform alerts `firewall.<event>`)
   error: 'Política de firewall com erro',
   stale: 'Política de firewall sem atualização',

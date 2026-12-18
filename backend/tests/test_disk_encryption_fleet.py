@@ -42,6 +42,20 @@ KEK = bytes(range(32))  # a mesma chave dos testes de guarda
         # atenção, com booleanos e com o texto dos gateways antigos
         ({"state": "protected", "error": "tpm"}, True, "protected", ("error",)),
         ({"state": "protected", "error": "false"}, True, "protected", ()),
+        # Server sem o recurso e Home: o ``error`` dos agentes antigos (HRESULT do WMI) não é falha
+        (
+            {"state": "not_supported", "capability": "server_feature_missing", "error": "BitLocker indisponível: x"},
+            True,
+            "not_supported",
+            (),
+        ),
+        ({"state": "not_supported", "capability": "edition_unsupported", "error": "x"}, True, "not_supported", ()),
+        (
+            {"state": "not_supported", "capability": "wmi_namespace_missing", "error": "x"},
+            True,
+            "not_supported",
+            ("error",),
+        ),
         ({"state": "protected", "error": "0"}, True, "protected", ()),
         ({"state": "pending", "policyError": "x"}, True, "pending", ("policy_error",)),
         ({"state": "protected", "escrowVerify": "error"}, True, "protected", ("escrow_error",)),

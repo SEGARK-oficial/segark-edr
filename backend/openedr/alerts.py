@@ -3533,6 +3533,9 @@ POLICY_EVENT_SEVERITY = {
         "protector_removed_externally": "high",
         "unknown_recovery_password": "critical",
         "escrow_missing_on_platform": "medium",
+        # O agente não arma o volume do sistema: a BCD acha o Windows por `locate` (armado, o reinício cai no
+        # reparo automático) ou não pôde ser lida. A correção (`bcdboot`) é do operador: vem no `detail`.
+        "encryption_blocked_by_boot_config": "medium",
     },
 }
 POLICY_EVENT_TITLE = {
@@ -3544,6 +3547,7 @@ POLICY_EVENT_TITLE = {
     "disk_encryption.protector_removed_externally": "Protetor da criptografia de disco removido fora do agente",
     "disk_encryption.unknown_recovery_password": "Senha de recuperação desconhecida num volume gerido",
     "disk_encryption.escrow_missing_on_platform": "Senha de recuperação não estava guardada na plataforma",
+    "disk_encryption.encryption_blocked_by_boot_config": "Criptografia do sistema segurada pela BCD (boot)",
 }
 # Alertas da plataforma derivados do status do firewall (não há feed de firewall na v1): firewall_status_alerts.
 FIREWALL_ALERTS = {

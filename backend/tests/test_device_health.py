@@ -168,6 +168,32 @@ CONTROL_CASES: list[tuple[str, dict[str, Any], str, list[str]]] = [
         ["disk_encryption_error", "disk_encryption_escrow_verify_error"],
     ),
     (
+        "disk server without the bitlocker feature (old agent error)",
+        {
+            "diskEncryption": {
+                "mode": "enforce",
+                "state": "not_supported",
+                "capability": "server_feature_missing",
+                "error": "BitLocker indisponível: IWbemLocator::ConnectServer: 0x8004100e",
+            }
+        },
+        "good",
+        [],
+    ),
+    (
+        "disk managed edition without the namespace",
+        {
+            "diskEncryption": {
+                "mode": "enforce",
+                "state": "not_supported",
+                "capability": "wmi_namespace_missing",
+                "error": "BitLocker indisponível: IWbemLocator::ConnectServer: 0x8004100e",
+            }
+        },
+        "warning",
+        ["disk_encryption_error"],
+    ),
+    (
         "disk linux policy error",
         {"diskEncryption": {"platform": "linux", "mode": "audit", "policyError": "schema", "compliant": False}},
         "warning",

@@ -178,7 +178,7 @@ export const HEALTH_REASON: Record<string, string> = {
   windows_runtime_unreported: 'Não informado por esta versão do agente',
   windows_runtime_invalid: 'Diagnóstico do Windows ausente ou incompatível',
   windows_runtime_ok: 'Componentes e coleta em funcionamento (avaliação de runtime)',
-  windows_runtime_degraded: 'Coleta ou proteção do Windows em modo degradado; consulte sensor-health no host (myproj_health em versões anteriores do agente)',
+  windows_runtime_degraded: 'Coleta ou proteção do Windows em modo degradado; para ver o componente afetado, rode sensor-health.exe como administrador no host (em %ProgramFiles%\\sensor-spl)',
   windows_runtime_failed: 'Falha em componentes, coleta ou diagnóstico do Windows',
   // Windows <isolation> (device_health.isolation_check): the confirmed request against the enforcement
   isolation_unreported: 'Não informado por esta versão do agente',

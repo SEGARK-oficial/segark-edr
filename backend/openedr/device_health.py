@@ -1660,6 +1660,10 @@ def _as_text(value: Any) -> str | None:
 
 # Um texto de erro presente: nem vazio, nem "false"/"0" (um atributo que o agente zera).
 _NO_ERROR = ("", "false", "0")
+# Capacidades em que a ausência do BitLocker é esperada (Windows Server sem o recurso, Windows Home), contrato do
+# agente criptografia-disco.md §3.2: o ``error`` não é falha. Agentes até 3.3.0-dev.962 mandavam nele o HRESULT do
+# WMI (ex.: ``0x8004100e``, namespace inexistente) e o host aparecia com problema.
+DISK_UNSUPPORTED_CAPABILITIES = ("server_feature_missing", "edition_unsupported")
 
 
 def _has_error(value: Any) -> bool:
@@ -1742,7 +1746,7 @@ def disk_encryption_check(device: Device) -> Check:
     issues: list[tuple[str, str]] = []
     if _has_error(raw.get("policyError")):
         issues.append((WARNING, "disk_encryption_policy_error"))
-    if _has_error(raw.get("error")):
+    if _has_error(raw.get("error")) and _as_text(raw.get("capability")) not in DISK_UNSUPPORTED_CAPABILITIES:
         issues.append((WARNING, "disk_encryption_error"))
     if _as_text(raw.get("escrowVerify")) == "error":
         issues.append((WARNING, "disk_encryption_escrow_verify_error"))
@@ -1818,7 +1822,10 @@ def control_warning_expr() -> ColumnElement[bool]:
             _control_on("diskEncryption"),
             or_(
                 _error_text("diskEncryption", "policyError"),
-                _error_text("diskEncryption", "error"),
+                and_(
+                    _error_text("diskEncryption", "error"),
+                    func.coalesce(_text("diskEncryption", "capability"), "").notin_(DISK_UNSUPPORTED_CAPABILITIES),
+                ),
                 _text("diskEncryption", "escrowVerify") == "error",
                 func.coalesce(escrow_pending, False),
             ),

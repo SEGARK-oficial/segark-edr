@@ -283,6 +283,27 @@ describe('Controles do host (aba do dispositivo)', () => {
 });
 
 describe('Horários numéricos do status (segundos Unix)', () => {
+  it('Windows Server sem o recurso BitLocker: explica a ausência em vez de mostrar o HRESULT do agente antigo como erro', async () => {
+    const status = {
+      diskEncryption: {
+        mode: 'enforce',
+        state: 'not_supported',
+        capability: 'server_feature_missing',
+        compliant: 'false',
+        error: 'BitLocker indisponível: IWbemLocator::ConnectServer: 0x8004100e',
+      },
+    };
+    installFetch([
+      ...sessionRoutes('analyst'),
+      ['GET', '/api/devices/d1', () => json(200, deviceFixture({ status } as object))],
+    ]);
+    renderApp('/devices/d1?tab=controls');
+    const disk = (await screen.findByRole('heading', { name: 'Criptografia de disco' })).closest('section')!;
+    expect(disk).toHaveTextContent('BitLocker não instalado neste Windows Server');
+    expect(disk).not.toHaveTextContent('0x8004100e');
+    expect(disk).not.toHaveTextContent('Erro:');
+  });
+
   it('when() devolve segundos, como o <Time> espera (antes: ×1000, ano perto de 58000)', async () => {
     const { when } = await import('../../api/hostControls');
     expect(when(1765000000)).toBe(1765000000);

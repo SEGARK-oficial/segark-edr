@@ -642,6 +642,10 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
   const missing = volumes.filter(escrowMissing);
   const stale = flag(status.stale) === true;
   const compliant = flag(status.compliant);
+  // Server sem o recurso BitLocker e Windows Home: a ausência é esperada (contrato do agente, criptografia-disco.md
+  // §3.2) e não é erro; agentes até 3.3.0-dev.962 mandavam o HRESULT do WMI no `error` (ex.: 0x8004100e).
+  const featureMissing = status.capability === 'server_feature_missing';
+  const homeEdition = status.capability === 'edition_unsupported';
   return (
     <Card
       title="Criptografia de disco"
@@ -672,9 +676,20 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
               <strong>Política recusada pelo agente</strong> (a anterior continua): <Mono>{status.policyError}</Mono>
             </>
           ),
-          status.error && (
+          status.error && !featureMissing && !homeEdition && (
             <>
               Erro: <Mono>{status.error}</Mono>
+            </>
+          ),
+          featureMissing && (
+            <>
+              <strong>BitLocker não instalado neste Windows Server</strong> (recurso opcional do Server): a criptografia de
+              disco não se aplica até instalar o recurso <Mono>BitLocker</Mono> e reiniciar.
+            </>
+          ),
+          homeEdition && (
+            <>
+              <strong>Windows Home sem BitLocker gerenciável</strong>: o agente só lê o estado e não aplica a política.
             </>
           ),
           status.thirdPartyFde && `Criptografia de outro produto presente (${status.thirdPartyFde}): o agente não escreve nada.`,
