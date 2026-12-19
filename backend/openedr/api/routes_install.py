@@ -21,6 +21,7 @@
 
 import contextlib
 import hashlib
+import logging
 import os
 import re
 import tempfile
@@ -90,6 +91,19 @@ from openedr.models import AgentRelease, AgentReleaseSelection, EnrollmentToken,
 from openedr.settings import get_settings
 from openedr.timeutil import iso, to_utc, utc_now
 from openedr.updates import package_dir
+
+logger = logging.getLogger(__name__)
+
+# The answer to an unreadable release bundle, by its stable code: a fixed text, never the exception's own (CodeQL
+# py/stack-trace-exposure). The detail (e.g. the member's name) goes to the server log.
+BUNDLE_ERROR_MESSAGES = {
+    "too_many_members": "the archive has more members than a release bundle",
+    "unsafe_member": "the archive has a member that is not a plain file",
+    "too_large": "a member of the archive is larger than the limits",
+    "not_a_tar": "the file is not a readable tar archive",
+    "incomplete": "the archive is missing members of a release bundle",
+    "bad_timestamp": "timestamp.json is not valid or names no known track",
+}
 
 router = APIRouter(prefix="/api", tags=["install"])
 
@@ -607,7 +621,9 @@ def import_release_bundle(
     if result["outcome"] == "busy":
         raise ApiError(409, "busy", "another import is running; try again in a moment")
     if "code" in result:
-        raise ApiError(400, f"bundle_{result['code']}", str(result["error"]))
+        code = str(result["code"])
+        logger.info("release bundle refused (%s): %r", code, result.get("error"))
+        raise ApiError(400, f"bundle_{code}", BUNDLE_ERROR_MESSAGES.get(code, "the file is not a valid release bundle"))
     return result
 
 

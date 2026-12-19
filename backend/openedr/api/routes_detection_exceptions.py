@@ -35,12 +35,26 @@ class ExceptionCreate(BaseModel):
     policy_id: str = Field(min_length=1, max_length=160)
     process_path: str | None = Field(default=None, max_length=dx.PATH_MAX)
     file_path: str | None = Field(default=None, max_length=dx.PATH_MAX)
+    parent_path: str | None = Field(default=None, max_length=dx.PATH_MAX)
+    ancestor_path: str | None = Field(default=None, max_length=dx.PATH_MAX)
+    cmdline_pattern: str | None = Field(default=None, max_length=dx.CMDLINE_PATTERN_MAX)
     device_id: uuid.UUID | None = None
     group_name: str | None = Field(default=None, min_length=1, max_length=128)
     expires_at: datetime
     source_alert_id: uuid.UUID | None = None
 
-    @field_validator("name", "reason", "policy_id", "process_path", "file_path", "group_name", mode="before")
+    @field_validator(
+        "name",
+        "reason",
+        "policy_id",
+        "process_path",
+        "file_path",
+        "parent_path",
+        "ancestor_path",
+        "cmdline_pattern",
+        "group_name",
+        mode="before",
+    )
     @classmethod
     def _strip(cls, value: Any) -> Any:
         return (value.strip() or None) if isinstance(value, str) else value
@@ -54,11 +68,36 @@ def _validate(body: ExceptionCreate, now: datetime) -> None:
     for field, value in (("process_path", body.process_path), ("file_path", body.file_path)):
         if value is not None and not dx.valid_path_pattern(value):
             raise ApiError(400, "invalid_request", f"{field} must be an exact path or a prefix ending in *")
+    for field, value in (("parent_path", body.parent_path), ("ancestor_path", body.ancestor_path)):
+        if value is not None and not dx.valid_lineage_pattern(value):
+            raise ApiError(
+                400,
+                "invalid_request",
+                f"{field} must be an exact path or a prefix ending in * with at least {dx.MIN_PREFIX} characters",
+            )
+    if body.cmdline_pattern is not None and not dx.valid_cmdline_pattern(body.cmdline_pattern):
+        raise ApiError(
+            400,
+            "invalid_request",
+            f"cmdline_pattern is one line where * is the only wildcard, with at least {dx.MIN_LITERAL} other "
+            "characters",
+        )
     if body.device_id and body.group_name:
         raise ApiError(400, "invalid_request", "an exception is for one device or one group, not both")
-    if not (body.process_path or body.file_path or body.device_id or body.group_name):
+    if not (
+        body.process_path
+        or body.file_path
+        or body.parent_path
+        or body.ancestor_path
+        or body.cmdline_pattern
+        or body.device_id
+        or body.group_name
+    ):
         raise ApiError(
-            400, "too_broad", "narrow the exception: a process, a file, a device or a group (never a whole rule)"
+            400,
+            "too_broad",
+            "narrow the exception: a process, a file, a parent, an ancestor, a command line, a device or a group "
+            "(never a whole rule)",
         )
     expires = to_utc(body.expires_at)
     if expires <= now:
@@ -119,6 +158,9 @@ def create_exception(
         policy_id=body.policy_id,
         process_path=body.process_path,
         file_path=body.file_path,
+        parent_path=body.parent_path,
+        ancestor_path=body.ancestor_path,
+        cmdline_pattern=body.cmdline_pattern,
         device_id=body.device_id,
         group_name=body.group_name,
         source_alert_id=body.source_alert_id,
@@ -143,6 +185,9 @@ def create_exception(
             "policy_id": row.policy_id,
             "process_path": row.process_path,
             "file_path": row.file_path,
+            "parent_path": row.parent_path,
+            "ancestor_path": row.ancestor_path,
+            "cmdline_pattern": row.cmdline_pattern,
             "device_id": str(row.device_id) if row.device_id else None,
             "group_name": row.group_name,
             "expires_at": iso(row.expires_at),

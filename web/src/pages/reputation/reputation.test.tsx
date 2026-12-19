@@ -5,6 +5,7 @@ import type { HashEntry } from '../../api/reputation';
 import { hashEntryFixture, SHA_A, SHA_B, verdictFixture } from '../../test/fixtures';
 import { apiError, installFetch, json, sessionRoutes, type MockCall } from '../../test/mockFetch';
 import { renderApp } from '../../test/render';
+import { policyAllowText } from './ReputationPage';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const counts = { block: 4, allow: 2, pending: 1 };
@@ -505,5 +506,21 @@ describe('Reputação de arquivos', () => {
     expect(await within(card).findByText('Nenhum pacote aplicado')).toBeInTheDocument();
     expect(within(card).getByText(/Nenhuma chave do pacote é confiável/)).toBeInTheDocument();
     expect(within(card).getByText(/Importação manual/)).toBeInTheDocument();
+  });
+});
+
+describe('Reputação: permissões vindas da quarentena', () => {
+  it('says where a "Restaurar e permitir" applies; the page\'s own entries stay as they were', () => {
+    const base = hashEntryFixture({ list: 'allow', score: 100 });
+    expect(policyAllowText(base)).toBeNull();
+    expect(policyAllowText({ ...base, policy_allow: true, scope: 'group', scope_target: 'web' })).toBe(
+      'Da quarentena · na política assinada · grupo web',
+    );
+    expect(
+      policyAllowText({ ...base, policy_allow: true, scope: 'device', scope_target: 'd1', scope_hostname: 'web-01' }),
+    ).toBe('Da quarentena · na política assinada · dispositivo web-01');
+    expect(policyAllowText({ ...base, policy_allow: true, scope: 'tenant', scope_target: null })).toBe(
+      'Da quarentena · na política assinada · toda a organização',
+    );
   });
 });

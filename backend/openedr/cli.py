@@ -130,13 +130,14 @@ SECRET_VARS = (
 
 
 CH_PASSWORDS = ("OPENEDR_CH_INGEST_PASSWORD", "OPENEDR_CH_READER_PASSWORD")
-ROLE_PASSWORDS = {"openedr_app": "OPENEDR_APP_DB_PASSWORD", "openedr_signer": "OPENEDR_SIGNER_DB_PASSWORD"}
+# Role -> the environment variable that holds its LOGIN password (names only, no secret here).
+ROLE_LOGIN_ENV = {"openedr_app": "OPENEDR_APP_DB_PASSWORD", "openedr_signer": "OPENEDR_SIGNER_DB_PASSWORD"}
 
 
 def cmd_provision_roles(_: argparse.Namespace) -> int:
     """Give the least-privileged database roles their LOGIN password (from the environment)."""
     with session_scope() as db:
-        for role, variable in ROLE_PASSWORDS.items():
+        for role, variable in ROLE_LOGIN_ENV.items():
             password = check_secret(variable, os.environ.get(variable), min_length=32)
             if db.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}).first() is None:
                 print(f"role {role} missing: run `migrate` first", file=sys.stderr)

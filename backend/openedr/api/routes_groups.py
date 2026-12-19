@@ -19,7 +19,17 @@ from openedr.api.routes_devices import _online
 from openedr.api.security import Principal, current_principal, require_role
 from openedr.db import get_db
 from openedr.http import ApiError, client_ip
-from openedr.models import Device, DeviceGroup, DevicePolicy, Policy, PolicyAssignment, ReleaseRingGroup, User
+from openedr.models import (
+    LIVE_HASH_STATES,
+    Device,
+    DeviceGroup,
+    DevicePolicy,
+    HashListEntry,
+    Policy,
+    PolicyAssignment,
+    ReleaseRingGroup,
+    User,
+)
 from openedr.policy.compiler import (
     ChunkCache,
     active_devices,
@@ -310,6 +320,17 @@ def patch_group(
             )
             .values(target=body.name)
         )
+        # The "Restaurar e permitir" hashes allowed in the group (docs/features/quarentena.md) follow it too.
+        db.execute(
+            update(HashListEntry)
+            .where(
+                HashListEntry.tenant_id == principal.tenant_id,
+                HashListEntry.scope == "group",
+                HashListEntry.scope_target == old,
+                HashListEntry.state.in_(LIVE_HASH_STATES),
+            )
+            .values(scope_target=body.name)
+        )
         if group.kind == "static":
             db.execute(
                 update(Device)
@@ -419,6 +440,20 @@ def delete_group(
             "policies target this group: remove it from "
             + ", ".join(p["name"] for p in policies[:10])
             + (" and others" if len(policies) > 10 else ""),
+        )
+    allowed = db.execute(
+        select(HashListEntry.id).where(
+            HashListEntry.tenant_id == principal.tenant_id,
+            HashListEntry.scope == "group",
+            HashListEntry.scope_target == group.name,
+            HashListEntry.state.in_(LIVE_HASH_STATES),
+        )
+    ).first()
+    if allowed is not None:
+        raise ApiError(
+            409,
+            "group_in_use",
+            "hashes of the Reputação allow list are allowed in this group (Restaurar e permitir): remove them first",
         )
     if group.kind == "static":
         ring = db.execute(

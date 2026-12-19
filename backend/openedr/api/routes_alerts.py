@@ -43,7 +43,7 @@ OPEN_STATUSES = (AlertStatus.NEW.value, AlertStatus.IN_PROGRESS.value)
 ALERT_SOURCES = ("detection", "av", "platform", "policy")
 # Alertas das políticas de controle: alert.details = {module, event} (docs/features/politicas-de-controle.md §4).
 POLICY_MODULES = ("device_control", "disk_encryption", "firewall", "network_block")
-DETAIL_ONLY = ("context", "ransomware")
+DETAIL_ONLY = ("context", "ransomware", "repeat_ids")
 
 
 def category_expr() -> ColumnElement[Any]:

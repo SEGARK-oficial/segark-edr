@@ -109,6 +109,18 @@ function title(err: ApiError): string {
           'entrada e crie uma nova, que ficará aguardando aprovação.'
         );
       if (err.code === 'expired') return 'A entrada expirou e não pode mais ser aprovada. Crie uma nova.';
+      if (err.code === 'allow_unsupported')
+        return (
+          'Este agente ainda não aplica a permissão por hash da política (o agente Windows, ou um agente que não ' +
+          'recebe as exclusões): use só Restaurar e trate a detecção.'
+        );
+      if (err.code === 'no_sha256')
+        return 'O agente não informou o SHA-256 deste arquivo: ele pode ser restaurado, mas não permitido por hash.';
+      if (err.code === 'already_allowed')
+        return 'Este hash já está na lista de permissão (ou aguarda aprovação nela). Veja ou ajuste a entrada na página Reputação.';
+      if (err.code === 'hash_blocked')
+        return 'Este hash está na lista de bloqueio da Reputação. Remova o bloqueio antes de permiti-lo.';
+      if (err.code === 'invalid_scope') return 'O dispositivo não está em nenhum grupo estático: escolha outro escopo.';
       if (err.code === 'unknown_key')
         return (
           'Esta chave não é uma das chaves de release que a plataforma conhece. Se for uma raiz fixada no agente ' +

@@ -1,6 +1,6 @@
 {
   "name": "openedr-console",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -51,7 +51,7 @@
     "jsdom": "28.1.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "vitest": "4.1.12"
   }
 }

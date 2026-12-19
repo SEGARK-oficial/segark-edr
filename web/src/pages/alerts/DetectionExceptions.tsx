@@ -1,7 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import {
+  cmdlineMatches,
   detectionExceptionsApi,
+  MIN_LITERAL,
+  MIN_PREFIX,
+  validCmdlinePattern,
+  validLineagePattern,
   validPathPattern,
   type DetectionException,
   type ExceptionScope,
@@ -18,7 +23,8 @@ import { formatNumber } from '../../lib/format';
 
 /**
  * Detecções › Exceções: the known-benign detections an administrator scoped. Each one names a rule, narrows it to a
- * process and/or a file on a device, a group or the organisation, expires and says why. Matching detections still
+ * process and/or a file, who ran it (parent or any ancestor) and its command line, on a device, a group or the
+ * organisation, expires and says why. Matching detections still
  * arrive (search, timeline, audit), already closed as false positives: the sensor is never blinded.
  */
 
@@ -47,6 +53,10 @@ export interface ExceptionDraft {
   title?: string;
   process_path?: string | null;
   file_path?: string | null;
+  /** The detection's parent executable and command line: suggestions for the parent/ancestor and command-line
+   *  conditions (never turned on by themselves). */
+  parent_path?: string | null;
+  cmdline?: string | null;
   device_id?: string | null;
   hostname?: string | null;
   group_name?: string | null;
@@ -73,6 +83,12 @@ export function CreateExceptionDialog({
   const [processPath, setProcessPath] = useState(draft.process_path ?? '');
   const [useFile, setUseFile] = useState(!!draft.file_path && !draft.process_path);
   const [filePath, setFilePath] = useState(draft.file_path ?? '');
+  const [useParent, setUseParent] = useState(false);
+  const [parentPath, setParentPath] = useState(draft.parent_path ?? '');
+  const [useAncestor, setUseAncestor] = useState(false);
+  const [ancestorPath, setAncestorPath] = useState(draft.parent_path ?? '');
+  const [useCmdline, setUseCmdline] = useState(false);
+  const [cmdline, setCmdline] = useState((draft.cmdline ?? '').slice(0, 512));
   const [scope, setScope] = useState<ExceptionScope>(draft.device_id ? 'device' : draft.group_name ? 'group' : 'tenant');
   const [group, setGroup] = useState(draft.group_name ?? '');
   const [days, setDays] = useState(30);
@@ -80,9 +96,21 @@ export function CreateExceptionDialog({
   const [error, setError] = useState<unknown>(null);
 
   const badPath =
-    (useProcess && !validPathPattern(processPath.trim())) || (useFile && !validPathPattern(filePath.trim()));
-  const tooBroad = !useProcess && !useFile && scope === 'tenant';
-  const ready = name.trim().length >= 3 && reason.trim().length >= 10 && !badPath && !tooBroad && (scope !== 'group' || !!group.trim());
+    (useProcess && !validPathPattern(processPath.trim())) ||
+    (useFile && !validPathPattern(filePath.trim())) ||
+    (useParent && !validLineagePattern(parentPath.trim())) ||
+    (useAncestor && !validLineagePattern(ancestorPath.trim()));
+  const badCmdline = useCmdline && !validCmdlinePattern(cmdline.trim());
+  // The detection this exception comes from must still match it (otherwise the pattern is a typo).
+  const missesSource = useCmdline && !badCmdline && !!draft.cmdline && !cmdlineMatches(cmdline.trim(), draft.cmdline);
+  const tooBroad = !useProcess && !useFile && !useParent && !useAncestor && !useCmdline && scope === 'tenant';
+  const ready =
+    name.trim().length >= 3 &&
+    reason.trim().length >= 10 &&
+    !badPath &&
+    !badCmdline &&
+    !tooBroad &&
+    (scope !== 'group' || !!group.trim());
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -98,6 +126,9 @@ export function CreateExceptionDialog({
           policy_id: draft.policy_id,
           process_path: useProcess ? processPath.trim() : null,
           file_path: useFile ? filePath.trim() : null,
+          parent_path: useParent ? parentPath.trim() : null,
+          ancestor_path: useAncestor ? ancestorPath.trim() : null,
+          cmdline_pattern: useCmdline ? cmdline.trim() : null,
           device_id: scope === 'device' ? draft.device_id ?? null : null,
           group_name: scope === 'group' ? group.trim() : null,
           expires_at: expires,
@@ -139,6 +170,43 @@ export function CreateExceptionDialog({
               <input className="mono" value={filePath} onChange={(e) => setFilePath(e.target.value)} maxLength={1024} />
             </Field>
           ) : null}
+          <label className="check-inline">
+            <input type="checkbox" checked={useParent} onChange={(e) => setUseParent(e.target.checked)} /> Processo pai
+          </label>
+          {useParent ? (
+            <Field
+              label="Caminho do processo pai"
+              hint={`Quem executou o processo, exato ou prefixo terminado em * (mín. ${MIN_PREFIX} caracteres antes do *). Ex.: /opt/acme/bin/deployer`}
+            >
+              <input className="mono" value={parentPath} onChange={(e) => setParentPath(e.target.value)} maxLength={1024} />
+            </Field>
+          ) : null}
+          <label className="check-inline">
+            <input type="checkbox" checked={useAncestor} onChange={(e) => setUseAncestor(e.target.checked)} /> Ancestral
+          </label>
+          {useAncestor ? (
+            <Field
+              label="Caminho de um ancestral"
+              hint="Qualquer processo acima na linhagem enviada pelo agente (o pai incluído), no mesmo formato. Sem linhagem na detecção, não casa."
+            >
+              <input className="mono" value={ancestorPath} onChange={(e) => setAncestorPath(e.target.value)} maxLength={1024} />
+            </Field>
+          ) : null}
+          <label className="check-inline">
+            <input type="checkbox" checked={useCmdline} onChange={(e) => setUseCmdline(e.target.checked)} /> Linha de comando
+          </label>
+          {useCmdline ? (
+            <Field
+              label="Padrão da linha de comando"
+              hint={`A linha inteira; * vale qualquer trecho (nenhuma outra sintaxe, mín. ${MIN_LITERAL} caracteres além do *). Ex.: systemctl restart sensor-*.service`}
+            >
+              <input className="mono" value={cmdline} onChange={(e) => setCmdline(e.target.value)} maxLength={512} />
+            </Field>
+          ) : null}
+          <p className="muted small">
+            As condições se somam e valem só para a regra acima: pai, ancestral e linha de comando estreitam a regra,
+            nunca a estendem a outras.
+          </p>
         </fieldset>
         <Field label="Onde vale">
           <select value={scope} onChange={(e) => setScope(e.target.value as ExceptionScope)}>
@@ -167,9 +235,23 @@ export function CreateExceptionDialog({
         <Field label="Motivo (registrado na auditoria)" hint="Por que esta detecção é benigna aqui (mín. 10 caracteres)">
           <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} required />
         </Field>
-        {badPath ? <p className="state state-warning small">Caminho inválido: use o caminho exato ou um prefixo terminado em *.</p> : null}
+        {badPath ? (
+          <p className="state state-warning small">
+            Caminho inválido: use o caminho exato ou um prefixo terminado em * (pai e ancestral: ao menos {MIN_PREFIX} caracteres antes do *).
+          </p>
+        ) : null}
+        {badCmdline ? (
+          <p className="state state-warning small">
+            Padrão inválido: uma linha só, com * como único coringa e ao menos {MIN_LITERAL} outros caracteres.
+          </p>
+        ) : null}
+        {missesSource ? (
+          <p className="state state-warning small">Este padrão não casa com a linha de comando da detecção de origem.</p>
+        ) : null}
         {tooBroad ? (
-          <p className="state state-warning small">Para toda a organização, restrinja a um processo ou arquivo: nunca a regra inteira.</p>
+          <p className="state state-warning small">
+            Para toda a organização, restrinja a um processo, arquivo, pai, ancestral ou linha de comando: nunca a regra inteira.
+          </p>
         ) : null}
         <InlineError error={error} />
         <div className="modal-actions">
@@ -202,7 +284,7 @@ export function DetectionExceptionsPage() {
       <Breadcrumbs items={[{ label: 'Detecções', to: '/alerts' }, { label: 'Exceções' }]} />
       <PageHeader
         title="Exceções de detecção"
-        subtitle="Detecções benignas conhecidas, por regra, processo ou arquivo e escopo: chegam já encerradas, nunca são descartadas."
+        subtitle="Detecções benignas conhecidas, por regra, processo, arquivo, pai, ancestral ou linha de comando e escopo: chegam já encerradas, nunca são descartadas."
         actions={
           <label className="check-inline">
             <input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} /> Mostrar removidas
@@ -249,6 +331,21 @@ export function DetectionExceptionsPage() {
                         {e.file_path ? (
                           <div className="cell-sub">
                             arquivo <Mono>{e.file_path}</Mono>
+                          </div>
+                        ) : null}
+                        {e.parent_path ? (
+                          <div className="cell-sub">
+                            pai <Mono>{e.parent_path}</Mono>
+                          </div>
+                        ) : null}
+                        {e.ancestor_path ? (
+                          <div className="cell-sub">
+                            ancestral <Mono>{e.ancestor_path}</Mono>
+                          </div>
+                        ) : null}
+                        {e.cmdline_pattern ? (
+                          <div className="cell-sub">
+                            linha de comando <Mono>{e.cmdline_pattern}</Mono>
                           </div>
                         ) : null}
                       </td>

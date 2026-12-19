@@ -1,4 +1,5 @@
 import { api, saveBlob, seg } from './client';
+import type { HashEntryChange } from './reputation';
 import type { OffsetList } from './types';
 
 /** Live Response: terminal sessions (relay), response-action catalog and quarantine inventory. */
@@ -48,6 +49,26 @@ export interface TerminalSessionCreated {
   ws_url: string;
 }
 
+/** Where a "Restaurar e permitir" applies: the device, its static group or the whole organization. */
+export type QuarantineAllowScope = 'device' | 'group' | 'tenant';
+
+/** The live "Restaurar e permitir" of the file's SHA-256 that covers its device (a Reputação allow entry). */
+export interface QuarantineAllow {
+  id: string;
+  state: 'active' | 'pending_approval';
+  scope: QuarantineAllowScope;
+  scope_target: string | null;
+  expires_at: string | null;
+}
+
+export interface QuarantineAllowCreate {
+  scope: QuarantineAllowScope;
+  /** Optional validity (ISO 8601, in the future); the hash leaves the policy when it expires. */
+  expires_at?: string | null;
+  /** 4 to 256 characters: the audit's reason and the Reputação entry's comment. */
+  reason: string;
+}
+
 export interface QuarantineItem {
   quarantine_id: string;
   threat_name: string;
@@ -58,6 +79,7 @@ export interface QuarantineItem {
   quarantined_at: string;
   event_id: string;
   pending_action: { id: string; kind: 'QuarantineRestore' | 'QuarantineDelete'; state: string } | null;
+  allow?: QuarantineAllow | null;
 }
 
 export interface QuarantineInventory {
@@ -89,6 +111,8 @@ export interface FleetQuarantineItem {
   event_id: string;
   alert_id: string | null;
   pending_action: { id: string; kind: 'QuarantineRestore' | 'QuarantineDelete'; state: string } | null;
+  /** Present on the page's items: the "Restaurar e permitir" pending or waiting for the agent, else null. */
+  allow?: QuarantineAllow | null;
 }
 
 export interface FleetQuarantine {
@@ -157,6 +181,12 @@ export const liveResponseApi = {
     ),
   quarantine: (deviceId: string, signal?: AbortSignal) =>
     api.get<QuarantineInventory>(`/api/devices/${seg(deviceId)}/quarantine`, undefined, signal),
+  /**
+   * "Restaurar e permitir": the file's SHA-256 goes to the Reputação allow list and to the signed exclusions of the
+   * devices of the scope; the agent releases the file from its vault when the policy arrives (no restore action).
+   */
+  allowQuarantined: (deviceId: string, quarantineId: string, body: QuarantineAllowCreate) =>
+    api.post<HashEntryChange>(`/api/devices/${seg(deviceId)}/quarantine/${seg(quarantineId)}/allow`, body),
   /** The tenant's quarantined files with their state (or one device's, or one quarantine id). */
   fleetQuarantine: (query: FleetQuarantineQuery, signal?: AbortSignal) =>
     api.get<FleetQuarantine>('/api/quarantine', { ...query, state: query.state || undefined, q: query.q?.trim() || undefined }, signal),

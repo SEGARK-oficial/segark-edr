@@ -26,6 +26,10 @@ Sources, in order (the first that has an opinion answers):
    for: misses are queued for the intel exporter and answer ``unknown`` now (``openedr.intel.global_reputation``).
 5. Otherwise ``unknown`` (score -1).
 
+An allow entry has a scope (migration 0077): ``tenant`` (every entry added on the Reputação page), or the ``group`` or
+``device`` "Restaurar e permitir" chose (docs/features/quarentena.md). The lookup answers a device only with the
+entries that cover it (``covers``); the console, which asks for no device, sees every entry.
+
 ``suppression`` is ``manual`` when an active allow entry (score >= 70) covers a file the agent sent with
 local detections of an identity origin (vdl, rules, hash); ML, reputation and block-list detections are
 never suppressed by identity (contract §7.3).
@@ -41,7 +45,8 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from openedr import audit
-from openedr.models import LIVE_HASH_STATES, HashListEntry, Policy, PolicyVersion, User
+from openedr.models import LIVE_HASH_STATES, Device, HashListEntry, Policy, PolicyVersion, User
+from openedr.policy.groups import dynamic_rules, in_group
 from openedr.policy.schemas import BLOCKED_BY_ADMINISTRATOR, no_control
 from openedr.timeutil import iso, to_utc, utc_now
 
@@ -171,18 +176,37 @@ class FleetVerdict:
     devices: int
 
 
-def list_entries(db: Session, tenant_id: uuid.UUID, hashes: list[str], now: datetime) -> dict[str, HashListEntry]:
-    """Effective (active, unexpired) list entries of these hashes."""
+def covers(scope: str, target: str | None, device: Device, groups: dict[str, dict[str, Any]]) -> bool:
+    """Whether an entry of ``scope``/``target`` applies to ``device`` (``groups``: the tenant's dynamic group rules; a
+    group not in it is static, ``device.group_name``)."""
+    if scope == "tenant":
+        return True
+    if scope == "device":
+        return target == str(device.id)
+    if scope == "group":
+        return target is not None and in_group(target, device, groups)
+    return False
+
+
+def list_entries(
+    db: Session, tenant_id: uuid.UUID, hashes: list[str], now: datetime, device: Device | None = None
+) -> dict[str, HashListEntry]:
+    """Effective (active, unexpired) list entries of these hashes; with ``device``, only those that cover it."""
     if not hashes:
         return {}
-    rows = db.execute(
-        select(HashListEntry).where(
-            HashListEntry.tenant_id == tenant_id,
-            HashListEntry.sha256.in_(hashes),
-            HashListEntry.state == "active",
-            (HashListEntry.expires_at.is_(None)) | (HashListEntry.expires_at > now),
-        )
-    ).scalars()
+    rows = list(
+        db.execute(
+            select(HashListEntry).where(
+                HashListEntry.tenant_id == tenant_id,
+                HashListEntry.sha256.in_(hashes),
+                HashListEntry.state == "active",
+                (HashListEntry.expires_at.is_(None)) | (HashListEntry.expires_at > now),
+            )
+        ).scalars()
+    )
+    if device is not None:
+        groups = dynamic_rules(db, tenant_id) if any(e.scope == "group" for e in rows) else {}
+        rows = [e for e in rows if covers(e.scope, e.scope_target, device, groups)]
     return {e.sha256: e for e in rows}
 
 
@@ -255,13 +279,15 @@ def verdicts(
     intel: bool = False,
     feed: bool = False,
     feed_prevention: Callable[[], bool] | None = None,
+    device: Device | None = None,
 ) -> dict[str, Verdict]:
     """The verdict of every hash (each one answered, ``unknown`` when nobody has an opinion). ``feed_prevention``
     tells whether the device's policy applies the SEGARK feed in prevention; it is called only when a hash is in the
-    feed (a policy resolution), and None means alert only (the console: no device)."""
+    feed (a policy resolution), and None means alert only (the console: no device). ``device``: the agent asking (its
+    lookup sees only the allow entries whose scope covers it)."""
     now = now or utc_now()
     out: dict[str, Verdict] = {}
-    for sha, entry in list_entries(db, tenant_id, hashes, now).items():
+    for sha, entry in list_entries(db, tenant_id, hashes, now, device).items():
         if entry.list == "block":
             out[sha] = Verdict(
                 sha,
@@ -367,7 +393,22 @@ def _ref(names: dict[uuid.UUID, str], user_id: uuid.UUID | None) -> dict[str, An
 
 
 def entry_names(db: Session, entries: Iterable[HashListEntry]) -> dict[uuid.UUID, str]:
-    return usernames(db, (u for e in entries for u in (e.created_by, e.approved_by, e.rejected_by, e.removed_by)))
+    """Usernames of the people in the entries and, for the ``device`` scope, the device's hostname (both by id)."""
+    entries = list(entries)
+    names = usernames(db, (u for e in entries for u in (e.created_by, e.approved_by, e.rejected_by, e.removed_by)))
+    devices = {_device_id(e) for e in entries} - {None}
+    if devices:
+        names.update(db.execute(select(Device.id, Device.hostname).where(Device.id.in_(devices))).tuples().all())
+    return names
+
+
+def _device_id(e: HashListEntry) -> uuid.UUID | None:
+    if e.scope != "device" or not e.scope_target:
+        return None
+    try:
+        return uuid.UUID(e.scope_target)
+    except ValueError:
+        return None
 
 
 def entry_view(e: HashListEntry, names: dict[uuid.UUID, str], now: datetime | None = None) -> dict[str, Any]:
@@ -394,6 +435,12 @@ def entry_view(e: HashListEntry, names: dict[uuid.UUID, str], now: datetime | No
         "reject_reason": e.reject_reason,
         "removed_by": _ref(names, e.removed_by),
         "removed_at": iso(e.removed_at),
+        "scope": e.scope,
+        "scope_target": e.scope_target,
+        "scope_hostname": names.get(dev) if (dev := _device_id(e)) else None,
+        "policy_allow": bool(e.policy_allow),
+        "quarantine_id": e.quarantine_id,
+        "source_device_id": str(e.source_device_id) if e.source_device_id else None,
     }
 
 

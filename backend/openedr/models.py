@@ -1319,6 +1319,9 @@ class Alert(Base):
 HASH_LISTS = ("block", "allow")
 HASH_ENTRY_STATES = ("active", "pending_approval", "rejected", "removed")
 LIVE_HASH_STATES = ("active", "pending_approval")
+# Where an allow entry applies (migration 0077): the whole tenant, one device group (``scope_target`` = its name) or one
+# device (``scope_target`` = its id). Block entries are always ``tenant``.
+HASH_SCOPES = ("tenant", "group", "device")
 
 
 class HashListEntry(Base):
@@ -1328,7 +1331,12 @@ class HashListEntry(Base):
     the ``av_blocklist`` chunk and the cloud lookup. ``allow`` entries (score 70-100) blind the engine on
     every host, so they wait in ``pending_approval`` until an independent administrator approves them
     (four eyes, as ``allowlists.sha256_allow``); they reach agents only through the cloud lookup. At most
-    one live entry (active or pending) per tenant and hash, so a hash is never in both lists."""
+    one live entry (active or pending) per tenant and hash, so a hash is never in both lists.
+
+    "Restaurar e permitir" (docs/features/quarentena.md, migration 0077) adds an allow entry with ``policy_allow``: it
+    also travels in the signed ``allowlists.sha256_allow`` of every device its ``scope`` covers (merged into the
+    effective exclusions policy by the compiler), so the agent's vault rescan releases the file and no engine flags
+    it again, cloud lookup on or off. ``quarantine_id``/``source_device_id`` say which quarantined file it came from."""
 
     __tablename__ = "hash_list_entry"
     __table_args__ = (
@@ -1339,6 +1347,11 @@ class HashListEntry(Base):
             name="ck_hash_list_entry_score",
         ),
         CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="ck_hash_list_entry_sha256"),
+        CheckConstraint("scope in ('tenant','group','device')", name="ck_hash_list_entry_scope"),
+        CheckConstraint("(scope = 'tenant') = (scope_target IS NULL)", name="ck_hash_list_entry_scope_target"),
+        CheckConstraint(
+            "list = 'allow' OR (scope = 'tenant' AND NOT policy_allow)", name="ck_hash_list_entry_block_tenant"
+        ),
         Index(
             "uq_hash_list_entry_live",
             "tenant_id",
@@ -1368,6 +1381,12 @@ class HashListEntry(Base):
     reject_reason: Mapped[str | None] = mapped_column(Text)
     removed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
     removed_at: Mapped[datetime | None]
+    # Migration 0076 ("Restaurar e permitir"): scope, signed delivery and the quarantined file it came from.
+    scope: Mapped[str] = mapped_column(String(8), default="tenant", server_default="tenant")
+    scope_target: Mapped[str | None] = mapped_column(String(128))
+    policy_allow: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    quarantine_id: Mapped[str | None] = mapped_column(String(128))
+    source_device_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("device.id", ondelete="SET NULL"))
 
 
 AV_SUPPRESSION_KINDS = ("rule", "hash")
@@ -1413,7 +1432,8 @@ class AvSuppression(Base):
 class DetectionException(Base):
     """A known-benign detection, closed as it arrives (docs/features/detection-exceptions.md, migration 0056).
 
-    One rule (``policy_id``), optionally narrowed to a process path and/or a file path (exact or a ``*`` prefix), for
+    One rule (``policy_id``), optionally narrowed to a process path and/or a file path (exact or a ``*`` prefix), the
+    parent's or any ancestor's path (same format) and a command-line pattern (``*`` wildcards; migration 0076), for
     one device, one static group or the whole tenant (both NULL), until ``expires_at``. Matching alerts are stored
     already closed as ``false_positive`` (``openedr.detection_exceptions.apply``): nothing is dropped and the agent is
     not told. Never for the agent's own ``SENSOR-*`` alerts. ``removed_at`` set = no longer applied (kept for audit)."""
@@ -1423,7 +1443,8 @@ class DetectionException(Base):
         CheckConstraint("NOT (device_id IS NOT NULL AND group_name IS NOT NULL)", name="ck_detection_exception_scope"),
         CheckConstraint("upper(policy_id) NOT LIKE 'SENSOR-%'", name="ck_detection_exception_not_self_protection"),
         CheckConstraint(
-            "process_path IS NOT NULL OR file_path IS NOT NULL OR device_id IS NOT NULL OR group_name IS NOT NULL",
+            "process_path IS NOT NULL OR file_path IS NOT NULL OR parent_path IS NOT NULL OR ancestor_path IS NOT NULL "
+            "OR cmdline_pattern IS NOT NULL OR device_id IS NOT NULL OR group_name IS NOT NULL",
             name="ck_detection_exception_narrowed",
         ),
         Index("ix_detection_exception_live", "tenant_id", "policy_id", postgresql_where=text("removed_at IS NULL")),
@@ -1435,6 +1456,9 @@ class DetectionException(Base):
     policy_id: Mapped[str] = mapped_column(String(160))
     process_path: Mapped[str | None] = mapped_column(String(1024))
     file_path: Mapped[str | None] = mapped_column(String(1024))
+    parent_path: Mapped[str | None] = mapped_column(String(1024))
+    ancestor_path: Mapped[str | None] = mapped_column(String(1024))
+    cmdline_pattern: Mapped[str | None] = mapped_column(String(512))
     device_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"), index=True)
     group_name: Mapped[str | None] = mapped_column(String(128))
     source_alert_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("alert.id", ondelete="SET NULL"))

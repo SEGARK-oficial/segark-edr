@@ -7,6 +7,10 @@ the verdict the cloud lookup gives for a hash.
   audited, as ``sha256_allow`` in an exclusions policy; when the tenant asks for a second administrator
   (``policy_settings.require_second_approval``, second_approval.py) they stay ``pending_approval`` until an
   administrator independent of the author approves them, as a risky policy publication.
+* "Restaurar e permitir" on a quarantined file (``routes_terminal.allow_quarantined``, docs/features/quarentena.md)
+  adds an allow entry with a scope (``tenant``, ``group``, ``device``) that also travels in the signed
+  ``allowlists.sha256_allow`` of the devices it covers (``policy_allow``). It is listed, approved, edited and removed
+  here like any other entry; removing it (or its expiry) takes the hash out of those policies.
 * A hash has at most one live entry, so it is never in both lists, and a block entry is refused (409)
   while an exclusions policy allows the hash (``allowlists.sha256_allow``).
 * Analysts and above read; administrators change. Every change is audited (``reputation.hash_*``).
@@ -183,7 +187,7 @@ def _view(db: Session, entry: HashListEntry, **extra: Any) -> dict[str, Any]:
     return {**reputation.entry_view(entry, reputation.entry_names(db, [entry])), **extra}
 
 
-def _expire(db: Session, entry: HashListEntry, now: datetime) -> bool:
+def expire_entry(db: Session, entry: HashListEntry, now: datetime) -> bool:
     """A live entry past its expiry that the maintenance loop has not swept yet. True when it was an active
     block entry: the caller recompiles the tenant before committing, or devices keep the hash in
     ``av_blocklist`` until the next compilation."""
@@ -311,7 +315,7 @@ def create_hash(
     existing = reputation.live_entry(db, tid, body.sha256)
     block_left = False  # an expired active block entry removed here also leaves the devices' av_blocklist
     if existing is not None and reputation.expired(existing, now):
-        block_left = _expire(db, existing, now)
+        block_left = expire_entry(db, existing, now)
         existing = None
     if existing is not None:
         where = _LIST_LABEL[existing.list]

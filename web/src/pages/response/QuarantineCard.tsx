@@ -8,7 +8,7 @@ import { ActionStateBadge, Card, Loadable, Mono, Time } from '../../components/u
 import { useAsync } from '../../hooks/useAsync';
 import { actionHref } from '../../lib/routes';
 import { CardTable } from '../../components/CardTable';
-import { SECOND_APPROVAL_NOTE } from './quarantineParts';
+import { AllowStatus, RestoreButton, SECOND_APPROVAL_NOTE } from './quarantineParts';
 
 const KIND_LABEL: Record<string, string> = { QuarantineRestore: 'Restauração', QuarantineDelete: 'Exclusão' };
 
@@ -16,7 +16,7 @@ export function QuarantineCard({ deviceId }: { deviceId: string }) {
   const inventory = useAsync((signal) => liveResponseApi.quarantine(deviceId, signal), [deviceId]);
   const [submitted, setSubmitted] = useState<Record<string, Action>>({});
 
-  const request = (item: QuarantineItem, kind: 'QuarantineRestore' | 'QuarantineDelete') => (reason: string) =>
+  const request = (item: QuarantineItem, kind: 'QuarantineDelete') => (reason: string) =>
     devicesApi.createAction(deviceId, {
       app_id: 'AV',
       kind,
@@ -71,7 +71,9 @@ export function QuarantineCard({ deviceId }: { deviceId: string }) {
                         <Time value={item.quarantined_at} />
                       </td>
                       <td>
-                        {pending ? (
+                        {item.allow ? (
+                          <AllowStatus allow={item.allow} sha256={item.sha256} />
+                        ) : pending ? (
                           <span>
                             {KIND_LABEL[pending.kind] ?? pending.kind} <ActionStateBadge state={pending.state} />{' '}
                             <Link to={actionHref(pending.id)}>Ver ação</Link>
@@ -83,19 +85,10 @@ export function QuarantineCard({ deviceId }: { deviceId: string }) {
                           </span>
                         ) : (
                           <span className="button-row">
-                            <ConfirmButton
-                              small
-                              label="Restaurar"
-                              title="Restaurar arquivo da quarentena"
-                              description={
-                                <>
-                                  Devolve <Mono>{item.path}</Mono> ao local original. {SECOND_APPROVAL_NOTE}
-                                </>
-                              }
-                              confirmLabel="Solicitar restauração"
-                              reason={{ label: 'Motivo (fica na auditoria)', minLength: 4, maxLength: 500 }}
-                              onConfirm={request(item, 'QuarantineRestore')}
-                              onDone={(a) => setSubmitted((s) => ({ ...s, [item.quarantine_id]: a as Action }))}
+                            <RestoreButton
+                              item={{ ...item, device_id: deviceId }}
+                              onRequested={(a) => setSubmitted((s) => ({ ...s, [item.quarantine_id]: a }))}
+                              onAllowed={() => inventory.reload()}
                             />
                             <ConfirmButton
                               small

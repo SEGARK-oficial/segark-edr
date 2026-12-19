@@ -183,6 +183,7 @@ export function QuarantinePage() {
                               <QuarantineActions
                                 item={item}
                                 onRequested={(a) => setRequested((r) => ({ ...r, [key]: a }))}
+                                onAllowed={() => list.reload()}
                               />
                             )}
                           </td>

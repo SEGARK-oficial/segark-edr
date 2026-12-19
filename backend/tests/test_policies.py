@@ -334,6 +334,19 @@ def test_sql_mirror_accepts_reads_with_literals_ctes_and_joins():
         pack.check_read_only_sql(sql)
 
 
+def test_sql_mirror_cte_scan_is_linear():
+    """CodeQL py/polynomial-redos: a comma, a name and a long run of blanks once made the CTE scan backtrack
+    quadratically (``\\s*`` after the name and ``\\s+`` before AS took the same blanks)."""
+    import time
+
+    start = time.perf_counter()
+    assert list(pack._CTE_RE.finditer(",_" + " " * 100_000)) == []
+    assert time.perf_counter() - start < 1.0
+    sql = "WITH a AS (SELECT 1), _" + " " * 3800 + "b AS (SELECT 2) SELECT * FROM a"
+    pack.check_read_only_sql(sql)
+    assert [m.group(1) for m in pack._CTE_RE.finditer("WITH t (x, y) AS (SELECT 1, 2), u AS (SELECT 3)")] == ["t", "u"]
+
+
 def _custom(name: str, sql: str = "SELECT version FROM os_version", interval: int = 60) -> dict:
     return {"name": name, "sql": sql, "interval": interval, "snapshot": True, "description": "", "category": "custom"}
 

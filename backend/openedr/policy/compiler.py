@@ -14,6 +14,13 @@ collection flags (disjoint keys). Only kinds the device announces in ``<policy c
 (``allowlists.sha256_allow``), so a manifest never allows and blocks the same hash (agentd refuses
 such a policy, contract §7.4). It is capped at 10 000 entries and 1 MiB, keeping the newest.
 
+``allowlists`` also carries the tenant's "Restaurar e permitir" hashes (docs/features/quarentena.md): the active,
+unexpired allow entries of ``hash_list_entry`` marked ``policy_allow`` whose scope (``tenant``, a ``group`` the device
+is in, the ``device`` itself) covers the device are appended to the effective exclusions policy's ``sha256_allow``
+(``with_hash_allows``) before the chunks are built, so ``av_blocklist`` leaves them out too. Whatever exclusions
+policy wins on the device (first match), the hash reaches it; the stored policy never changes. Expiry: the entry
+leaves the list (``reputation.expire_due``, the API's maintenance loop) and the tenant is recompiled.
+
 ``av_suppress`` (K3 §7, the AV kill-switch) is not a policy type either: it is the union of the platform-wide
 (``tenant_id`` NULL: a platform administrator or the content auto-rollback) and the tenant's live
 ``av_suppression`` rows, sent only to agents that announce it, always (empty when nothing is suppressed, so the
@@ -118,6 +125,7 @@ from openedr.models import (
 from openedr.policy import behavior, device_control, disk_encryption, pack
 from openedr.policy.groups import device_type_of, dynamic_rules, in_group
 from openedr.policy.schemas import (
+    ALLOWLIST_MAX,
     AV_CHUNK_MAX_BYTES,
     BLOCKED_BY_ADMINISTRATOR,
     MAX_BLOCKLIST_ENTRIES,
@@ -137,6 +145,7 @@ from openedr.policy.types import (
     chunks_for,
     self_protection_full,
 )
+from openedr.reputation import covers
 from openedr.settings import get_settings
 from openedr.timeutil import to_utc, utc_now
 
@@ -338,16 +347,30 @@ class BlockEntry:
 
 
 @dataclass(frozen=True)
+class HashAllow:
+    """An allow entry that travels in the signed ``allowlists.sha256_allow`` ("Restaurar e permitir")."""
+
+    sha256: str
+    scope: str  # tenant | group | device
+    target: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
 class Blocklist:
     """A tenant's effective block entries, newest first, and a digest of them (part of the chunk cache key).
     ``feed``: the ``malware`` entries of the SEGARK global feed (newest first), sent only to devices whose threat
-    protection policy turns on ``intel_prevention``; ``allowed``: the tenant's active allow entries, the tenant's
-    exception to the feed (its own block entries never share a hash with them: ``uq_hash_list_entry_live``)."""
+    protection policy turns on ``intel_prevention``; ``allowed``: the tenant's active allow entries of the whole tenant,
+    the tenant's exception to the feed (its own block entries never share a hash with them:
+    ``uq_hash_list_entry_live``). ``allows``: the allow entries sent in ``allowlists`` (``policy_allow``), newest first,
+    and ``groups`` the tenant's dynamic group rules when one of them names a group (``device_allows``)."""
 
     entries: tuple[BlockEntry, ...] = ()
     digest: str = hashlib.sha256(b"").hexdigest()
     feed: tuple[BlockEntry, ...] = ()
     allowed: frozenset[str] = frozenset()
+    allows: tuple[HashAllow, ...] = ()
+    groups: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -428,14 +451,73 @@ def load_blocklist(db: Session, tenant_id: uuid.UUID, feed: tuple[BlockEntry, ..
                     HashListEntry.tenant_id == tenant_id,
                     HashListEntry.list == "allow",
                     HashListEntry.state == "active",
+                    # A group or device allow excepts the feed only where it applies (``with_hash_allows``).
+                    HashListEntry.scope == "tenant",
                     (HashListEntry.expires_at.is_(None)) | (HashListEntry.expires_at > now),
                 )
             ).scalars()
         )
+    allows = tuple(
+        HashAllow(sha, scope, target, created)
+        for sha, scope, target, created in db.execute(
+            select(HashListEntry.sha256, HashListEntry.scope, HashListEntry.scope_target, HashListEntry.created_at)
+            .where(
+                HashListEntry.tenant_id == tenant_id,
+                HashListEntry.list == "allow",
+                HashListEntry.state == "active",
+                HashListEntry.policy_allow.is_(True),
+                (HashListEntry.expires_at.is_(None)) | (HashListEntry.expires_at > now),
+            )
+            .order_by(HashListEntry.created_at.desc(), HashListEntry.sha256)
+        ).all()
+    )
+    groups = dynamic_rules(db, tenant_id) if any(a.scope == "group" for a in allows) else {}
     text_ = "\n".join(f"{e.sha256}|{e.name or ''}" for e in entries)
     if feed:
         text_ += f"\nfeed:{feed_blocks_digest(feed)}\nallow:{','.join(sorted(allowed))}"
-    return Blocklist(entries, hashlib.sha256(text_.encode()).hexdigest(), feed, allowed)
+    return Blocklist(entries, hashlib.sha256(text_.encode()).hexdigest(), feed, allowed, allows, groups)
+
+
+def device_allows(blocklist: Blocklist, device: Device) -> tuple[str, ...]:
+    """The "Restaurar e permitir" hashes whose scope covers ``device``, newest first, without repeats."""
+    out: list[str] = []
+    for a in blocklist.allows:
+        if a.sha256 not in out and covers(a.scope, a.target, device, blocklist.groups):
+            out.append(a.sha256)
+    return tuple(out)
+
+
+def with_hash_allows(resolved: dict[str, Resolved], extra: tuple[str, ...]) -> dict[str, Resolved]:
+    """``resolved`` with ``extra`` appended to the effective exclusions policy's ``allowlists.sha256_allow`` (the
+    policy's own hashes first, no repeats). Over the chunk's cap the newest extra hashes are kept (logged). Without an
+    exclusions policy (no base yet) nothing is added: the base appears with the tenant's first policy list."""
+    r = resolved.get("exclusions")
+    if not extra or r is None or not isinstance(r.content, dict):
+        if extra and r is None:
+            logger.warning("no exclusions policy resolved: %d allowed hash(es) not sent", len(extra))
+        return resolved
+    allowlists = dict(r.content.get("allowlists") or {})
+    own = list(allowlists.get("sha256_allow") or [])
+    added = [h for h in extra if h not in own]
+    room = max(0, ALLOWLIST_MAX - len(own))
+    if len(added) > room:
+        dropped = len(added) - room
+        logger.warning("allowlists.sha256_allow over %d entries: %d allowed hash(es) not sent", ALLOWLIST_MAX, dropped)
+        added = added[:room]
+    if not added:
+        return resolved
+    allowlists["sha256_allow"] = own + sorted(added)
+    merged = Resolved(
+        r.type,
+        r.policy_id,
+        r.policy_name,
+        r.is_base,
+        r.version,
+        {**r.content, "allowlists": allowlists},
+        r.matched,
+        r.skipped,
+    )
+    return {**resolved, "exclusions": merged}
 
 
 def _block_item(entry: BlockEntry) -> dict[str, str]:
@@ -574,17 +656,24 @@ ChunkCache = dict[tuple[Any, ...], list[tuple[str, str, int]]]
 
 
 def _chunk_refs(
-    db: Session, resolved: dict[str, Resolved], blocklist: Blocklist, cache: ChunkCache | None
+    db: Session,
+    resolved: dict[str, Resolved],
+    blocklist: Blocklist,
+    cache: ChunkCache | None,
+    allows: tuple[str, ...] = (),
 ) -> list[tuple[str, str, int]]:
-    """(kind, sha256, size) of every chunk the effective policies produce, stored in the CAS once."""
+    """(kind, sha256, size) of every chunk the effective policies produce, stored in the CAS once. ``allows``: the
+    device's "Restaurar e permitir" hashes (``device_allows``), merged into its exclusions policy."""
     pins = tls_pins_chunk()
     key = (
         *sorted((t, str(r.policy_id), r.version) for t, r in resolved.items()),
         blocklist.digest,
         canonical_bytes(pins or {}),
+        ("allows", *allows),
     )
     if cache is not None and key in cache:
         return cache[key]
+    resolved = with_hash_allows(resolved, allows)
     chunks = _policy_chunks(resolved)
     chunks["av_blocklist"], stats = blocklist_chunk(blocklist, resolved)
     if pins is not None:
@@ -1083,8 +1172,9 @@ def compile_device(
     kinds = announced_kinds(device)
     resolved = resolve_loaded(loaded if loaded is not None else load_policies(db, device.tenant_id), device)
     if blocklist is None:
-        blocklist = load_blocklist(db, device.tenant_id) if "av_blocklist" in kinds else Blocklist()
-    refs = _chunk_refs(db, resolved, blocklist, cache)
+        wanted = "av_blocklist" in kinds or "allowlists" in kinds
+        blocklist = load_blocklist(db, device.tenant_id) if wanted else Blocklist()
+    refs = _chunk_refs(db, resolved, blocklist, cache, device_allows(blocklist, device))
     if "updating" in kinds and release_rings.updating_schema(device) >= release_rings.UPDATING_SCHEMA_RINGS:
         if rings is None:
             rings = release_rings.ring_context(db, device.tenant_id)

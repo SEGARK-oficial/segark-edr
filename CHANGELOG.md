@@ -6,6 +6,54 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-19
+
+### Added
+
+- Quarantine: "Restaurar e permitir" returns a false positive to its place and allows its SHA-256 on the device, on a
+  device group or (administrators only) on the whole organization, with an optional expiry, a reason and an audit
+  trail. The allow entry goes in the signed exclusion policy of every device in its scope and shows up on the
+  Reputação page; the agent's vault rescan releases the file, so it does not come back to quarantine (migration 0077;
+  Linux agents; the Windows agent does not apply the policy's hash allowlist to its scans yet, so the option is
+  refused there and the plain restore stays).
+- Alerts: a burst of the same rule on one device from the same parent process within 10 minutes is one alert with its
+  count, first and last occurrence and targets. A more severe occurrence becomes its own alert; `SENSOR-*`, malware,
+  ransomware and response alerts are never grouped, a closed alert never takes a new occurrence, and the raw events
+  stay in the data lake.
+- Alerts: `OEDR-LNX-0108` and `OEDR-LNX-0114` raised by the agent's own installer during an agent update the platform
+  recorded (an "Atualizar agora" delivered, a published version confirmed, or a pending version without deferral)
+  arrive informational and resolved, with the reason. Any other lineage, or no recorded update, keeps alerting.
+- Detection exceptions can be narrowed by parent path, ancestor path and command-line pattern (`*` wildcards); the
+  rule stays mandatory and very short prefixes are refused (migration 0076).
+
+### Security
+
+- Console build: Vite 7.3.8 (GHSA-p4f5-76q4-ffq7, remote code execution through a network-exposed development server;
+  the production image never runs Vite) and `semver` 6.3.2 (GHSA-rfgr-cjwv-66j6, ReDoS), both development dependencies.
+- Scheduled queries: the CTE scan of the read-only SQL check no longer backtracks quadratically on a comma, a name and a
+  long run of blanks (CodeQL `py/polynomial-redos`; the SQL is capped at 4096 bytes).
+- Agent release bundle upload: a refused archive answers a fixed message per code; the exception's text (with the
+  member's name) goes only to the server log (CodeQL `py/stack-trace-exposure`).
+
+### Agent
+
+Agent `3.3.0-dev.990` (`804af9d`) is the recommended agent and the one the e2e runs. Since `3.3.0-dev.959`:
+
+- Webshell family rules (WSO, C99, R57, B374k, IndoXploit) need the family's name and a webshell's capability
+  (attacker input and execution in the same file, or an obfuscation chain that executes), never the name alone; a PHP
+  file that only returns or assigns a literal array is data and never matches. A word list or dictionary that
+  contains a family's name no longer goes to quarantine.
+- `OEDR-LNX-0108` (catalog `2026.12.18.1`) decides by the verb (`stop`, `kill`, `disable`, `mask`, `restart`…) and
+  covers more log and security services (`rsyslog`, `syslog-ng`, `systemd-journald`, `auditd`, `falco`, `osqueryd`,
+  AppArmor and others) and `rc-service`/`rc-update`. Under a package manager only `disable`, `mask`, `off` and
+  `remove` alert; the `needrestart` restart and `kill` with a signal that does not stop the service do not.
+- New behavior rule `OEDR-BHV-0127` (high): a log or monitoring service stopped and not started again within 10
+  minutes, whoever stopped it, including a malicious package's script.
+- The agent's installer inside the trusted install window no longer raises `OEDR-LNX-0108`/`0114` during the agent's
+  own update (`3.3.0-dev.981`); older agents are covered by the platform's update authorization above.
+- Disk encryption: the Windows system volume is not armed while the BCD finds Windows by `locate`, and a Server without
+  the `BitLocker` feature or a Home edition is not an error.
+
 ## [1.5.1] - 2026-12-18
 
 ### Added
@@ -454,6 +502,7 @@ First public release of the SEGARK EDR platform source, under the Elastic Licens
 - Versioned REST API `/api/v1` for SOAR and SIEM with service accounts, scopes and rate limits.
 - SEGARK license key with seats and usage reports; free tier up to 50 endpoints.
 
+[1.5.2]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.5.2
 [1.5.1]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.5.1
 [1.5.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.5.0
 [1.4.0]: https://github.com/SEGARK-oficial/segark-edr/releases/tag/v1.4.0

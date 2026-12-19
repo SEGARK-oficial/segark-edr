@@ -577,6 +577,15 @@ export interface AlertSummary {
    *  processes of one chain (bash → sudo → sh), each named in `chain_repeats` (one per line). */
   occurrences?: string | null;
   chain_repeats?: string | null;
+  /** A burst of the same rule from the same parent grouped into this alert (openedr/alerts.py `_fold_repeats`): what
+   *  each occurrence acted on (distinct, at most 16) and how many more were not listed. */
+  repeat_targets?: string[] | null;
+  repeat_targets_omitted?: string | null;
+  repeat_window_s?: string | null;
+  /** The agent's installer during an update the platform recorded (update_now | pending_version | version_confirmed)
+   *  and the installer's path: the alert arrived closed, informational. */
+  update_authorized?: string | null;
+  update_installer?: string | null;
   /** verified | invalid | key_mismatch | no_registered_key | absent (the device's Ed25519 signature, §18.6). */
   device_signature?: string | null;
   tamper_category?: string | null;

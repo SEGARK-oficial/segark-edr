@@ -84,6 +84,21 @@ export function scoreText(score: number | string | null | undefined): string {
   return `${n} · ${label(SCORE_BAND_LABEL, scoreBand(n))}`;
 }
 
+/**
+ * Where a "Restaurar e permitir" entry applies and that it also travels in the signed exclusions (the page's own
+ * entries reach the agents through the cloud lookup only). Null for those.
+ */
+export function policyAllowText(e: HashEntry): string | null {
+  if (!e.policy_allow) return null;
+  const where =
+    e.scope === 'device'
+      ? `dispositivo ${e.scope_hostname || e.scope_target || ''}`.trim()
+      : e.scope === 'group'
+        ? `grupo ${e.scope_target ?? ''}`.trim()
+        : 'toda a organização';
+  return `Da quarentena · na política assinada · ${where}`;
+}
+
 function shortHash(sha: string): string {
   return sha.length > 16 ? `${sha.slice(0, 16)}…` : sha;
 }
@@ -442,6 +457,7 @@ function EntriesTable({
               <td>
                 <ListBadge list={e.list} />
                 <span className="rep-secondary">{scoreText(e.score)}</span>
+                {policyAllowText(e) ? <span className="rep-secondary">{policyAllowText(e)}</span> : null}
               </td>
               <td>
                 <EntryState entry={e} />
