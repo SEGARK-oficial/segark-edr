@@ -150,7 +150,12 @@ def test_triage_rules(api, gw, org):
 
 
 def test_bulk_update_and_stats(api, gw, org):
-    _post(gw, org["device"], [ar.detection(f"s-{i}", i, sev) for i, sev in enumerate(["high", "high", "low"])], 1)
+    _post(
+        gw,
+        org["device"],
+        [ar.detection(f"s-{i}", i, sev, ppid=str(100 + i)) for i, sev in enumerate(["high", "high", "low"])],
+        1,
+    )
     ids = [a["id"] for a in _alerts(api, org["analyst"], severity="high")["items"]]
     r = api.post(
         "/api/alerts/bulk",
@@ -169,7 +174,7 @@ def test_bulk_update_and_stats(api, gw, org):
 
 
 def test_bulk_assign_and_unassign(api, gw, org):
-    _post(gw, org["device"], [ar.detection(f"ba-{i}", i, "high") for i in range(3)], 1)
+    _post(gw, org["device"], [ar.detection(f"ba-{i}", i, "high", ppid=str(100 + i)) for i in range(3)], 1)
     ids = [a["id"] for a in _alerts(api, org["analyst"])["items"]]
     headers = auth(org["analyst"])
     colleague = make_user(org["tenant"], "responder")[0]
@@ -221,7 +226,7 @@ def test_alerts_are_tenant_scoped(api, gw, org):
 def test_a_batch_with_thousands_of_alerts_is_accepted(api, gw, org):
     """R3-02: the agent may send up to 5 000 items per batch; one INSERT for all of them would exceed
     PostgreSQL's 65 535 parameters and every retry of that batch would fail."""
-    rows = [ar.detection(f"bulk-{i}", 1000 + i, "low") for i in range(3300)]
+    rows = [ar.detection(f"bulk-{i}", 1000 + i, "low", ppid=str(10_000 + i)) for i in range(3300)]
     _post(gw, org["device"], rows, 1)
     stats = api.get("/api/alerts/stats", headers=auth(org["analyst"])).json()
     assert stats["by_status"]["new"] == 3300

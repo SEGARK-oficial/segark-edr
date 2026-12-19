@@ -135,6 +135,7 @@ def _lookup(device_id: str, headers: dict[str, str], body: bytes) -> dict[str, A
             intel=s.intel_enabled and global_reputation.tenant_shares(db, device.tenant_id),
             feed=s.intel_feed_enabled,
             feed_prevention=lambda: intel_feed.prevention_on(db, device),
+            device=device,  # an allow entry of a group or a device answers only the devices it covers
         )
         for v in found.values():
             # A3: a global condemnation alerts on the platform; it never blocks. "suspicious" is informative only.

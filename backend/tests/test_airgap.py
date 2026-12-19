@@ -292,6 +292,8 @@ def test_the_console_upload_imports_and_audits_for_platform_admins_only(site, tm
         "/api/agent-releases/bundle", headers=h, files={"file": ("b.tar", b"nope" * 300, "application/x-tar")}
     )
     assert bad.status_code == 400 and bad.json()["error"]["code"] == "bundle_not_a_tar"
+    # A fixed text per code, never the exception's own (CodeQL py/stack-trace-exposure).
+    assert bad.json()["error"]["message"] == "the file is not a readable tar archive"
     plain = auth(login(api, make_user(make_tenant(), "admin")[1]))
     assert (
         api.post("/api/agent-releases/bundle", headers=plain, files={"file": ("b.tar", b"x", "x")}).status_code == 403

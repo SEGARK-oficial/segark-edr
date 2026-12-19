@@ -30,7 +30,7 @@ def soc(api, gw):
         web,
         [
             ar.detection("w-1", 11, "critical", name="Reverse shell", mitre="T1059,T1071", ts=now - 60),
-            ar.detection("w-2", 12, "high", name="Reverse shell", mitre="T1059", ts=now - 50),
+            ar.detection("w-2", 12, "high", name="Reverse shell", mitre="T1059", ts=now - 50, ppid="2"),
             ar.detection("w-3", 13, "low", name="Cron persistence", mitre="T1053", ts=now - 40),
             ar.av_event("w-av", "clean", succeeded="true"),
         ],

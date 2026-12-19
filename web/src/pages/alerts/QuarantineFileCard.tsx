@@ -109,6 +109,7 @@ export function QuarantineFileCard({ alert }: { alert: AlertDetail }) {
             setRequested(a);
             lookup.reload();
           }}
+          onAllowed={() => lookup.reload()}
         />
       ) : null}
     </Card>

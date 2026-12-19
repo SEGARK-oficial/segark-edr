@@ -243,7 +243,10 @@ Block and allow lists of file hashes and the verdict of the agents' cloud lookup
 
 `entry`: `{id, sha256, list, score, band, name, comment, state, effective, expired, expires_at,
 created_by: {id, username}, created_at, updated_at, approved_by, approved_at, rejected_by, rejected_at,
-reject_reason, removed_by, removed_at}`. Changes are audited `reputation.hash_add|hash_update|
+reject_reason, removed_by, removed_at, scope, scope_target, scope_hostname, policy_allow, quarantine_id,
+source_device_id}` (the last six since "Restaurar e permitir", `docs/features/quarentena.md`; `POST
+/api/devices/{id}/quarantine/{quarantine_id}/allow`, responder, `{scope, expires_at?, reason}`, audited
+`quarantine.allow`). Changes are audited `reputation.hash_add|hash_update|
 hash_remove|hash_approve|hash_reject` (and `hash_expire`, actor system).
 
 ## Motor comportamental em modo sombra (`routes_behavior.py`)

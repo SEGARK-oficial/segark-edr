@@ -744,7 +744,10 @@ def test_detail_has_the_breakdown_and_open_alerts(api, gw):
     device = enroll(gw, make_enrollment_token(tenant), hostname="srv-9")
     body, headers = feed_request(
         device,
-        [ar.detection("x-1", 10, "high"), ar.detection("x-2", 11, "critical"), ar.detection("x-3", 12, "low")],
+        [
+            ar.detection(f"x-{i + 1}", 10 + i, sev, ppid=str(100 + i))
+            for i, sev in enumerate(("high", "critical", "low"))
+        ],
     )
     assert (
         gw.post(f"/devices/{device['device_id']}/feeds/scheduled_query", content=body, headers=headers).status_code

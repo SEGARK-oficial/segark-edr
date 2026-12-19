@@ -138,6 +138,9 @@ adulteração na conclusão do `SENSOR-SILENCED`.
     (`OPENEDR_AGENT_SESSION_TTL_S`) + 15 min = `unverified`, **HIGH** "Parada no desligamento do host sem confirmação de
     reinício" (a leitura conservadora de parada não autorizada: nunca descartada). Um alerta já fechado é reaberto.
   - Funciona com ou sem episódio de silêncio: um agente religado em poucos minutos no mesmo boot também é pego.
+- **Os `systemctl` do próprio instalador** durante a atualização (`OEDR-LNX-0108`/`0114`, lab 18/12/2026) seguem o
+  mesmo princípio, mas para regras do catálogo: um alerta por rajada e, com a atualização registrada pela plataforma,
+  encerrados como autorizados. Veja [alertas agrupados](alertas-agrupados.md).
   - Limites: um host que fica calado depois de um desligamento anunciado fica "host desligado" LOW até voltar (a
     plataforma não tem como distinguir um host desligado de um agente parado que nunca volta); dois desligamentos
     seguidos sem prova no meio comparam o boot de antes do primeiro com o de depois do segundo.

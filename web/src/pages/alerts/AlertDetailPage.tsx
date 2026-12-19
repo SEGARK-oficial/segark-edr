@@ -33,6 +33,7 @@ import { usePageTitle } from '../../hooks/usePageTitle';
 import { DeviceQuickActions } from '../devices/DeviceOverview';
 import { SendForAnalysis } from '../intel/IntelSharingPage';
 import { ResolutionPresets } from './resolution';
+import { repeatLabel, repeatTargets, updateAuthorizedLabel } from './repeats';
 import { AffectedAssetsCard, AlertStoryCard, CONTEXT_SHOWN_KEYS, TargetCard, hasContext } from './DetectionContext';
 import { RansomwareCard } from './RansomwareCard';
 import { PolicyCategoryBadge, PolicyEventCard } from './PolicyEventCard';
@@ -262,6 +263,8 @@ export function AlertDetailPage() {
                     policy_id: a.policy_id ?? "",
                     title: a.title,
                     process_path: typeof s.exe === 'string' ? s.exe : null,
+                    parent_path: typeof s.parent_exe === 'string' && s.parent_exe.startsWith('/') ? s.parent_exe : null,
+                    cmdline: typeof s.cmdline === 'string' ? s.cmdline : null,
                     file_path: typeof s.target_path === 'string' && s.target_path ? s.target_path : typeof s.path === 'string' ? s.path : null,
                     device_id: a.device_id,
                     hostname: a.hostname,
@@ -286,6 +289,40 @@ export function AlertDetailPage() {
                   Relatório de encerramento do sensor para uma detecção de ransomware.{' '}
                   <Link to={`/alerts/${encodeURIComponent(s.ransomware_alert_id)}`}>Ver a detecção e o estado da contenção</Link>
                 </p>
+              ) : null}
+              {updateAuthorizedLabel(s) ? (
+                <p className="state state-info" role="status" data-testid="update-authorized">
+                  <strong>{updateAuthorizedLabel(s)}</strong>: o instalador do agente
+                  {s.update_installer ? (
+                    <>
+                      {' '}
+                      (<span className="mono">{s.update_installer}</span>)
+                    </>
+                  ) : null}{' '}
+                  reiniciou as units do agente durante uma atualização registrada pela plataforma. Chegou encerrada,
+                  informativa; o evento segue no data lake.
+                </p>
+              ) : null}
+              {repeatLabel(s, a.first_seen, a.last_seen) ? (
+                <div className="state state-info" role="status" data-testid="repeat-group">
+                  <p>
+                    <strong>{repeatLabel(s, a.first_seen, a.last_seen)}</strong> da mesma regra, no mesmo dispositivo e a
+                    partir do mesmo processo pai: agrupadas neste alerta (cada evento segue no data lake).
+                  </p>
+                  {repeatTargets(s).listed.length ? (
+                    <>
+                      <p className="small">Alvos:</p>
+                      <ul className="small mono">
+                        {repeatTargets(s).listed.map((t) => (
+                          <li key={t}>{t}</li>
+                        ))}
+                      </ul>
+                      {repeatTargets(s).omitted ? (
+                        <p className="small muted">e mais {repeatTargets(s).omitted} alvo(s) diferente(s) não listado(s)</p>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
               ) : null}
               {s.suppressed_by ? (
                 <p className="state state-info" role="status">

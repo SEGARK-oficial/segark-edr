@@ -22,6 +22,7 @@ import {
   type RangeValue,
 } from '../../components/TimeRange';
 import {
+  Badge,
   Button,
   Card,
   CursorPager,
@@ -64,6 +65,7 @@ import { AuthorizationBadge, CategoryBadge } from './AgentTamperCard';
 import { PolicyCategoryBadge } from './PolicyEventCard';
 import { scanTargetText } from './DetectionContext';
 import { ResolutionPresets } from './resolution';
+import { repeatLabel, updateAuthorizedLabel } from './repeats';
 
 const LIMIT = 50;
 /** The queue refreshes itself while the tab is visible (no event stream for lists). */
@@ -788,9 +790,17 @@ export function AlertsPage() {
                                 <PolicyCategoryBadge alert={a} />
                                 <AuthorizationBadge value={a.summary?.authorized} check={a.summary?.authorization_check} shutdown={a.summary?.host_shutdown} shutdownState={a.summary?.shutdown_state} />
                                 {Number(a.summary?.occurrences ?? 1) > 1 ? (
-                                  <span className="occurrences" title="A mesma ação vista mais vezes na mesma janela">
+                                  <span
+                                    className="occurrences"
+                                    title={repeatLabel(a.summary, a.first_seen, a.last_seen) ?? 'A mesma ação vista mais vezes na mesma janela'}
+                                  >
                                     ×{a.summary?.occurrences}
                                   </span>
+                                ) : null}
+                                {a.summary?.update_authorized ? (
+                                  <Badge tone="neutral" title={updateAuthorizedLabel(a.summary) ?? undefined}>
+                                    atualização do agente
+                                  </Badge>
                                 ) : null}
                               </div>
                               {a.summary?.requested_by_user || a.summary?.requested_by_uid ? (

@@ -50,6 +50,15 @@ and removed it and when.
   request). They reach agents only through the lookup. A pending entry whose author's account was
   deleted cannot be approved (409 `author_unknown`: independence cannot be checked against nobody);
   reject it and add it again.
+* **Scope and signed delivery (migration 0077, "Restaurar e permitir" in the quarantine,
+  `docs/features/quarentena.md`):** an allow entry has a `scope` (`tenant`, `group` with `scope_target` = the
+  group's name, `device` with `scope_target` = the device id) and `policy_allow`. Entries added on this page are
+  `tenant` without `policy_allow`, as before. A `policy_allow` entry also travels in the signed
+  `allowlists.sha256_allow` of every device its scope covers (`compiler.with_hash_allows`, on top of whatever
+  exclusions policy wins there) and leaves their `av_blocklist`; the lookup answers a device only with the allow
+  entries that cover it, and the tenant's exception to the SEGARK feed counts only `tenant` entries (a scoped entry
+  excepts the feed through the devices' allowlists). Removal, expiry and approval recompile the tenant as usual. The
+  table shows "Da quarentena · na política assinada · <escopo>".
 * A hash has **at most one live entry** (active or pending): partial unique index
   `uq_hash_list_entry_live`, so it is never in both lists. Rejected and removed entries are history and
   do not hold the hash (decision: DESIGN says "among non-removed rows"; a rejected allow must not

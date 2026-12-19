@@ -56,6 +56,17 @@
   sensor-down and ``SENSOR-TAMPER-*`` alerts carry ``summary.after_platform_update`` and the title suffix "(logo após
   atualização publicada)", and a sensor down is MEDIUM at most; a confirmation that arrives later labels the stored
   alerts of its window, with the change in their history (``system:update-settle``). Nothing is dropped.
+* Repeated detections (docs/features/alertas-agrupados.md; lab 18/12/2026, 14 alerts per host per agent update): the
+  same rule on the same device from the same parent process (and the same disposition: open, closed by the same
+  exception, or authorized as the agent's update), within ``REPEAT_FOLD_WINDOW`` (10 min) of the group's first
+  occurrence, is one alert with ``summary.occurrences``, ``first_seen``/``last_seen`` and ``summary.repeat_targets``
+  (:func:`_fold_repeats`). A more severe occurrence is its own alert; ``SENSOR-*``, malware, ransomware and response
+  alerts are never grouped; a closed alert never takes a new occurrence. The rows stay in the data lake.
+* The agent's own update (agents before 3.3.0-dev.981, which drop it at the source): an ``OEDR-LNX-0108``/``0114``
+  whose ancestry holds the agent's installer while the platform has an update of the agent in progress on that
+  device (an "update now" sent, a published version announced or confirmed, :func:`agent_update_in_progress`) is
+  stored informational and resolved with the reason (``summary.update_authorized``); when the new version is
+  confirmed after the alerts, they are relabelled (:func:`authorize_stored_agent_update`, ``system:agent-update``).
 * Detect-only detections (W3.7): a cloud-only verdict on a system path (``/usr``, ``/bin``, ``/sbin``,
   ``/lib*``, ``/boot``, ``/etc``) or with the breaker open. The sensor runs no killing policy and the
   on-access neither blocks nor quarantines; ``details`` says ``detectOnly=true``. The alert says so
@@ -152,6 +163,8 @@ from openedr.models import (
     ALERT_SEVERITIES,
     INCLUDE_DELETED,
     SEVERITY_RANK,
+    Action,
+    AgentRelease,
     Alert,
     AlertHistory,
     Device,
@@ -2857,6 +2870,8 @@ def confirm_update_stops(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID
         done += 1
     anchors = [a.observed_at for a in rows if a.policy_id == SENSOR_STOPPING and _is_update_stop(a.summary)]
     _label_stored_after_update(db, tenant_id, device_id, anchors, now)
+    # The installer's own ``systemctl`` alerts of this update, when they arrived before the new version (older agents).
+    authorize_stored_agent_update(db, tenant_id, device_id, now)
     return done
 
 
@@ -3097,6 +3112,340 @@ def _fold_chains(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values
     return [v for v in values if id(v) not in folded]
 
 
+# ------------------------------------------------------------------------- repeated detections (one alert per burst)
+
+REPEAT_FOLD_WINDOW = timedelta(minutes=10)  # the whole span of one grouped alert (first to last occurrence)
+REPEAT_FOLD_TARGETS = 16  # distinct targets listed in ``repeat_targets`` (the rest is counted)
+REPEAT_FOLD_IDS = 128  # external ids remembered in ``repeat_ids`` (a redelivery never counts twice)
+REPEAT_TARGET_LIMIT = 300
+REPEAT_FOLD_LOCK = 0x5245_5054  # "REPT": one ingest at a time groups a device's repeats
+
+
+def _repeat_foldable(v: dict[str, Any]) -> bool:
+    """A rule alert of the agent (``detections``) that a burst may repeat: never malware (``threat_name``), a
+    ransomware attack, an active-response report (each says what one response did) or any ``SENSOR-*`` alert (the
+    self-protection, silence and tamper alerts keep their own rules: :func:`_counted`, :func:`_fold_host_shutdowns`)."""
+    policy = str(v.get("policy_id") or "")
+    if v["source"] != "detection" or not policy or v["summary"].get("threat_name"):
+        return False
+    if str(v["external_id"]).startswith(RANSOM_EXTERNAL_PREFIX) or policy in (RANSOM_POLICY, RANSOM_EXEC_BLOCKED):
+        return False
+    return not (policy.upper().startswith("SENSOR-") or policy.startswith(RESPONSE_PREFIX) or _counted(policy))
+
+
+def _repeat_root(summary: dict[str, Any]) -> str:
+    """Who ran the process: the parent's guid (contract deteccao-contexto), else its pid and executable (older
+    agents), else nothing (the device and the rule alone)."""
+    ctx = summary.get("context") if isinstance(summary.get("context"), dict) else {}
+    parent = ctx.get("parent") if isinstance(ctx.get("parent"), dict) else {}
+    guid = str(summary.get("parent_guid") or parent.get("guid") or "")
+    if guid:
+        return f"guid:{guid}"
+    ppid = str(summary.get("ppid") or parent.get("pid") or "")
+    exe = str(summary.get("parent_exe") or parent.get("exe") or "")
+    return f"proc:{ppid}:{exe}" if ppid or exe else ""
+
+
+def _disposition(v: dict[str, Any]) -> str:
+    """Why an alert is (or is not) already closed as it arrives: an exception, the agent's update, or open. Only
+    alerts of the same disposition group (a burst never hides an open occurrence under an auto-closed alert)."""
+    summary = v["summary"] if isinstance(v, dict) else (v.summary or {})
+    if summary.get("suppressed_by"):
+        return f"exception:{summary['suppressed_by']}"
+    if summary.get("update_authorized"):
+        return "agent_update"
+    return "open"
+
+
+def _repeat_key(v: Any) -> tuple[str, str, str]:
+    if isinstance(v, dict):
+        return (v["policy_id"], _repeat_root(v["summary"]), _disposition(v))
+    return (v.policy_id, _repeat_root(v.summary or {}), _disposition({"summary": v.summary or {}}))
+
+
+def _repeat_target(summary: dict[str, Any]) -> str:
+    """What one occurrence acted on, as the analyst reads it: the command line, else the target, else the program."""
+    text = summary.get("cmdline") or summary.get("target_path") or summary.get("target_address") or summary.get("exe")
+    return _clip(str(text or "").strip(), REPEAT_TARGET_LIMIT)
+
+
+def _repeat_absorb(summary: dict[str, Any], v: dict[str, Any]) -> dict[str, Any]:
+    """``summary`` of the grouped alert with ``v`` counted: ``occurrences``, the distinct targets (``repeat_targets``,
+    at most :data:`REPEAT_FOLD_TARGETS`, ``repeat_targets_omitted`` the others) and the ids it took."""
+    targets = [str(t) for t in summary.get("repeat_targets") or []] or [t for t in [_repeat_target(summary)] if t]
+    omitted = int(str(summary.get("repeat_targets_omitted") or "0") or 0)
+    target = _repeat_target(v["summary"])
+    if target and target not in targets:
+        if len(targets) < REPEAT_FOLD_TARGETS:
+            targets.append(target)
+        else:
+            omitted += 1
+    ids = [str(i) for i in summary.get("repeat_ids") or []]
+    if len(ids) < REPEAT_FOLD_IDS:
+        ids.append(str(v["external_id"]))
+    return {
+        **summary,
+        "occurrences": str(_occurrences({"summary": summary}) + _occurrences(v)),
+        "repeat_targets": targets,
+        "repeat_targets_omitted": str(omitted),
+        "repeat_ids": ids,
+        "repeat_window_s": str(int(REPEAT_FOLD_WINDOW.total_seconds())),
+    }
+
+
+def _fold_span(first: datetime, last: datetime, at: datetime) -> bool:
+    return max(last, at) - min(first, at) <= REPEAT_FOLD_WINDOW
+
+
+def _fold_repeats(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]]) -> list:
+    """Lab, 18/12/2026: the agent's automatic update ran 7 ``systemctl`` commands and each raised ``OEDR-LNX-0108`` and
+    ``OEDR-LNX-0114``: 14 alerts per host, 28 thousand per round on a fleet of 2 000. The same rule on the same device,
+    from the same parent process (:func:`_repeat_root`) and with the same disposition, within
+    :data:`REPEAT_FOLD_WINDOW` of the group's first occurrence, is ONE alert: ``occurrences`` counts, ``first_seen`` /
+    ``last_seen`` bound it, ``repeat_targets`` lists what each one acted on. The rows stay in the data lake (only the
+    alert is grouped).
+
+    What it never hides: an occurrence MORE severe than the alert it would join is its own alert (a new alert notifies,
+    exports and correlates; raising a stored alert in place would not), and later occurrences of that severity join it;
+    a closed or deleted alert never takes a new occurrence (unless it was closed by the same exception or the agent's
+    update as it arrived); the ``SENSOR-*``, malware, ransomware and response alerts are never grouped
+    (:func:`_repeat_foldable`). A redelivered occurrence (its id is the alert's or in ``repeat_ids``) counts once."""
+    foldable = sorted((v for v in values if _repeat_foldable(v)), key=lambda v: v["observed_at"])
+    if not foldable:
+        return values
+    db.execute(select(func.pg_advisory_xact_lock(REPEAT_FOLD_LOCK, func.hashtext(str(device_id)))))
+    since = foldable[0]["observed_at"] - REPEAT_FOLD_WINDOW
+    stored = db.scalars(
+        select(Alert)
+        .where(
+            Alert.tenant_id == tenant_id,
+            Alert.device_id == device_id,
+            Alert.source == "detection",
+            Alert.policy_id.in_(sorted({v["policy_id"] for v in foldable})),
+            Alert.first_seen >= since - REPEAT_FOLD_WINDOW,
+        )
+        .order_by(Alert.first_seen)
+        .limit(500)
+    ).all()
+    holders: dict[tuple[str, str, str], list[Any]] = {}
+    known: dict[str, Any] = {}  # external id (own or taken) -> the alert that holds it
+    for a in stored:
+        summary = a.summary or {}
+        known[a.external_id] = a
+        for taken in summary.get("repeat_ids") or []:
+            known.setdefault(str(taken), a)
+        auto_closed = _disposition({"summary": summary}) != "open"
+        if a.status not in CLOSED_STATUSES or auto_closed:
+            holders.setdefault(_repeat_key(a), []).append(a)
+    dropped: set[int] = set()
+    for v in foldable:
+        seen = known.get(str(v["external_id"]))
+        if seen is not None:
+            if isinstance(seen, dict) or seen.external_id != v["external_id"]:
+                dropped.add(id(v))  # already counted in a grouped alert: a redelivery
+            continue  # the alert itself again: the insert does nothing
+        key = _repeat_key(v)
+        holder = None
+        for h in reversed(holders.get(key, [])):
+            first, last, rank = (
+                (h["first_seen"], h["last_seen"], h["severity_rank"])
+                if isinstance(h, dict)
+                else (to_utc(h.first_seen), to_utc(h.last_seen), h.severity_rank)
+            )
+            if rank >= v["severity_rank"] and _fold_span(first, last, v["observed_at"]):
+                holder = h
+                break
+        if holder is None:
+            holders.setdefault(key, []).append(v)
+            known[str(v["external_id"])] = v
+            continue
+        dropped.add(id(v))
+        known[str(v["external_id"])] = holder
+        if isinstance(holder, dict):
+            holder["summary"] = _repeat_absorb(holder["summary"], v)
+            holder["first_seen"] = min(holder["first_seen"], v["first_seen"])
+            holder["last_seen"] = max(holder["last_seen"], v["last_seen"])
+        else:
+            holder.summary = _repeat_absorb(dict(holder.summary or {}), v)
+            holder.first_seen = min(to_utc(holder.first_seen), v["first_seen"])
+            holder.last_seen = max(to_utc(holder.last_seen), v["last_seen"])
+            holder.updated_at = utc_now()
+    if dropped:
+        log.info("alerts: %d repeated detection(s) of device %s grouped into their alert", len(dropped), device_id)
+    return [v for v in values if id(v) not in dropped]
+
+
+# -------------------------------------------------------------- the agent's own update (agents before 3.3.0-dev.981)
+
+# The rules the agent's installer trips when it restarts the agent's units during a promotion (lab, 18/12/2026:
+# ``systemctl restart sensor-responder.service``, ``stop sensor-fanotify.service``...). Agent 3.3.0-dev.981 drops them
+# at the source (``01_ebpf_sensor/agent_window.rs``: the trusted install window); older agents keep sending them.
+AGENT_UPDATE_RULES = frozenset({"OEDR-LNX-0108", "OEDR-LNX-0114"})
+# The installer's executable as the sensor names it (agent contract): the installed prefix, the previous prefix
+# during a promotion (the new sensor names the running installer after the renamed directory), and the package's.
+AGENT_INSTALLERS = frozenset(
+    {
+        "/opt/sensor-spl/bin/sensor-installer",
+        "/opt/sensor-spl.previous/bin/sensor-installer",
+        "/usr/lib/openedr-agent/sensor-installer",
+    }
+)
+# An update in progress, as the platform recorded it: at most this long after the "update now" it sent, the staged
+# version it saw announced, or before the new version it saw confirmed (the agent's install window lasts 15 min too).
+AGENT_UPDATE_WINDOW = timedelta(minutes=15)
+AGENT_UPDATE_ACTOR = "system:agent-update"
+AGENT_UPDATE_SUFFIX = " (autorizado: atualização do agente)"
+AGENT_UPDATE_RESOLUTION = "Autorizado: atualização do agente emitida pela plataforma ({evidence}; instalador {path})"
+AGENT_UPDATE_EVIDENCE = {
+    "update_now": "pedido \u201cAtualizar agora\u201d da console",
+    "pending_version": "versão publicada em instalação",
+    "version_confirmed": "nova versão publicada confirmada",
+}
+
+
+def agent_installer(summary: dict[str, Any]) -> str:
+    """The agent's installer in the process's ancestry (the parent, then the lineage the agent sent), else ``""``."""
+    for path in detection_exceptions.ancestors_of(summary):
+        if path in AGENT_INSTALLERS:
+            return path
+    return ""
+
+
+def _published(db: Session, version: str | None) -> bool:
+    """A version the platform offers (a stored, not withdrawn release): what the update client may install."""
+    if not version:
+        return False
+    found = db.execute(
+        select(AgentRelease.id).where(AgentRelease.version == version, AgentRelease.withdrawn_at.is_(None)).limit(1)
+    ).first()
+    return found is not None
+
+
+def agent_update_in_progress(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, at: datetime) -> str:
+    """Whether the platform has an update of the agent in progress on the device at ``at`` (the agent's clock, within
+    :data:`AUTH_SLACK`), and by which record: ``update_now`` (a "Atualizar agora" sent at most
+    :data:`AGENT_UPDATE_WINDOW` before), ``version_confirmed`` (the device reported a published version as installed at
+    most that long after), ``pending_version`` (the device announced a published version staged, in a report at most
+    that long away, and nothing defers it); ``""`` otherwise."""
+    lo, hi = at - AGENT_UPDATE_WINDOW, at + AUTH_SLACK
+    sent = func.coalesce(Action.delivered_at, Action.created_at)
+    order = db.execute(
+        select(Action.id)
+        .where(
+            Action.tenant_id == tenant_id,
+            Action.device_id == device_id,
+            Action.app_id == "CORE",
+            Action.kind == "UpdateNow",
+            Action.state.not_in(("requested", "rejected", "cancelled", "expired")),
+            sent >= lo,
+            sent <= hi,
+        )
+        .limit(1)
+    ).first()
+    if order is not None:
+        return "update_now"
+    # Read again (``populate_existing``): the gateway upserts the status with a core statement right before calling
+    # :func:`authorize_stored_agent_update`, and the session may still hold the row it loaded before that.
+    status = db.scalars(
+        select(DeviceUpdateStatus)
+        .where(DeviceUpdateStatus.device_id == device_id, DeviceUpdateStatus.tenant_id == tenant_id)
+        .execution_options(populate_existing=True)
+    ).first()
+    if status is None:
+        return ""
+    changed = to_utc(status.version_changed_at) if status.version_changed_at else None
+    if (
+        changed is not None
+        and at - AUTH_SLACK <= changed <= at + AGENT_UPDATE_WINDOW
+        and _published(db, status.installed_version)
+    ):
+        return "version_confirmed"
+    reported = to_utc(status.reported_at) if status.reported_at else None
+    if (
+        status.pending_version
+        and not status.product_deferred
+        and reported is not None
+        and abs(reported - at) <= AGENT_UPDATE_WINDOW
+        and _published(db, status.pending_version)
+    ):
+        return "pending_version"
+    return ""
+
+
+def _mark_agent_update(v: dict[str, Any], installer: str, evidence: str, now: datetime) -> None:
+    v["summary"] = {**v["summary"], "update_authorized": evidence, "update_installer": installer}
+    v["severity"], v["severity_rank"] = "informational", SEVERITY_RANK["informational"]
+    if not v["title"].endswith(AGENT_UPDATE_SUFFIX):
+        v["title"] = _clip(v["title"], 300 - len(AGENT_UPDATE_SUFFIX)) + AGENT_UPDATE_SUFFIX
+    v["status"], v["closed_at"] = "resolved", now
+    v["resolution"] = AGENT_UPDATE_RESOLUTION.format(evidence=AGENT_UPDATE_EVIDENCE[evidence], path=installer)
+
+
+def _authorize_agent_update(
+    db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]], now: datetime
+) -> int:
+    """The safety net for agents before 3.3.0-dev.981: an ``OEDR-LNX-0108``/``0114`` whose process descends from the
+    agent's installer (:data:`AGENT_INSTALLERS`) WHILE the platform has an update of the agent in progress on that
+    device (:func:`agent_update_in_progress`) is stored informational and resolved, the reason in ``resolution`` and
+    ``summary.update_authorized``. Any other rule, any other ancestry, or no update in progress: the normal alert (a
+    path is not an identity: root can create ``/opt/sensor-spl.previous``; the platform's own record of the update is
+    what bounds it to minutes). Returns how many."""
+    done = 0
+    for v in values:
+        if v["source"] != "detection" or v["policy_id"] not in AGENT_UPDATE_RULES:
+            continue
+        installer = agent_installer(v["summary"])
+        if not installer:
+            continue
+        evidence = agent_update_in_progress(db, tenant_id, device_id, v["observed_at"])
+        if evidence:
+            _mark_agent_update(v, installer, evidence, now)
+            done += 1
+    return done
+
+
+def authorize_stored_agent_update(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, now: datetime) -> int:
+    """The device just confirmed a new version: its ``OEDR-LNX-0108``/``0114`` alerts of the installer that arrived
+    first (within :data:`AGENT_UPDATE_WINDOW`) and are still new become what :func:`_authorize_agent_update` makes
+    them, with the change in their history (``system:agent-update``). Returns how many."""
+    rows = db.scalars(
+        select(Alert).where(
+            Alert.tenant_id == tenant_id,
+            Alert.device_id == device_id,
+            Alert.source == "detection",
+            Alert.policy_id.in_(sorted(AGENT_UPDATE_RULES)),
+            Alert.status == "new",
+            Alert.observed_at >= now - AGENT_UPDATE_WINDOW - AUTH_SLACK,
+            Alert.observed_at <= now + AUTH_SLACK,
+            Alert.summary["update_authorized"].astext.is_(None),
+        )
+    ).all()
+    done = 0
+    for alert in rows:
+        summary = dict(alert.summary or {})
+        installer = agent_installer(summary)
+        if not installer:
+            continue
+        evidence = agent_update_in_progress(db, tenant_id, device_id, to_utc(alert.observed_at))
+        if not evidence:
+            continue
+        v = {"summary": summary, "title": alert.title, "severity": alert.severity}
+        before = {"severity": alert.severity, "status": alert.status}
+        _mark_agent_update(v, installer, evidence, now)
+        alert.summary, alert.title = v["summary"], v["title"]
+        alert.severity, alert.severity_rank = v["severity"], v["severity_rank"]
+        alert.status, alert.closed_at, alert.resolution = v["status"], v["closed_at"], v["resolution"]
+        alert.updated_at = now
+        change = {
+            "update_authorized": evidence,
+            "severity": [before["severity"], alert.severity],
+            "status": [before["status"], alert.status],
+        }
+        db.add(AlertHistory(alert_id=alert.id, tenant_id=tenant_id, actor=AGENT_UPDATE_ACTOR, change=change))
+        done += 1
+    return done
+
+
 SHUTDOWN_MAX_EVENTS = 32  # stop events kept on a shutdown alert (a redelivery is recognised by its event id)
 _BAD_SIGNATURES = ("invalid", "key_mismatch")
 
@@ -3280,8 +3629,13 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
     values = _fold_chains(db, tenant_id, device_id, values)
     tamper = [v for v in values if _counted(v["policy_id"])]
     values = [v for v in values if not _counted(v["policy_id"])]
+    now = utc_now()
+    # The agent's installer restarting its units during an update the platform recorded (agents before 3.3.0-dev.981).
+    _authorize_agent_update(db, tenant_id, device_id, values, now)
     # Known-benign detections an administrator scoped (never the agent's own SENSOR-* alerts): stored, already closed.
-    detection_exceptions.apply(db, tenant_id, device_id, values, utc_now())
+    detection_exceptions.apply(db, tenant_id, device_id, values, now)
+    # A burst of the same rule from the same parent (7 ``systemctl`` of one script) is one alert with its count.
+    values = _fold_repeats(db, tenant_id, device_id, values)
     created = shutdowns + (_upsert_tamper(db, tamper) if tamper else 0)
     # PostgreSQL takes at most 65 535 bind parameters per statement; an agent batch can carry up to
     # 5 000 alerts (batch_items), and a refused statement would block that device's queue (R3-02).

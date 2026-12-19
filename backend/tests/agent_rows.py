@@ -118,7 +118,10 @@ def detection(
     user: str = "root",
     incident: str = "",
     ts: int | None = None,
+    ppid: str = "1",
 ) -> dict[str, Any]:
+    """``ppid``: the parent; detections of the same rule from the same parent within 10 minutes are one alert
+    (openedr/alerts.py ``_fold_repeats``), so separate alerts of one rule need separate parents."""
     t = ts or int(time.time())
     return item(
         "detections",
@@ -131,7 +134,7 @@ def detection(
             "mitre": mitre,
             "mitre_primary": mitre.split(",")[0],
             "pid": str(pid),
-            "ppid": "1",
+            "ppid": ppid,
             "uid": "0",
             "user": user,
             "exe": exe,
@@ -219,6 +222,8 @@ def av_event(
     sha256: str = "",
     path: str = "/tmp/eicar.com",
     ts: int | None = None,
+    quarantine_id: str = "q-1",
+    trigger: str = "on_access",
 ) -> dict[str, Any]:
     t = ts or int(time.time())
     return item(
@@ -228,14 +233,14 @@ def av_event(
             "schema": "1",
             "kind": kind,
             "correlation_id": "oa-1",
-            "quarantine_id": "q-1",
+            "quarantine_id": quarantine_id,
             "threat_name": threat,
             "threat_type": "test",
             "path": path,
             "sha256": sha256,
             "succeeded": succeeded,
             "result": "quarantined",
-            "trigger": "on_access",
+            "trigger": trigger,
             "event_ts": str(t),
             "received_ts": str(t),
             "sensor_boot_id": "18df7e55",

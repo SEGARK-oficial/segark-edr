@@ -49,7 +49,9 @@ def _org(api, gw, *, roles=("admin", "admin2", "viewer", "analyst", "responder")
 
 def _detection(api, gw, org, host="srv-del", seq=1, batch_id=1, device=None):
     device = device or enroll(gw, org["token"], hostname=host)
-    body, headers = feed_request(device, [agent_rows.detection(f"{host}-{seq}", seq, "critical")], batch_id=batch_id)
+    body, headers = feed_request(
+        device, [agent_rows.detection(f"{host}-{seq}", seq, "critical", ppid=str(100 + seq))], batch_id=batch_id
+    )
     r = gw.post(f"/devices/{device['device_id']}/feeds/scheduled_query", content=body, headers=headers)
     assert r.status_code == 202, r.text
     return device

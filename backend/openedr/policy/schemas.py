@@ -324,10 +324,14 @@ class CollectionExclusions(_Strict):
         return value
 
 
+# The agent's cap on each ``allowlists`` list (the compiler also appends the "Restaurar e permitir" hashes up to it).
+ALLOWLIST_MAX = 4096
+
+
 class Allowlists(_Strict):
     v: Literal[1] = 1
     onaccess_path_exclusions: list[str] = Field(default_factory=list, max_length=4096)
-    sha256_allow: list[str] = Field(default_factory=list, max_length=4096)
+    sha256_allow: list[str] = Field(default_factory=list, max_length=ALLOWLIST_MAX)
     path_allow: list[str] = Field(default_factory=list, max_length=4096)
     collection_exclusions: CollectionExclusions = Field(default_factory=CollectionExclusions)
 

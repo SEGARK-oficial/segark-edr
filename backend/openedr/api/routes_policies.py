@@ -46,6 +46,7 @@ from openedr.policy.compiler import (
     compile_tenant,
     control_reduced,
     desired_chunks,
+    device_allows,
     effective_breakdown,
     exec_gate_announced,
     exec_gate_effective,
@@ -58,6 +59,7 @@ from openedr.policy.compiler import (
     ransomguard_safe,
     resolve_loaded,
     sensor_configured,
+    with_hash_allows,
 )
 from openedr.policy.groups import device_type_of, ensure_static_groups, in_group
 from openedr.policy.schemas import PolicyContentError, normalise
@@ -1366,8 +1368,10 @@ def effective_policies(
     sendable = set(announced_kinds(device))
     rg_downgraded = ransomguard_downgraded(device, resolved)
     blocklist = load_blocklist(db, device.tenant_id)
-    wanted = desired_chunks(resolved, blocklist)
-    block_stats = blocklist_chunk(blocklist, resolved)[1]
+    hash_allows = device_allows(blocklist, device)
+    merged = with_hash_allows(resolved, hash_allows)  # what the device receives in allowlists and av_blocklist
+    wanted = desired_chunks(merged, blocklist)
+    block_stats = blocklist_chunk(blocklist, merged)[1]
     types = []
     for policy_type in TYPE_ORDER:
         r = resolved.get(policy_type)
@@ -1422,6 +1426,9 @@ def effective_policies(
         # exclusions policy allows the hash, and left out over 10 000 entries / 1 MiB (the oldest). Of those sent,
         # ``from_intel_feed`` came from the SEGARK global feed (its threat protection policy applies
         # ``intel_prevention``); ``intel_feed_excepted``: feed entries left out by the tenant's allow entries.
+        # "Restaurar e permitir" (docs/features/quarentena.md): hashes of the Reputação allow list that also travel
+        # in this device's signed allowlists.sha256_allow (their scope covers it), on top of its exclusions policy.
+        "hash_allows": list(hash_allows),
         "blocklist": {
             "entries": block_stats.entries,
             "excluded_by_allowlist": block_stats.excluded_by_allowlist,

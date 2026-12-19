@@ -286,7 +286,8 @@ HOUR = 3600
 
 
 def _long_detection(alert_id, ts, guid=G_LONG, pid=700):
-    row = ar.detection(alert_id, pid, exe="/usr/bin/bash", sha256=SHA, ts=ts)
+    # one rule per detection: the same rule from the same parent within 10 min would be one grouped alert
+    row = ar.detection(alert_id, pid, name=f"Shell {alert_id}", exe="/usr/bin/bash", sha256=SHA, ts=ts)
     row["columns"].update(process_guid=guid, parent_guid=G_OLDP, context_source="engine")
     return row
 

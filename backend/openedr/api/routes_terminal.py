@@ -10,30 +10,41 @@ helpers. Owner: Live Response team (docs/features/live-response.md).
   only names from the host's local allowlist, and the platform has no catalog of them);
   ``GET /api/devices/{id}/quarantine``: the vault inventory derived from ``av_events``.
   ``GET /api/quarantine``: the tenant's files that went through a vault in the window, with their state.
+* ``POST /api/devices/{id}/quarantine/{quarantine_id}/allow`` ("Restaurar e permitir", docs/features/quarentena.md):
+  the file's SHA-256 goes to the Reputação allow list (score 100) with a scope (the device, its static group or the
+  tenant), the reason as comment and an optional expiry, and into the signed ``allowlists.sha256_allow`` of every
+  device of the scope (``policy_allow``, merged by the compiler). The agent's vault rescan then releases the file by
+  itself (trigger ``rescan_allowlist``): no ``QuarantineRestore`` is sent, so the file never comes back before the
+  policy that allows it. Same role and four eyes as the restore (responder; a second, independent administrator
+  approves it on the Reputação page when the tenant requires one). Linux agents that announce ``allowlists`` only.
 """
 
 import base64
 import json
 import re
 import uuid
-from collections.abc import Iterator
-from datetime import timedelta
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import PurePosixPath
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from openedr import audit, quarantine, second_approval, terminal
+from openedr import audit, quarantine, reputation, second_approval, terminal
 from openedr.actions import catalog_view, notify_signer, require_supported, validate_payload
 from openedr.api.routes_admin import page
 from openedr.api.routes_devices import presence, tenant_device
+from openedr.api.routes_reputation import expire_entry
 from openedr.api.security import Principal, current_principal, require_role
 from openedr.db import get_db, session_scope
 from openedr.http import ApiError, client_ip
 from openedr.models import (
+    LIVE_HASH_STATES,
     Action,
     ActionEvent,
     ActionState,
@@ -41,10 +52,15 @@ from openedr.models import (
     Device,
     DevicePresence,
     DeviceState,
+    HashListEntry,
+    Role,
     TerminalSession,
     TerminalTranscript,
     User,
 )
+from openedr.policy.compiler import announced_kinds, compile_tenant
+from openedr.policy.groups import dynamic_rules
+from openedr.policy.schemas import no_control
 from openedr.settings import get_settings
 from openedr.timeutil import iso, utc_now
 
@@ -504,6 +520,69 @@ def transcript(
 # ---------------------------------------------------------------------------- quarantine
 
 
+def _device_quarantine_actions(db: Session, tenant_id: uuid.UUID, device: Device) -> list[Action]:
+    return list(
+        db.execute(
+            select(Action).where(
+                Action.tenant_id == tenant_id,
+                Action.device_id == device.id,
+                Action.app_id == "AV",
+                Action.kind.in_(quarantine.KINDS),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def _mark_allows(
+    db: Session, tenant_id: uuid.UUID, items: list[dict[str, Any]], device_of: Callable[[dict[str, Any]], Device | None]
+) -> None:
+    """``allow`` on each item: the live "Restaurar e permitir" entry of its SHA-256 that covers its device (pending
+    approval, or active while the agent has not released the file yet), else null."""
+    hashes = {i["sha256"] for i in items if i.get("sha256")}
+    entries = []
+    if hashes:
+        now = utc_now()
+        entries = [
+            e
+            for e in db.execute(
+                select(HashListEntry).where(
+                    HashListEntry.tenant_id == tenant_id,
+                    HashListEntry.list == "allow",
+                    HashListEntry.state.in_(LIVE_HASH_STATES),
+                    HashListEntry.policy_allow.is_(True),
+                    HashListEntry.sha256.in_(hashes),
+                )
+            ).scalars()
+            if not reputation.expired(e, now)
+        ]
+    groups = dynamic_rules(db, tenant_id) if any(e.scope == "group" for e in entries) else {}
+    for i in items:
+        dev = device_of(i)
+        found = next(
+            (
+                e
+                for e in entries
+                if dev is not None
+                and e.sha256 == i.get("sha256")
+                and reputation.covers(e.scope, e.scope_target, dev, groups)
+            ),
+            None,
+        )
+        i["allow"] = (
+            None
+            if found is None
+            else {
+                "id": str(found.id),
+                "state": found.state,
+                "scope": found.scope,
+                "scope_target": found.scope_target,
+                "expires_at": iso(found.expires_at),
+            }
+        )
+
+
 @router.get("/devices/{device_id}/quarantine")
 def device_quarantine(
     device_id: uuid.UUID,
@@ -514,20 +593,165 @@ def device_quarantine(
     if not 1 <= days <= 365:
         raise ApiError(400, "invalid_request", "days must be 1..365")
     device = tenant_device(db, principal, device_id)
-    actions = list(
-        db.execute(
-            select(Action).where(
-                Action.tenant_id == principal.tenant_id,
-                Action.device_id == device.id,
-                Action.app_id == "AV",
-                Action.kind.in_(quarantine.KINDS),
-            )
-        )
-        .scalars()
-        .all()
-    )
+    actions = _device_quarantine_actions(db, principal.tenant_id, device)
     states, truncated = quarantine.vault_states(str(principal.tenant_id), str(device.id), days)
-    return quarantine.build(states, actions, days, truncated)
+    inventory = quarantine.build(states, actions, days, truncated)
+    _mark_allows(db, principal.tenant_id, inventory["items"], lambda _item: device)
+    return inventory
+
+
+_QID = re.compile(r"^[\x21-\x7e]{1,128}$")  # QuarantinePayload's token: 1 to 128 printable ASCII characters
+
+
+class QuarantineAllowCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scope: Literal["device", "group", "tenant"]
+    expires_at: datetime | None = None
+    # The comment of the Reputação entry (256 characters at most) and the audit's reason.
+    reason: str = Field(min_length=4, max_length=256)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        v = value.strip()
+        if len(v) < 4 or not no_control(v):
+            raise ValueError("reason: 4 to 256 characters, no control characters")
+        return v
+
+    @field_validator("expires_at")
+    @classmethod
+    def _expires(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        v = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        if v <= utc_now():
+            raise ValueError("expires_at must be in the future")
+        return v
+
+
+def _file_name(path: str) -> str | None:
+    """The Reputação entry's name: the file's base name, as the agent reported it (without control characters)."""
+    name = "".join(c for c in PurePosixPath(path or "").name if no_control(c)).strip()[:128]
+    return name or None
+
+
+@router.post("/devices/{device_id}/quarantine/{quarantine_id}/allow", status_code=201)
+def allow_quarantined(
+    device_id: uuid.UUID,
+    quarantine_id: str,
+    body: QuarantineAllowCreate,
+    request: Request,
+    principal: Principal = Depends(require_role("responder")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Restaurar e permitir: allow the SHA-256 of a file in this device's vault in a scope (see the module)."""
+    if not _QID.match(quarantine_id):
+        raise ApiError(400, "invalid_request", "quarantine_id: 1 to 128 printable ASCII characters")
+    if body.scope == "tenant" and not principal.has_role(Role.ADMIN):
+        # The whole organization stops detecting the file: an administrator decides that, even without the second
+        # administrator (a responder allows it on the device or its group).
+        raise ApiError(403, "forbidden", "allowing a file for the whole organization needs the admin role")
+    tid = principal.tenant_id
+    device = tenant_device(db, principal, device_id, lock=True)
+    if device.state != DeviceState.ACTIVE.value:
+        raise ApiError(409, "invalid_state", f"device is {device.state}")
+    if device.os == "windows":
+        # The Windows agent receives allowlists but applies sha256_allow only to its PE ML alerts: its scans would
+        # quarantine the file again (segark-edr-agent crates/windows/13_cloud_agent/policy.rs).
+        raise ApiError(
+            409,
+            "allow_unsupported",
+            "the Windows agent does not apply allowlists.sha256_allow to its scans yet: restore the file only",
+        )
+    if "allowlists" not in announced_kinds(device):
+        raise ApiError(409, "allow_unsupported", "the device's agent does not announce the allowlists policy chunk")
+    states, _ = quarantine.vault_states(str(tid), str(device.id), 365, quarantine_id)
+    inventory = quarantine.build(states, _device_quarantine_actions(db, tid, device), 365)
+    item = next((i for i in inventory["items"] if i["quarantine_id"] == quarantine_id), None)
+    if item is None:
+        raise ApiError(404, "not_found", "no file with this quarantine id in the device's vault")
+    if item["pending_action"] is not None:
+        raise ApiError(409, "invalid_state", "a restore or delete of this file is already in progress")
+    sha = str(item.get("sha256") or "").lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise ApiError(409, "no_sha256", "the agent did not report the file's SHA-256: it cannot be allowed by hash")
+    target: str | None = None
+    if body.scope == "device":
+        target = str(device.id)
+    elif body.scope == "group":
+        if not device.group_name:
+            raise ApiError(409, "invalid_scope", "the device is in no static group")
+        target = device.group_name
+    # One writer per (tenant, hash), as on the Reputação page: the partial unique index would refuse the second anyway.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"openedr-hash:{tid}:{sha}"})
+    now = utc_now()
+    existing = reputation.live_entry(db, tid, sha)
+    block_left = False
+    if existing is not None and reputation.expired(existing, now):
+        block_left = expire_entry(db, existing, now)
+        existing = None
+    if existing is not None:
+        if existing.list == "block":
+            raise ApiError(409, "hash_blocked", "the hash is in the block list; remove that entry first")
+        pending = " (waiting for approval)" if existing.state == "pending_approval" else ""
+        raise ApiError(
+            409,
+            "already_allowed",
+            f"the hash is already in the allow list{pending}, scope {existing.scope}; see the Reputação page",
+        )
+    wait = second_approval.required(db, tid)
+    entry = HashListEntry(
+        tenant_id=tid,
+        sha256=sha,
+        list="allow",
+        score=reputation.DEFAULT_SCORE["allow"],
+        name=_file_name(item.get("path", "")),
+        comment=body.reason,
+        state="pending_approval" if wait else "active",
+        expires_at=body.expires_at,
+        created_by=principal.user.id,
+        created_at=now,
+        updated_at=now,
+        scope=body.scope,
+        scope_target=target,
+        policy_allow=True,
+        quarantine_id=quarantine_id,
+        source_device_id=device.id,
+    )
+    db.add(entry)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ApiError(409, "already_allowed", "the hash is already in a list") from exc
+    changed = compile_tenant(db, tid) if entry.state == "active" or block_left else 0
+    audit.record(
+        db,
+        action="quarantine.allow",
+        actor_type="user",
+        actor_id=str(principal.user.id),
+        tenant_id=tid,
+        target_type="hash_list_entry",
+        target_id=str(entry.id),
+        ip=client_ip(request),
+        detail={
+            "sha256": sha,
+            "list": "allow",
+            "scope": entry.scope,
+            "scope_target": entry.scope_target,
+            "expires_at": iso(entry.expires_at),
+            "quarantine_id": quarantine_id,
+            "device": str(device.id),
+            "path": item.get("path", ""),
+            "threat_name": item.get("threat_name", ""),
+            "comment": entry.comment,
+            "state": entry.state,
+            "devices_changed": changed,
+        },
+    )
+    db.commit()
+    view = reputation.entry_view(entry, reputation.entry_names(db, [entry]))
+    return {**view, "devices_changed": changed, "approval_required": entry.state == "pending_approval"}
 
 
 @router.get("/quarantine")
@@ -561,12 +785,11 @@ def fleet_quarantine(
     )
     devices = {st["device_id"] for st in states}
     dev_ids = [uuid.UUID(d) for d in devices]
-    hostnames = {
-        str(i): h
-        for i, h in db.execute(
-            select(Device.id, Device.hostname).where(Device.tenant_id == tid, Device.id.in_(dev_ids))
-        )
+    rows = {
+        str(d.id): d
+        for d in db.execute(select(Device).where(Device.tenant_id == tid, Device.id.in_(dev_ids))).scalars()
     }
+    hostnames = {i: d.hostname for i, d in rows.items()}
     actions = list(
         db.execute(
             select(Action).where(
@@ -604,6 +827,7 @@ def fleet_quarantine(
     if needle := q.strip().lower():
         fields = ("path", "threat_name", "sha256", "quarantine_id", "hostname")
         items = [i for i in items if any(needle in str(i[f]).lower() for f in fields)]
+    _mark_allows(db, tid, items[offset : offset + limit], lambda i: rows.get(i["device_id"]))
     return {
         "items": items[offset : offset + limit],
         "total": len(items),

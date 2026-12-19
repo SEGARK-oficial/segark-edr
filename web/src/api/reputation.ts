@@ -38,6 +38,16 @@ export interface HashEntry {
   reject_reason: string | null;
   removed_by: UserRef | null;
   removed_at: string | null;
+  /** Where an allow entry applies ("Restaurar e permitir" chooses it; the page adds `tenant` entries). */
+  scope?: 'tenant' | 'group' | 'device';
+  /** The group's name or the device's id (null for `tenant`). */
+  scope_target?: string | null;
+  scope_hostname?: string | null;
+  /** Also in the signed exclusions (allowlists.sha256_allow) of the devices of the scope, not only the cloud lookup. */
+  policy_allow?: boolean;
+  /** The quarantined file it came from. */
+  quarantine_id?: string | null;
+  source_device_id?: string | null;
 }
 
 export interface HashEntryChange extends HashEntry {

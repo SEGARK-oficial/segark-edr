@@ -342,7 +342,7 @@ def _strip_literals_and_comments(sql: str) -> str:
 
 
 _CTE_RE = re.compile(
-    r"(?:\bwith\b(?:\s+recursive)?|,)\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\([^)]*\))?\s+as\s*"
+    r"(?:\bwith\b(?:\s+recursive)?|,)\s*([A-Za-z_][A-Za-z0-9_]*)(?:\s*\([^)]*\))?\s+as\s*"
     r"(?:not\s+materialized\s*|materialized\s*)?\(",
     re.I,
 )
