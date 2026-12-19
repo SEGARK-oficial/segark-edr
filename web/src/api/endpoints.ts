@@ -33,6 +33,7 @@ import type {
   SearchSchema,
   Tenant,
   TimelineBucket,
+  DeviceActivityItem,
   UpdateCatalog,
   UpdatePackage,
   User,
@@ -86,6 +87,9 @@ export const devicesApi = {
     api.get<DevicePolicy>(`/api/devices/${seg(id)}/policy`, undefined, signal),
   timeline: (id: string, query: { from?: string; to?: string; bucket?: string }, signal?: AbortSignal) =>
     api.get<{ buckets: TimelineBucket[] }>(`/api/devices/${seg(id)}/timeline`, query, signal),
+  /** The agent's lifecycle notices (install window, stops the platform confirmed), newest first: not alerts. */
+  activity: (id: string, query: { limit?: number; cursor?: string; kind?: 'install_window' | 'authorized_stop' } = {}, signal?: AbortSignal) =>
+    api.get<CursorList<DeviceActivityItem>>(`/api/devices/${seg(id)}/activity`, query, signal),
   processTree: (id: string, query: { pid?: string; guid?: string; alert_id?: string; at?: string }, signal?: AbortSignal) =>
     api.get<ProcessTree>(`/api/devices/${seg(id)}/process-tree`, query, signal),
   /** The containers seen on the host (last `days`) with their network isolation state. */

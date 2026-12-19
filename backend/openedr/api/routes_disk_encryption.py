@@ -46,6 +46,11 @@ _NO_ERROR = ("", "false", "0")
 # agente criptografia-disco.md §3.2: o ``error`` não é falha. Agentes até 3.3.0-dev.962 mandavam nele o HRESULT do
 # WMI (ex.: ``0x8004100e``, namespace inexistente) e o host aparecia com problema.
 UNSUPPORTED_CAPABILITIES = frozenset({"server_feature_missing", "edition_unsupported"})
+# Motivos (``reason``/``blocked`` do volume) com que o agente Windows não arma o volume do sistema por causa da
+# configuração de boot (contrato do agente criptografia-disco.md §3.3.1): ``boot_config_locate`` (a BCD acha o
+# Windows por ``locate``; ``bcdboot C:\Windows`` resolve) e ``boot_config_unknown`` (BCD não confirmada). O host fica
+# desprotegido até o operador agir, então pede atenção. ``bootDetail`` do volume diz o que a leitura achou.
+BOOT_CONFIG_PREFIX = "boot_config_"
 
 StateFilter = Literal["protected", "pending", "unprotected", "not_supported", "not_reported", "attention"]
 
@@ -85,6 +90,17 @@ def _error(value: Any) -> str | None:
     return None if text in _NO_ERROR else text
 
 
+def boot_block(volume: Any) -> str | None:
+    """O ``boot_config_*`` (``reason`` ou ``blocked``) de um volume do sistema; ``None`` nos outros casos. Pura."""
+    if not isinstance(volume, dict) or _text(volume.get("kind")).lower() != "os":
+        return None
+    for key in ("reason", "blocked"):
+        text = _text(volume.get(key)).lower()
+        if text.startswith(BOOT_CONFIG_PREFIX):
+            return text
+    return None
+
+
 @dataclass(frozen=True)
 class Posture:
     state: str  # protected | pending | unprotected | not_supported | not_reported
@@ -103,7 +119,9 @@ def posture(raw: Any, reported: bool = True) -> Posture:
     * ``attention`` (independe do estado; sem elemento não há razão): ``error`` (salvo ``capability`` de ausência
       esperada, ``UNSUPPORTED_CAPABILITIES``), ``policyError``,
       ``escrowVerify == "error"``, volume com ``protection == "on"`` e ``escrowed`` falso, ``stale`` verdadeiro ou
-      ``tamper`` presente, ``rebootPending`` verdadeiro. ``escrowed`` ausente não conta (o Linux não o manda).
+      ``tamper`` presente, ``rebootPending`` verdadeiro, volume do sistema com ``reason``/``blocked`` em
+      ``boot_config_*`` (o motivo vai como está: ``boot_config_locate`` ou ``boot_config_unknown``). ``escrowed``
+      ausente não conta (o Linux não o manda).
     """
     if not reported or not isinstance(raw, dict):
         return Posture("not_reported", False)
@@ -123,6 +141,10 @@ def posture(raw: Any, reported: bool = True) -> Posture:
         for v in volumes
     ):
         reasons.append("escrow_missing")
+    if isinstance(volumes, list):
+        for b in (boot_block(v) for v in volumes):
+            if b and b not in reasons:
+                reasons.append(b)
     if _flag(raw.get("stale")) is True:
         reasons.append("stale")
     if _error(raw.get("tamper")):
@@ -149,6 +171,11 @@ def _volume(v: Any) -> dict[str, Any] | None:
         "conversion": _text(v.get("conversion")) or None,
         "percent": _num(v.get("percent")),
         "escrowed": _flag(v.get("escrowed")),
+        # Por que o agente não age no volume (ex.: ``boot_config_unknown``) e, com ``boot_config_*``, o que a
+        # leitura da BCD achou (``bootDetail``, agente 3.3.0-dev.982+).
+        "reason": _text(v.get("reason")) or None,
+        "blocked": _text(v.get("blocked")) or None,
+        "boot_detail": _text(v.get("bootDetail")) or None,
     }
 
 

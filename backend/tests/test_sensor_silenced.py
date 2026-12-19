@@ -22,6 +22,7 @@ from openedr.models import (
     AlertNote,
     AuditEvent,
     Device,
+    DeviceActivity,
     DeviceIdentity,
     DeviceUpdateStatus,
     MaintenanceToken,
@@ -316,6 +317,30 @@ def test_a_return_with_an_unauthorized_stop_keeps_the_alert_open_and_raises_it()
     with session_scope() as db:
         [body] = db.execute(select(AlertNote.body).where(AlertNote.alert_id == alert.id)).scalars()
     assert "NÃO autorizada" in body and "continua aberto" in body
+
+
+def test_a_return_after_a_published_update_lists_its_stops_from_the_device_activity():
+    """The confirmed stops of an update are the device's activity, not alerts (lab 19/12/2026): the silence's
+    conclusion still reports them, never as evidence, and resolves the episode."""
+    tenant = make_tenant()
+    device = _device(tenant, 15 * MIN, "srv-update")
+    _run(tenant)
+    [alert] = _silenced_alerts(device)
+    with session_scope() as db:
+        db.add(DeviceUpdateStatus(device_id=device, tenant_id=tenant, pending_version="3.2.0", update_now="pending"))
+    stopped = int((utc_now() - 14 * MIN).timestamp())
+    _ingest(tenant, device, [_promote("ru-1", stopped)])
+    assert "ru-1" not in _stored(device) and "ru-1" in _activity(device)
+    _talk(device)
+    _run(tenant)
+    _run(tenant, utc_now() + timedelta(seconds=get_settings().silence_return_grace_s + 5))
+    [alert] = _silenced_alerts(device)
+    assert alert.status == "resolved" and alert.summary["outcome"] == "returned_clean"
+    [reported] = alert.summary["reported"]
+    assert (reported["policy_id"], reported["evidence"], reported["activity"]) == ("SENSOR-STOPPING", "false", "true")
+    with session_scope() as db:
+        [body] = db.execute(select(AlertNote.body).where(AlertNote.alert_id == alert.id)).scalars()
+    assert "Parada autorizada do agente: agentd" in body and "[autorizada]" in body
 
 
 def test_an_alert_under_analysis_only_gets_the_note():
@@ -651,6 +676,15 @@ def _stored(device: uuid.UUID) -> dict[str, Alert]:
         return {a.event_id: a for a in rows}
 
 
+def _activity(device: uuid.UUID) -> dict[str, DeviceActivity]:
+    """The device's lifecycle notices (openedr/device_activity.py), by agent event id."""
+    with session_scope() as db:
+        rows = db.execute(select(DeviceActivity).where(DeviceActivity.device_id == device)).scalars().all()
+        for a in rows:
+            db.expunge(a)
+        return {a.event_id: a for a in rows}
+
+
 def test_the_device_signature_is_checked_against_the_registered_key():
     tenant = make_tenant()
     device = _device(tenant, MIN, "signed")
@@ -703,8 +737,10 @@ def test_an_authorized_stop_is_informational_only_when_the_platform_confirms_it(
             )
         )
     _ingest(tenant, device, [_signed_stop("au-2", at + 700, key, **token)])
-    a = _stored(device)["au-2"]
-    assert (a.severity, a.summary["authorization_check"]) == ("informational", "platform_token")
+    # Confirmed by the platform: the device's activity, not an alert (lab 19/12/2026).
+    assert "au-2" not in _stored(device)
+    a = _activity(device)["au-2"]
+    assert (a.kind, a.summary["authorization_check"]) == ("authorized_stop", "platform_token")
     assert a.title == "Parada autorizada do agente: agentd por systemctl (janela de manutenção emitida pela console)"
     # A bad signature is never confirmed, window or not.
     bad = _signed_stop("au-3", at + 1300, Ed25519PrivateKey.generate(), **token)
@@ -722,8 +758,8 @@ def test_an_installer_update_stop_matches_an_update_the_platform_published():
     with session_scope() as db:
         db.add(DeviceUpdateStatus(device_id=device, tenant_id=tenant, pending_version="3.2.0", update_now="pending"))
     _ingest(tenant, device, [_signed_stop("up-2", at + 700, None, **installer)])
-    a = _stored(device)["up-2"]
-    assert (a.severity, a.summary["authorization_check"]) == ("informational", "platform_update")
+    assert "up-2" not in _stored(device)
+    assert _activity(device)["up-2"].summary["authorization_check"] == "platform_update"
 
 
 def test_a_linux_maintenance_token_opens_the_window_the_silence_job_honours(api):
@@ -834,12 +870,23 @@ def test_a_self_update_stop_is_confirmed_by_the_version_change_whichever_arrives
     assert (a.severity, a.summary["authorization_check"]) == ("informational", "platform_update")
     assert a.title.startswith("Parada autorizada do agente: agentd")
     assert a.title.endswith("(atualização publicada pela plataforma)")
+    # Now a lifecycle notice: on the device's activity (linked to the alert) and the alert resolved with the reason.
+    assert a.status == "resolved" and a.closed_at is not None
+    assert a.resolution == (
+        "Resolvido automaticamente: parada autorizada confirmada pela plataforma (atualização publicada), registrada "
+        "na atividade do dispositivo."
+    )
+    notice = _activity(device)["pr-1"]
+    assert (notice.kind, notice.alert_id, notice.title) == ("authorized_stop", a.id, a.title)
     with session_scope() as db:
         history = db.execute(select(AlertHistory).where(AlertHistory.alert_id == a.id)).scalars().all()
         assert [h.actor for h in history] == ["system:update-confirmation"]
-    # The status came first: the next stop of the same update is confirmed as it arrives.
+        assert history[0].change["status"] == ["new", "resolved"]
+        assert history[0].change["moved_to"] == "device_activity"
+    # The status came first: the next stop of the same update is confirmed as it arrives, and is no alert at all.
     _ingest(tenant, device, [_promote("pr-2", at + 700)])
-    assert _stored(device)["pr-2"].summary["authorization_check"] == "platform_update"
+    assert "pr-2" not in _stored(device)
+    assert _activity(device)["pr-2"].summary["authorization_check"] == "platform_update"
     # Far from the version change: not vouched for.
     _ingest(tenant, device, [_promote("pr-3", at - 4 * 3600)])
     assert _stored(device)["pr-3"].summary["authorization_check"] == "unverified"
@@ -947,7 +994,9 @@ def test_self_protection_alerts_right_after_a_published_update_say_so():
         db.add(DeviceUpdateStatus(device_id=device, tenant_id=tenant, pending_version="3.2.0", update_now="pending"))
     at = int(utc_now().timestamp()) - 3600
     _ingest(tenant, device, [_promote("st-1", at)])
-    assert _stored(device)["st-1"].summary["authorization_check"] == "platform_update"
+    # The confirmed stop is the device's activity, and it still anchors the settling window of the update.
+    assert "st-1" not in _stored(device)
+    assert _activity(device)["st-1"].summary["authorization_check"] == "platform_update"
     blocked = _tamper_row("st-2", at + 82, "SENSOR-TAMPER-BLOCKED")
     blocked["columns"]["details"] = "acao=negada operacao=unlink alvo=/opt/sensor-spl/x pid=52520"
     _ingest(tenant, device, [blocked, _down_row("st-3", at + 160), _death_row("st-4", at + 459, "died_signal")])

@@ -396,6 +396,36 @@ export interface TimelineBucket {
   count: number;
 }
 
+/** An agent lifecycle notice on the device (`device_activity`): the authorized install window or a stop the
+ *  platform confirmed. The device's activity, not an alert (lab 19/12/2026). */
+export interface DeviceActivityItem {
+  id: string;
+  device_id: string;
+  kind: 'install_window' | 'authorized_stop';
+  policy_id: string;
+  title: string;
+  observed_at: string;
+  created_at: string;
+  source: string;
+  external_id: string;
+  event_id: string;
+  /** The alert it came from (stored before the change, or a stop confirmed only after it was stored). */
+  alert_id: string | null;
+  details: string;
+  window?: {
+    state?: string;
+    reason?: string;
+    installer_pid?: string;
+    operation?: string;
+    version?: string;
+    unit?: string;
+    until?: string;
+  };
+  /** Install window: the platform's record of an agent update in progress then ('' = none). */
+  update_in_progress?: string;
+  stop?: Record<string, string>;
+}
+
 export type ProcessInfo = Record<string, unknown>;
 
 export interface ProcessTree {

@@ -27,6 +27,7 @@ One file per feature of the platform.
 - [Usuário logado no dispositivo: último usuário e contas vistas, da telemetria de sessão (`device_user`, `GET /api/devices/{id}/users`)](device-users.md)
 - [RansomGuard: chunk `ransomguard`, alertas `ransomware_*`, rollback e liberação (contrato ransomguard do agente)](ransomguard.md)
 - [Sensor silenciado: dead-man's switch `SENSOR-SILENCED`, parada não autorizada e `SENSOR-TAMPER-*` (adulteração do agente)](sensor-silenciado.md)
+- [Atividade do agente: janela de instalação e paradas autorizadas confirmadas vão para a atividade do dispositivo, não para a fila de detecções (`device_activity`, `GET /api/devices/{id}/activity`)](atividade-do-agente.md)
 - [Alertas agrupados: uma rajada da mesma regra e do mesmo pai vira um alerta com contagem e alvos; os `systemctl` do instalador durante a atualização do agente chegam autorizados](alertas-agrupados.md)
 - [Motor comportamental em modo sombra: chunk `behavior`, observações `behavior_observation` (nunca alerta), `behavior_chain`, contagem por regra](motor-comportamental.md)
 - [Casos automáticos e causa raiz: alertas correlacionados por processo, sessão, executável, hash e endereço num caso só, com o motivo de cada vínculo; entrada, origem do executável e cadeia até a detecção](casos-automaticos.md)

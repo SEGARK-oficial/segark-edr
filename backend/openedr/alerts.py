@@ -67,6 +67,14 @@
   device (an "update now" sent, a published version announced or confirmed, :func:`agent_update_in_progress`) is
   stored informational and resolved with the reason (``summary.update_authorized``); when the new version is
   confirmed after the alerts, they are relabelled (:func:`authorize_stored_agent_update`, ``system:agent-update``).
+* Lifecycle notices are the device's activity, not alerts (lab 19/12/2026: 7 informational alerts per host per agent
+  update; openedr/device_activity.py, :func:`lifecycle_kind`): the install window opened/closed
+  (``SENSOR-INSTALL-WINDOW`` informational, ``estado=aberta|fechada``) and a ``SENSOR-STOPPING`` with
+  ``authorized=true`` the platform confirmed (``platform_update``/``platform_token``) go to ``device_activity`` and
+  create no alert. They still anchor the settling window of a published update. A stop the platform confirms only
+  after it was stored (:func:`confirm_update_stops`) gets its activity row and, while ``new``, is resolved with the
+  reason. Unauthorized, host-only ("autorizada localmente"), host-shutdown and badly signed stops, the sensor down,
+  every ``SENSOR-TAMPER-*`` and a window in any other state stay alerts with their severity.
 * Detect-only detections (W3.7): a cloud-only verdict on a system path (``/usr``, ``/bin``, ``/sbin``,
   ``/lib*``, ``/boot``, ``/etc``) or with the breaker open. The sensor runs no killing policy and the
   on-access neither blocks nor quarantines; ``details`` says ``detectOnly=true``. The alert says so
@@ -156,7 +164,7 @@ from sqlalchemy import Integer, String, and_, case, cast, func, literal_column, 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from openedr import attack, audit, auto_cases, detection_exceptions
+from openedr import attack, audit, auto_cases, detection_exceptions, device_activity
 from openedr import behavior as behavior_rules
 from openedr.metrics import ALERTS_CREATED
 from openedr.models import (
@@ -168,6 +176,7 @@ from openedr.models import (
     Alert,
     AlertHistory,
     Device,
+    DeviceActivity,
     DeviceIdentity,
     DeviceUpdateStatus,
     MaintenanceToken,
@@ -299,6 +308,20 @@ AFTER_UPDATE_SUFFIX = " (logo após atualização publicada)"
 AFTER_UPDATE_ACTOR = "system:update-settle"
 UNVERIFIED_STOP_TITLE = "Parada autorizada localmente (não verificada pela plataforma)"
 CONFIRMED_STOP_TITLE = "Parada autorizada do agente"
+# The agent's authorized install window (17_sensor_wire/install_window.rs): it sends the opening and the closing as
+# informational notices (a refused request is only logged on the host).
+SENSOR_INSTALL_WINDOW = "SENSOR-INSTALL-WINDOW"
+INSTALL_WINDOW_STATES = ("aberta", "fechada")
+# Lifecycle notices (lab 19/12/2026, openedr/device_activity.py): the device's activity, never an alert. A stop the
+# platform confirms only after it was stored as an alert is resolved with this reason.
+LIFECYCLE_RESOLUTION = (
+    "Resolvido automaticamente: parada autorizada confirmada pela plataforma ({check}), registrada na atividade do "
+    "dispositivo."
+)
+LIFECYCLE_CHECK_LABEL = {
+    "platform_update": "atualização publicada",
+    "platform_token": "janela de manutenção emitida pela console",
+}
 # The installer's own kinds of authorization for an update of the agent (contract §18.2): ``promote`` is what the
 # self-update writes, ``update`` an operator-driven upgrade, ``repair`` a reinstall of the same version.
 UPDATE_AUTH_KINDS = ("update", "promote", "repair")
@@ -2857,6 +2880,7 @@ def confirm_update_stops(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID
         .all()
     )
     done = 0
+    activity: list[dict[str, Any]] = []
     for alert in rows:
         if alert.summary.get("device_signature") in ("invalid", "key_mismatch"):
             continue
@@ -2865,9 +2889,19 @@ def confirm_update_stops(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID
         alert.severity, alert.severity_rank = "informational", SEVERITY_RANK["informational"]
         alert.title = _confirmed_title(alert.policy_id, alert.title, "platform_update")
         alert.updated_at = now
-        change = {"confirmed": "platform_update", "severity": [before["severity"], alert.severity]}
+        change: dict[str, Any] = {"confirmed": "platform_update", "severity": [before["severity"], alert.severity]}
+        kind = lifecycle_kind(alert.policy_id, alert.severity, alert.summary)
+        if kind:
+            # Now a lifecycle notice: the device's activity, and the alert (kept for its history) leaves the queue.
+            activity.append(device_activity.from_alert(alert, kind))
+            change["moved_to"] = "device_activity"
+            if alert.status == "new":
+                change["status"] = [alert.status, "resolved"]
+                alert.status, alert.closed_at, alert.closed_by = "resolved", now, None
+                alert.resolution = LIFECYCLE_RESOLUTION.format(check=LIFECYCLE_CHECK_LABEL["platform_update"])
         db.add(AlertHistory(alert_id=alert.id, tenant_id=tenant_id, actor=CONFIRM_ACTOR, change=change))
         done += 1
+    device_activity.record(db, activity)
     anchors = [a.observed_at for a in rows if a.policy_id == SENSOR_STOPPING and _is_update_stop(a.summary)]
     _label_stored_after_update(db, tenant_id, device_id, anchors, now)
     # The installer's own ``systemctl`` alerts of this update, when they arrived before the new version (older agents).
@@ -2906,6 +2940,71 @@ def _settle_anchor(anchors: list[datetime], at: datetime) -> datetime | None:
     return max(near) if near else None
 
 
+def _activity_anchors(
+    db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, lo: datetime, hi: datetime
+) -> list[datetime]:
+    """The update stops the platform confirmed that went to the device's activity (not alerts) between ``lo`` and
+    ``hi``: they anchor the settling window like the stored stop alerts did."""
+    return list(
+        db.execute(
+            select(DeviceActivity.observed_at).where(
+                DeviceActivity.tenant_id == tenant_id,
+                DeviceActivity.device_id == device_id,
+                DeviceActivity.kind == device_activity.AUTHORIZED_STOP,
+                DeviceActivity.summary["authorization_check"].astext == "platform_update",
+                DeviceActivity.observed_at >= lo,
+                DeviceActivity.observed_at <= hi,
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def lifecycle_kind(policy_id: str, severity: str, summary: dict[str, Any]) -> str:
+    """The device-activity kind of an agent notice that is not an alert (openedr/device_activity.py), ``""`` for an
+    alert. Needs the platform's checks done (:func:`_platform_checks`): ``authorization_check`` and the device
+    signature. Fail closed: anything unexpected stays an alert."""
+    if summary.get("device_signature") in _BAD_SIGNATURES:
+        return ""
+    if policy_id == SENSOR_INSTALL_WINDOW:
+        state = device_activity.window_fields(str(summary.get("details") or "")).get("state")
+        if severity == "informational" and state in INSTALL_WINDOW_STATES:
+            return device_activity.INSTALL_WINDOW
+        return ""
+    if (
+        policy_id == SENSOR_STOPPING
+        and summary.get("authorized") == "true"
+        and summary.get("authorization_check") in LIFECYCLE_CHECK_LABEL
+        and summary.get("host_shutdown") != "true"
+    ):
+        return device_activity.AUTHORIZED_STOP
+    return ""
+
+
+def _divert_lifecycle(
+    db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The batch's lifecycle notices go to the device's activity (written once per agent event) instead of becoming
+    alerts. Returns the values that are still alerts."""
+    keep: list[dict[str, Any]] = []
+    moved: list[dict[str, Any]] = []
+    kinds: list[str] = []
+    for v in values:
+        kind = "" if v["source"] != "detection" else lifecycle_kind(v["policy_id"], v["severity"], v["summary"])
+        if not kind:
+            keep.append(v)
+            continue
+        if kind == device_activity.INSTALL_WINDOW:
+            # Whether the platform had an update of the agent in progress then ("" = a repair, or worth a look).
+            evidence = agent_update_in_progress(db, tenant_id, device_id, v["observed_at"])
+            v["summary"] = {**v["summary"], "update_in_progress": evidence}
+        moved.append(v)
+        kinds.append(kind)
+    device_activity.record(db, device_activity.from_values(moved, kinds))
+    return keep
+
+
 def _label_after_update(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, values: list[dict[str, Any]]) -> None:
     """The batch's self-protection alerts within :data:`UPDATE_SETTLE_WINDOW` after a stop the platform confirmed as
     its own update (stored, or in this same batch) are labelled (:func:`_after_update`)."""
@@ -2929,6 +3028,7 @@ def _label_after_update(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID,
         .scalars()
         .all()
     )
+    anchors += _activity_anchors(db, tenant_id, device_id, lo, hi)
     for v in targets:
         anchor = _settle_anchor(anchors, v["observed_at"])
         if anchor is not None:
@@ -3621,6 +3721,8 @@ def ingest(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[F
         return 0
     for v in values:
         v.update(tenant_id=tenant_id, device_id=device_id)
+    # The install window and the stops the platform confirmed are the device's activity, not alerts (lab 19/12/2026).
+    values = _divert_lifecycle(db, tenant_id, device_id, values)
     # One alert per host shutdown (not one per component), checked later by the kernel boot_id (silence.py).
     values, shutdowns = _fold_host_shutdowns(db, tenant_id, device_id, values)
     # The sensor going down (or failing to come back) while a ransomware or tamper incident is open: critical.

@@ -6,6 +6,52 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-19
+
+### Changed
+
+- Agent lifecycle notices leave the alert queue and go to the device's activity: the install window opened/closed
+  (`SENSOR-INSTALL-WINDOW`) and a stop the platform confirmed as authorized, by a published agent update or a
+  maintenance window signed in the console (`SENSOR-STOPPING` with `authorized=true`). They show up in the "Atividade
+  do agente" card on the device's timeline tab, in `GET /api/devices/{id}/activity` and in the SIEM API
+  (`GET /api/integrations/v1/device-activity`, same account and `alerts:read` scope). An agent update no longer
+  leaves 7 alerts per Linux host. An unauthorized stop (critical), a stop authorized only by the host (medium), a stop
+  at host shutdown (low), `SENSOR-DOWN`, `SENSOR-SILENCED`, every `SENSOR-TAMPER-*` and any notice with an invalid
+  device signature keep alerting as before (migration 0078: existing notices are copied to the activity, the ones
+  still `new` are resolved with the reason; nothing is deleted).
+- **SIEM integrations:** `/api/integrations/v1/alerts` keeps its contract, but those two notices stop arriving there;
+  the ones still `new` at the upgrade go out one last time as `resolved`. A collector that wants them reads
+  `/api/integrations/v1/device-activity` (`docs/features/siem-integration.md`). The agent's raw line stays in the data
+  lake's `detections` feed.
+
+### Fixed
+
+- Disk encryption: the console now says why a Windows system volume was left unencrypted by the boot-configuration
+  guard. The fleet list (`GET /api/disk-encryption/devices`) passes each volume's `reason`, `blocked` and
+  `boot_detail` (the agent's `bootDetail`: what its BCD read found, or the read's error); before, the volume carried
+  only its state and the page showed "Desprotegido" with no reason. `boot_config_locate` and `boot_config_unknown`
+  have readable labels on the Criptografia page and in the device's disk-encryption card (which also warns
+  "Volume do sistema C: não cifrado" with the agent's read).
+- Disk encryption: a system volume held by `boot_config_*` puts the host in attention (`reasons` of the fleet list) and
+  makes the device's health `disk_encryption` check a warning (`disk_encryption_boot_config`, Python rule and SQL
+  twin). Found on a Windows Server 2025 domain controller with agent `3.3.0-dev.981`, whose BCD read always failed
+  (`OpenStore: 0x80041006`, fixed in the agent); `bootDetail` comes with the fixed agent.
+
+### Agent
+
+Agent `3.3.0-dev.995` (`a2ef2de`) is the recommended agent and the one the e2e runs. Since `3.3.0-dev.990`:
+
+- `OEDR-LNX-0106` (catalog `2026.12.19.1`) watches the OpenSSH binaries by their absolute paths in every supported
+  distribution (`ssh`, `sshd`, and `sshd-session`/`sshd-auth` in `/usr/lib/openssh`, `/usr/libexec/openssh`,
+  `/usr/libexec/ssh`, `/usr/lib/ssh` and `/usr/local/libexec`) and replacing one with `mv` alerts. A socket, FIFO,
+  device or directory with the same name (such as SSSD's `/var/lib/sss/pipes/ssh`) no longer alerts; before, any file
+  named `ssh` or `sshd` in any directory did, and `sshd-session` was not watched.
+- `RULE-LINUX-TIMESTOMP` looks only at system executables (`/bin`, `/sbin`, `/usr/bin`, `/usr/sbin`, `/usr/libexec`)
+  and shared libraries (including PAM modules): a log compressed by logrotate no longer alerts, and a path with `..`
+  no longer escapes the check. No process is exempt by name.
+- Disk encryption: the Windows BCD read works on every host (`OpenStore` with an empty allocated BSTR) and the status
+  says why a system volume was held, which the console shows above.
+
 ## [1.5.2] - 2026-12-19
 
 ### Added

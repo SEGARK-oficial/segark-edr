@@ -19,6 +19,7 @@ import { KnownFacts } from '../../components/KnownFacts';
 import { Badge, Card, Mono, Time, type Tone } from '../../components/ui';
 import { deviceOs } from '../../lib/deviceOs';
 import { formatNumber } from '../../lib/format';
+import { DISK_BOOT_REASON_LABEL, diskBootReason } from '../../lib/labels';
 import { listOf, NETWORK_BLOCK_MODE_LABEL, networkBlockUnavailable, refusedLabel } from '../../lib/networkBlock';
 import { roleHint } from '../../components/RoleGate';
 import { DEVICE_CATEGORY_LABEL } from '../policies/policyLabels';
@@ -640,6 +641,9 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
   const [stateText, stateTone] = status.state ? (DISK_STATE[status.state] ?? [status.state, 'neutral']) : [null, 'neutral' as Tone];
   const volumes = Array.isArray(status.volumes) ? status.volumes : [];
   const missing = volumes.filter(escrowMissing);
+  // The system volume held by the boot configuration (agent contract criptografia-disco.md §3.3.1).
+  const held = volumes.find((v) => diskBootReason(v) !== null);
+  const heldReason = held ? diskBootReason(held) : null;
   const stale = flag(status.stale) === true;
   const compliant = flag(status.compliant);
   // Server sem o recurso BitLocker e Windows Home: a ausência é esperada (contrato do agente, criptografia-disco.md
@@ -669,6 +673,18 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
             <>
               <strong>Senha de recuperação sem guarda confirmada</strong> em {missing.map((v) => v.mount || v.id).join(', ')}:
               a plataforma ainda não confirmou a guarda. Sem ela, a recuperação do volume depende do host.
+            </>
+          ),
+          held && heldReason && (
+            <>
+              <strong>Volume do sistema {held.mount || ''} não cifrado</strong>:{' '}
+              {DISK_BOOT_REASON_LABEL[heldReason] ?? heldReason}.
+              {held.bootDetail ? (
+                <>
+                  {' '}
+                  Leitura do agente: <Mono>{held.bootDetail}</Mono>
+                </>
+              ) : null}
             </>
           ),
           status.policyError && (
@@ -723,6 +739,7 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
                 const [prot, protTone] = v.protection ? (PROTECTION_LABEL[v.protection] ?? [v.protection, 'neutral']) : ['—', 'neutral' as Tone];
                 const escrow = escrowOf(v);
                 const percent = num(v.percent);
+                const boot = diskBootReason(v);
                 return (
                   <tr key={v.id ?? i}>
                     <td>
@@ -736,7 +753,11 @@ export function DiskEncryptionSection({ status }: { status: DiskEncryptionStatus
                     <td>
                       {lbl(CONVERSION_LABEL, v.conversion) ?? '—'}
                       {percent !== null ? ` (${percent}%)` : ''}
-                      {v.reason ? <div className="cell-sub mono">{v.reason}</div> : null}
+                      {boot ? (
+                        <div className="cell-sub">{DISK_BOOT_REASON_LABEL[boot] ?? boot}</div>
+                      ) : v.reason ? (
+                        <div className="cell-sub mono">{v.reason}</div>
+                      ) : null}
                     </td>
                     <td>
                       {escrow === null ? (

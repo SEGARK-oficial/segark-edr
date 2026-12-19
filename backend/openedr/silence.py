@@ -24,10 +24,11 @@ advisory lock (one API worker per cycle; the others skip), it:
    the device's ``silenced_*`` are cleared (health is good again at once) and the alert gets ``returned_at``.
 3. **concludes** the episode ``silence_return_grace_s`` after the return (time for the alerts the agent journaled
    while cut off to arrive): the alerts of the device observed from 10 min before the silence to the end of the
-   grace go to ``summary.reported`` and to a system note. Tamper evidence among them (a ``SENSOR-TAMPER-*``, a
-   ``SENSOR-STOPPING`` with ``authorized=false``, a self-heal that repaired or failed to repair the agent's
-   files) keeps the alert open and raises it to at least HIGH; without any, an alert nobody has touched
-   (``new``) is resolved automatically (audited ``alert.auto_resolve``); one under analysis only gets the note.
+   grace go to ``summary.reported`` and to a system note, with the device's lifecycle notices of the span
+   (openedr/device_activity.py: the stops the platform confirmed, never evidence). Tamper evidence among them (a
+   ``SENSOR-TAMPER-*``, a ``SENSOR-STOPPING`` with ``authorized=false``, a self-heal that repaired or failed to
+   repair the agent's files) keeps the alert open and raises it to at least HIGH; without any, an alert nobody has
+   touched (``new``) is resolved automatically (audited ``alert.auto_resolve``); one under analysis only gets the note.
    A device that left ``active`` while silent: revoked, superseded or blocked (operator/platform actions) are
    resolved; deregistered (the agent uninstalled itself without an open maintenance window) stays open.
 
@@ -77,6 +78,7 @@ from openedr.models import (
     AlertHistory,
     AlertNote,
     Device,
+    DeviceActivity,
     DeviceIdentity,
     DevicePresence,
     DeviceState,
@@ -699,10 +701,58 @@ def _reported_view(a: Alert) -> dict[str, str]:
     }
 
 
+def reported_activity(db: Session, alert: Alert, now: datetime) -> list[DeviceActivity]:
+    """The device's lifecycle notices of the same span as :func:`reported_alerts` (openedr/device_activity.py: the
+    stops the platform confirmed and the install window, which are not alerts). Never tamper evidence."""
+    summary = alert.summary or {}
+    since = _parse(summary.get("silenced_since")) or to_utc(alert.first_seen)
+    until = (_parse(summary.get("returned_at")) or now) + timedelta(seconds=get_settings().silence_return_grace_s)
+    return list(
+        db.execute(
+            select(DeviceActivity)
+            .where(
+                DeviceActivity.tenant_id == alert.tenant_id,
+                DeviceActivity.device_id == alert.device_id,
+                DeviceActivity.observed_at >= since - REPORT_LOOKBACK,
+                DeviceActivity.observed_at <= until,
+            )
+            .order_by(DeviceActivity.observed_at)
+            .limit(MAX_REPORTED)
+        )
+        .scalars()
+        .all()
+    )
+
+
+def _activity_view(a: DeviceActivity) -> dict[str, str]:
+    s = a.summary or {}
+    return {
+        "id": str(a.id),
+        "policy_id": a.policy_id,
+        "title": a.title,
+        "severity": "informational",
+        "observed_at": iso(a.observed_at) or "",
+        "authorized": str(s.get("authorized") or ""),
+        "component": str(s.get("component") or ""),
+        "requested_by_user": str(s.get("requested_by_user") or ""),
+        "requested_by_uid": str(s.get("requested_by_uid") or ""),
+        "authorization_check": str(s.get("authorization_check") or ""),
+        "device_signature": str(s.get("device_signature") or ""),
+        "host_shutdown": "",
+        "shutdown_state": "",
+        "evidence": "false",
+        "activity": "true",
+    }
+
+
 def _conclude_one(db: Session, alert: Alert, device: Device, now: datetime) -> None:
     summary = dict(alert.summary or {})
     reported = [_reported_view(a) for a in reported_alerts(db, alert, now)]
     evidence = [r for r in reported if r["evidence"] == "true"]
+    # The lifecycle notices of the span (an update's confirmed stops), in the agent's order: context, never evidence,
+    # and only in the room the alerts leave (an alert is never pushed out of the report by a notice).
+    notices = [_activity_view(a) for a in reported_activity(db, alert, now)][: max(0, MAX_REPORTED - len(reported))]
+    reported = sorted(reported + notices, key=lambda r: r["observed_at"])
     removed = device.state != DeviceState.ACTIVE.value or summary.get("device_state") not in (None, "", "active")
     duration_text = str(summary.get("silence_duration_s") or "")
     duration = int(duration_text) if duration_text.isdigit() else 0

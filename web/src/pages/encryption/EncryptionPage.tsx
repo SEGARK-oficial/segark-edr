@@ -18,6 +18,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { useDebounced } from '../../hooks/useDebounced';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { formatNumber } from '../../lib/format';
+import { DISK_BOOT_REASON_LABEL, diskBootReason } from '../../lib/labels';
 import { deviceHref, logsHref, policyListHref } from '../../lib/routes';
 import { KeyIdSearch } from '../devices/RecoveryKeysCard';
 import './encryption.css';
@@ -44,6 +45,7 @@ const REASON: Record<string, string> = {
   stale: 'estado desatualizado',
   tamper: 'serviço do agente parado',
   reboot_pending: 'reinício pendente',
+  ...DISK_BOOT_REASON_LABEL,
 };
 
 const FILTERS: EncryptionFilter[] = ['protected', 'pending', 'unprotected', 'not_reported', 'not_supported', 'attention'];
@@ -277,6 +279,7 @@ function DeviceRow({ item: d }: { item: EncryptionDevice }) {
                     : v.protection === 'off'
                       ? 'sem proteção'
                       : (v.conversion ?? '')}
+                <VolumeReason volume={v} />
               </li>
             ))}
           </ul>
@@ -304,6 +307,18 @@ function DeviceRow({ item: d }: { item: EncryptionDevice }) {
         {d.online ? null : <div className="muted">offline</div>}
       </td>
     </tr>
+  );
+}
+
+/** Why the agent did not arm the system volume (boot configuration), with what its BCD read found. */
+function VolumeReason({ volume: v }: { volume: EncryptionDevice['volumes'][number] }) {
+  const boot = diskBootReason(v);
+  if (!boot) return null;
+  return (
+    <div className="enc-volume-reason">
+      {DISK_BOOT_REASON_LABEL[boot] ?? boot}
+      {v.boot_detail ? <div className="muted mono">{v.boot_detail}</div> : null}
+    </div>
   );
 }
 
