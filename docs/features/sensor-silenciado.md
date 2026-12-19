@@ -97,12 +97,13 @@ vazio.
 | Situação | Título | Severidade |
 |---|---|---|
 | `authorized=false` | "Parada não autorizada do agente: `<componente>` por `<usuário ou uid>`" | critical |
-| `authorized=true` e a plataforma confirma | "Parada autorizada do agente: … (janela de manutenção emitida pela console)" ou "(atualização publicada pela plataforma)" | informational |
+| `authorized=true` e a plataforma confirma | **não é alerta**: aviso "Parada autorizada do agente: … (janela de manutenção emitida pela console)" ou "(atualização publicada pela plataforma)" na atividade do dispositivo ([atividade-do-agente.md](atividade-do-agente.md)) | — |
 | `authorized=true` sem confirmação | "Parada autorizada localmente (não verificada pela plataforma): …" | medium |
 | sem a coluna (agente antigo) | como antes ("Sensor parando…") | high |
 
 **Confirmação pela plataforma** (`alerts.confirm_authorization`, na ingestão): o root do host consegue forjar a
-base `installer`, e um agente comprometido pode dizer `token`. Por isso só vira informativo quando:
+base `installer`, e um agente comprometido pode dizer `token`. Por isso só sai da fila de detecções (vai para a
+atividade do dispositivo) quando:
 - um token de manutenção **assinado por esta plataforma** para o dispositivo cobre o horário do alerta (± 300 s,
   a tolerância do agente) — `authorization_check=platform_token`; ou
 - base `installer` + `authorization` em `update`, `promote` (a autoatualização do agente) ou `repair`, quando o
@@ -110,7 +111,8 @@ base `installer`, e um agente comprometido pode dizer `token`. Por isso só vira
   a versão instalada mudou até 2 h antes ou depois da parada (`device_update_status.version_changed_at`, migração
   0055) — `platform_update`. A parada e o status com a versão nova chegam em qualquer ordem: quando o status chega
   depois, o gateway reconfirma as paradas de atualização ainda `unverified` daquela janela
-  (`alerts.confirm_update_stops`, com o registro `system:update-confirmation` no histórico do alerta).
+  (`alerts.confirm_update_stops`, com o registro `system:update-confirmation` no histórico do alerta): o alerta
+  ganha o aviso na atividade e, se ainda estava `new`, é resolvido com o motivo.
 Assinatura do dispositivo inválida ou de outra chave nunca confirma.
 
 **Desligamento do host**: uma parada não autorizada com `estado_sistema=desligando` nos `details` (o agente recebeu o

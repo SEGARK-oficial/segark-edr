@@ -42,6 +42,7 @@ import {
   DeviceAdminCard,
   DevicePolicyCard,
   DeviceTimelineCard,
+  DeviceAgentActivityCard,
 } from './DeviceSections';
 import {
   DeviceDetectionsTab,
@@ -348,6 +349,8 @@ export function DeviceDetailPage() {
                 {tab === 'events' ? (
                   <>
                     <DeviceTimelineCard deviceId={d.id} />
+                    {/* The agent's lifecycle notices (install window, confirmed stops): the device's activity, not alerts. */}
+                    <DeviceAgentActivityCard key={d.id} deviceId={d.id} />
                     {/* Motor comportamental em sombra (agent contract comportamental.md): observations, never alerts. */}
                     {os === 'linux' || d.status?.behavior ? <DeviceBehaviorCard deviceId={d.id} /> : null}
                     {auth.can('analyst') ? (

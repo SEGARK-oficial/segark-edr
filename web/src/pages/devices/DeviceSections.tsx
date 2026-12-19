@@ -2,7 +2,7 @@ import { ContextLink } from '../../components/ContextLink';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { actionsApi, devicesApi } from '../../api/endpoints';
-import type { Device, TimelineBucket } from '../../api/types';
+import type { Device, DeviceActivityItem, TimelineBucket } from '../../api/types';
 import { useAuth } from '../../auth/AuthContext';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { useNotify } from '../../components/Notices';
@@ -20,7 +20,7 @@ import {
 } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { formatLocal, formatNumber, formatTags, formatUtc, parseDate, parseTags, personLabel, stringify } from '../../lib/format';
-import { DEVICE_STATE_LABEL, POLICY_KIND_LABEL, actionLabel, label } from '../../lib/labels';
+import { AUTHORIZATION_CHECK_LABEL, DEVICE_STATE_LABEL, POLICY_KIND_LABEL, actionLabel, label } from '../../lib/labels';
 import { actionHref, logsHref } from '../../lib/routes';
 import { CardTable } from '../../components/CardTable';
 
@@ -250,6 +250,110 @@ export function TimelineChart({ buckets }: { buckets: TimelineBucket[] }) {
         </table>
       </details>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ agent lifecycle notices (device activity)
+
+const ACTIVITY_PAGE = 50;
+const ACTIVITY_KIND_LABEL: Record<string, string> = {
+  install_window: 'Janela de instalação',
+  authorized_stop: 'Parada autorizada',
+};
+const WINDOW_REASON_LABEL: Record<string, string> = {
+  instalador_saiu: 'o instalador terminou',
+  pedido_removido: 'pedido removido',
+  expirada: 'prazo esgotado',
+  substituida: 'substituída por outra janela',
+};
+
+function activityDetail(item: DeviceActivityItem): string {
+  if (item.kind === 'install_window') {
+    const w = item.window ?? {};
+    const parts = [
+      w.operation ? `operação ${w.operation}` : '',
+      w.version ? `versão ${w.version}` : '',
+      w.unit ?? '',
+      w.reason ? `fechou: ${label(WINDOW_REASON_LABEL, w.reason)}` : '',
+      item.update_in_progress === '' ? 'sem atualização da plataforma em andamento' : '',
+    ];
+    return parts.filter(Boolean).join(' · ');
+  }
+  const s = item.stop ?? {};
+  return [s.component ? `componente ${s.component}` : '', s.authorization_check ? label(AUTHORIZATION_CHECK_LABEL, s.authorization_check) : '']
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The agent's own lifecycle (lab 19/12/2026): the authorized install window and the stops the platform confirmed
+ *  (a published update, a maintenance window of the console). The device's audit trail, never in the alert queue. */
+export function DeviceAgentActivityCard({ deviceId }: { deviceId: string }) {
+  const first = useAsync((signal) => devicesApi.activity(deviceId, { limit: ACTIVITY_PAGE }, signal), [deviceId]);
+  const [older, setOlder] = useState<{ items: DeviceActivityItem[]; next: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const next = older ? older.next : (first.data?.next_cursor ?? null);
+  const loadOlder = async () => {
+    if (!next) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const page = await devicesApi.activity(deviceId, { limit: ACTIVITY_PAGE, cursor: next });
+      setOlder((prev) => ({ items: [...(prev?.items ?? []), ...page.items], next: page.next_cursor }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card
+      title="Atividade do agente"
+      subtitle="Janela de instalação e paradas autorizadas confirmadas pela plataforma. Ficam aqui, não na fila de detecções."
+    >
+      <Loadable skeleton="table" state={first} isEmpty={(d) => d.items.length === 0} empty="Nenhuma atividade do agente registrada.">
+        {(d) => (
+          <>
+            <div className="table-wrap">
+              <CardTable className="table table-compact">
+                <thead>
+                  <tr>
+                    <th scope="col">Quando</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Aviso</th>
+                    <th scope="col">Detalhe</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...d.items, ...(older?.items ?? [])].map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <Time value={item.observed_at} />
+                      </td>
+                      <td>
+                        <Badge tone="info">{label(ACTIVITY_KIND_LABEL, item.kind)}</Badge>
+                      </td>
+                      <td>{item.title}</td>
+                      <td className="small" title={item.details || undefined}>
+                        {activityDetail(item)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </CardTable>
+            </div>
+            <InlineError error={error} />
+            {next ? (
+              <p>
+                <button type="button" className="btn btn-small" onClick={() => void loadOlder()} disabled={busy}>
+                  {busy ? 'Carregando…' : 'Mostrar mais antigos'}
+                </button>
+              </p>
+            ) : null}
+          </>
+        )}
+      </Loadable>
+    </Card>
   );
 }
 

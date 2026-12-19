@@ -71,6 +71,53 @@ describe('Criptografia', () => {
     expect(within(row).getByText('Não guardada')).toBeInTheDocument();
   });
 
+  it('the RF-DC01 case: an unarmed system volume says why (boot configuration) and what the agent read', async () => {
+    const held = dev({
+      device_id: 'd9',
+      hostname: 'rf-dc01',
+      device_type: 'server',
+      state: 'unprotected',
+      compliant: false,
+      attention: true,
+      reasons: ['boot_config_unknown'],
+      recovery_keys: 0,
+      volumes: [
+        {
+          mount: 'C:',
+          kind: 'os',
+          protection: 'off',
+          conversion: 'fully_decrypted',
+          percent: 0,
+          escrowed: false,
+          reason: 'boot_config_unknown',
+          blocked: 'boot_config_unknown',
+          boot_detail: 'leitura da BCD falhou: OpenStore: 0x80041006',
+        },
+      ],
+    });
+    const locate = dev({
+      device_id: 'd10',
+      hostname: 'rf-wks02',
+      state: 'unprotected',
+      attention: true,
+      reasons: ['boot_config_locate'],
+      volumes: [{ mount: 'C:', kind: 'os', protection: 'off', conversion: 'fully_decrypted', percent: 0, escrowed: false, reason: 'boot_config_locate' }],
+    });
+    installFetch([
+      ...sessionRoutes('viewer'),
+      ['GET', '/api/disk-encryption/devices', () => json(200, { summary: SUMMARY, items: [held, locate], next_cursor: null })],
+    ]);
+    renderApp('/encryption');
+    const row = (await screen.findByRole('link', { name: 'rf-dc01' })).closest('tr') as HTMLElement;
+    const unknown = 'Configuração de boot não confirmada: o agente não armou por segurança';
+    // the attention reason and the volume both say it, in words; the agent's read goes along
+    expect(within(row).getAllByText(unknown)).toHaveLength(2);
+    expect(within(row).getByText('leitura da BCD falhou: OpenStore: 0x80041006')).toBeInTheDocument();
+    expect(within(row).queryByText('boot_config_unknown')).not.toBeInTheDocument();
+    const other = (await screen.findByRole('link', { name: 'rf-wks02' })).closest('tr') as HTMLElement;
+    expect(within(other).getAllByText(/Entrada de boot por busca \(locate\): rode bcdboot C:\\Windows/)).toHaveLength(2);
+  });
+
   it('the help desk finds a recovery password by its key ID and an administrator reveals it there', async () => {
     const user = userEvent.setup();
     installFetch([

@@ -74,6 +74,22 @@ export const POLICY_EVENT_LABEL: Record<string, string> = {
   conflicts: 'Conflito com regras locais do firewall',
 };
 
+/**
+ * Why the Windows agent holds the system volume (`reason`/`blocked` of a `<volume>`, agent contract
+ * criptografia-disco.md §3.3.1): the boot configuration (BCD) does not prove that the boot survives BitLocker.
+ */
+export const DISK_BOOT_REASON_LABEL: Record<string, string> = {
+  boot_config_locate: 'Entrada de boot por busca (locate): rode bcdboot C:\\Windows e o agente arma no próximo ciclo',
+  boot_config_unknown: 'Configuração de boot não confirmada: o agente não armou por segurança',
+};
+
+/** The system volume's `boot_config_*` reason, if any (the agent only holds the system volume for it). */
+export function diskBootReason(v: { kind?: string | null; reason?: string | null; blocked?: string | null }): string | null {
+  if (v.kind !== 'os') return null;
+  for (const r of [v.reason, v.blocked]) if (typeof r === 'string' && r.startsWith('boot_config_')) return r;
+  return null;
+}
+
 /** `authorized` of an anti-tamper alert (SENSOR-STOPPING, SENSOR-TAMPER-*). */
 export const AUTHORIZED_LABEL: Record<string, string> = {
   true: 'Autorizada',

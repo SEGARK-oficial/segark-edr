@@ -132,6 +132,8 @@ export interface DiskVolume {
   escrowConfirmed?: Attr;
   /** Comma-separated ids of the numerical-password protectors. */
   recoveryKeyIds?: string;
+  /** With a `boot_config_*` reason: what the agent's BCD read found, or its error. */
+  bootDetail?: string;
   [key: string]: unknown;
 }
 

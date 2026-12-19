@@ -98,6 +98,11 @@ export interface EncryptionVolume {
   conversion: string | null;
   percent: number | null;
   escrowed: boolean | null;
+  /** Why the agent does not act on the volume (e.g. `boot_config_unknown`); `blocked` is the last stop. */
+  reason?: string | null;
+  blocked?: string | null;
+  /** With `boot_config_*`: what the agent's BCD read found, or its error (`bootDetail`). */
+  boot_detail?: string | null;
 }
 
 export interface EncryptionDevice {
@@ -110,7 +115,10 @@ export interface EncryptionDevice {
   last_status_at: string | null;
   state: EncryptionState;
   attention: boolean;
-  /** `error`, `policy_error`, `escrow_error`, `escrow_missing`, `stale`, `tamper`, `reboot_pending`. */
+  /**
+   * `error`, `policy_error`, `escrow_error`, `escrow_missing`, `boot_config_locate`, `boot_config_unknown`, `stale`,
+   * `tamper`, `reboot_pending`.
+   */
   reasons: string[];
   mode: string | null;
   compliant: boolean | null;

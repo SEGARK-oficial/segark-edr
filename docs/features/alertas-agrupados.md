@@ -14,6 +14,10 @@ hosts, 28 mil por rodada. O agente 3.3.0-dev.981 resolve na origem (a janela de 
 `crates/linux/01_ebpf_sensor/agent_window.rs` no repositório do agente), mas os agentes anteriores continuam mandando,
 e há outras rajadas do mesmo tipo (um script que roda o mesmo comando várias vezes).
 
+Os avisos do próprio agente na mesma atualização (janela de instalação aberta/fechada e as paradas autorizadas
+confirmadas, mais 7 por host) não são alertas desde a migração 0078: vão para a atividade do dispositivo
+([atividade-do-agente.md](atividade-do-agente.md)).
+
 ## 1. Um alerta por rajada
 
 Na ingestão, depois das exceções de detecção e antes da gravação: as detecções da **mesma regra**, no **mesmo

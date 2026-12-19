@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from openedr import audit, deletion, search, service_principal
+from openedr import audit, deletion, device_activity, search, service_principal
 from openedr.api.paging import decode_cursor, encode_cursor, parse_time, time_range
 from openedr.api.routes_alerts import alert_view
 from openedr.api.routes_search import _event_view
@@ -19,7 +19,17 @@ from openedr.api.security import Principal, require_role
 from openedr.credentials import hash_credential, new_credential
 from openedr.db import get_db
 from openedr.http import ApiError, client_ip
-from openedr.models import ROLE_RANK, Alert, Device, DeviceGroup, Role, ServiceAccount, Tenant, User
+from openedr.models import (
+    ROLE_RANK,
+    Alert,
+    Device,
+    DeviceActivity,
+    DeviceGroup,
+    Role,
+    ServiceAccount,
+    Tenant,
+    User,
+)
 from openedr.service_principal import SCOPE_ROLE, Scope
 from openedr.siem_export import detection_view
 from openedr.timeutil import iso, utc_now
@@ -459,6 +469,54 @@ def collect_alerts(
         last = records[limit - 1][0]
         next_cursor = encode_cursor("alerts", iso(start), iso(end), iso(last.updated_at), str(last.id))
     export_read(db, request, account, {"scope": "alerts:read", "count": len(items)})
+    response.headers["Cache-Control"] = "no-store"
+    return {"items": items, "next_cursor": next_cursor}
+
+
+@collector.get("/device-activity")
+def collect_device_activity(
+    request: Request,
+    response: Response,
+    from_: Annotated[str, Query(alias="from")],
+    to: str,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    cursor: Annotated[str | None, Query(max_length=1200)] = None,
+    account: ServiceAccount = Depends(alerts_service),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """The agent's lifecycle notices (openedr/device_activity.py: the install window and the stops the platform
+    confirmed), which are not alerts since migration 0078. Written once: ordered by ``created_at`` (when the platform
+    recorded it), then ``id``; the same scope as the alerts (``alerts:read``)."""
+    start, end = time_range(from_, to)
+    stmt = (
+        select(DeviceActivity, Device.hostname, Device.os)
+        .join(Device, and_(Device.id == DeviceActivity.device_id, Device.tenant_id == DeviceActivity.tenant_id))
+        .where(
+            DeviceActivity.tenant_id == account.tenant_id,
+            DeviceActivity.created_at >= start,
+            DeviceActivity.created_at < end,
+        )
+    )
+    if after := position(cursor, "device-activity", start, end):
+        try:
+            last_id = uuid.UUID(after[1])
+        except ValueError as exc:
+            raise ApiError(400, "invalid_cursor", "invalid activity id") from exc
+        stmt = stmt.where(
+            or_(
+                DeviceActivity.created_at > after[0],
+                and_(DeviceActivity.created_at == after[0], DeviceActivity.id > last_id),
+            )
+        )
+    records = db.execute(stmt.order_by(DeviceActivity.created_at, DeviceActivity.id).limit(limit + 1)).all()
+    items = [
+        device_activity.view(row) | {"hostname": hostname, "device_os": os} for row, hostname, os in records[:limit]
+    ]
+    next_cursor = None
+    if len(records) > limit:
+        last = records[limit - 1][0]
+        next_cursor = encode_cursor("device-activity", iso(start), iso(end), iso(last.created_at), str(last.id))
+    export_read(db, request, account, {"scope": "alerts:read", "feed": "device-activity", "count": len(items)})
     response.headers["Cache-Control"] = "no-store"
     return {"items": items, "next_cursor": next_cursor}
 

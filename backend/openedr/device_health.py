@@ -1730,9 +1730,22 @@ def _escrow_pending(raw: dict[str, Any]) -> bool:
     )
 
 
+def _boot_config_blocked(raw: dict[str, Any]) -> bool:
+    """Volume do sistema que o agente não arma por causa da configuração de boot (``reason``/``blocked`` =
+    ``boot_config_*``, contrato do agente criptografia-disco.md §3.3.1)."""
+    volumes = raw.get("volumes")
+    return isinstance(volumes, list) and any(
+        isinstance(v, dict)
+        and v.get("kind") == "os"
+        and any(isinstance(v.get(k), str) and v[k].startswith("boot_config_") for k in ("reason", "blocked"))
+        for v in volumes
+    )
+
+
 def disk_encryption_check(device: Device) -> Check:
-    """Política recusada (``policyError``), erro do host (``error``), verificação da guarda com erro e volume com
-    senha de recuperação que a plataforma ainda não confirmou ter guardado (``escrowed="false"``)."""
+    """Política recusada (``policyError``), erro do host (``error``), verificação da guarda com erro, volume com
+    senha de recuperação que a plataforma ainda não confirmou ter guardado (``escrowed="false"``) e volume do
+    sistema segurado pela configuração de boot (``boot_config_*``: o host fica sem cifra até o operador agir)."""
     raw = (device.status_snapshot or {}).get("diskEncryption")
     if device.last_status_at is None or not isinstance(raw, dict):
         return Check("disk_encryption", OFF, ["disk_encryption_unreported"])
@@ -1752,6 +1765,8 @@ def disk_encryption_check(device: Device) -> Check:
         issues.append((WARNING, "disk_encryption_escrow_verify_error"))
     if _escrow_pending(raw):
         issues.append((WARNING, "disk_encryption_escrow_pending"))
+    if _boot_config_blocked(raw):
+        issues.append((WARNING, "disk_encryption_boot_config"))
     return _check("disk_encryption", issues, "disk_encryption_reported", metrics)
 
 
@@ -1800,6 +1815,14 @@ def control_warning_expr() -> ColumnElement[bool]:
         Device.status_snapshot,
         cast('$.diskEncryption.volumes[*] ? (@.escrowed == false && @.recoveryKeyIds != "")', JSONPATH),
     )
+    boot_config = func.jsonb_path_exists(
+        Device.status_snapshot,
+        cast(
+            '$.diskEncryption.volumes[*] ? (@.kind == "os" && (@.reason starts with "boot_config_"'
+            ' || @.blocked starts with "boot_config_"))',
+            JSONPATH,
+        ),
+    )
     return or_(
         and_(
             _control_on("deviceControl"),
@@ -1828,6 +1851,7 @@ def control_warning_expr() -> ColumnElement[bool]:
                 ),
                 _text("diskEncryption", "escrowVerify") == "error",
                 func.coalesce(escrow_pending, False),
+                func.coalesce(boot_config, False),
             ),
         ),
         and_(

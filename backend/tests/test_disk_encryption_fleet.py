@@ -17,6 +17,20 @@ from openedr.timeutil import utc_now
 from tests.conftest import auth, enroll, login, make_enrollment_token, make_tenant, make_user
 
 KEK = bytes(range(32))  # a mesma chave dos testes de guarda
+# O C: do RF-DC01 como a 3.3.0-dev.981 o mandou (18/12/2026), com o ``bootDetail`` do agente consertado.
+DC01_C = {
+    "id": "{27ea7e35-cbcd-468d-825b-c95820b3621d}",
+    "mount": "C:",
+    "kind": "os",
+    "protection": "off",
+    "conversion": "fully_decrypted",
+    "percent": 0,
+    "reason": "boot_config_unknown",
+    "blocked": "boot_config_unknown",
+    "escrowed": False,
+    "recoveryKeyIds": "",
+    "bootDetail": "leitura da BCD falhou: OpenStore: 0x80041006",
+}
 
 
 # ------------------------------------------------------------------------------ a função pura
@@ -86,6 +100,33 @@ KEK = bytes(range(32))  # a mesma chave dos testes de guarda
             "unprotected",
             ("error", "stale", "reboot_pending"),
         ),
+        # volume do sistema segurado pela configuração de boot (agente: criptografia-disco.md §3.3.1)
+        ({"state": "unprotected", "volumes": [DC01_C]}, True, "unprotected", ("boot_config_unknown",)),
+        (
+            {"state": "pending", "volumes": [{"kind": "os", "reason": "boot_config_locate", "blocked": ""}]},
+            True,
+            "pending",
+            ("boot_config_locate",),
+        ),
+        (
+            {"state": "unprotected", "volumes": [{"kind": "os", "blocked": "boot_config_unknown"}]},
+            True,
+            "unprotected",
+            ("boot_config_unknown",),
+        ),
+        # só o volume do sistema; outros motivos não contam
+        (
+            {"state": "unprotected", "volumes": [{"kind": "fixed", "reason": "boot_config_unknown"}]},
+            True,
+            "unprotected",
+            (),
+        ),
+        (
+            {"state": "unprotected", "volumes": [{"kind": "os", "reason": "no_recovery_password"}]},
+            True,
+            "unprotected",
+            (),
+        ),
     ],
 )
 def test_posture(raw, reported, state, reasons):
@@ -133,6 +174,17 @@ FLEET: dict[str, dict[str, Any]] = {
     },
     "j-reboot": {"os": "windows", "server": False, "de": _protected(rebootPending="true", error="boom")},
     "k-unprot-err": {"os": "linux", "server": False, "de": {"state": "unprotected", "policyError": "x"}},
+    "l-boot": {
+        "os": "windows",
+        "server": False,
+        "de": {
+            "state": "unprotected",
+            "mode": "enforce",
+            "capability": "available",
+            "compliant": False,
+            "volumes": [DC01_C],
+        },
+    },
 }
 
 
@@ -181,13 +233,13 @@ def test_requires_authentication(api):
 def test_the_fleet_summary_and_the_states(api, org):
     body = _get(api, org["viewer"])  # o papel mínimo é o da lista de dispositivos: viewer
     assert body["summary"] == {
-        "total": 11,
+        "total": 12,
         "protected": 4,
         "pending": 1,
-        "unprotected": 3,
+        "unprotected": 4,
         "not_supported": 1,
         "not_reported": 2,
-        "attention": 3,
+        "attention": 4,
         "escrow_missing": 1,
     }
     by_host = {i["hostname"]: i for i in body["items"]}
@@ -199,8 +251,26 @@ def test_the_fleet_summary_and_the_states(api, org):
     assert by_host["k-unprot-err"]["policy_error"] == "x"
     win = by_host["b-prot-win"]
     assert win["volumes"] == [
-        {"mount": "C:", "kind": "os", "protection": "on", "conversion": "done", "percent": 100, "escrowed": True}
+        {
+            "mount": "C:",
+            "kind": "os",
+            "protection": "on",
+            "conversion": "done",
+            "percent": 100,
+            "escrowed": True,
+            "reason": None,
+            "blocked": None,
+            "boot_detail": None,
+        }
     ]
+    # o RF-DC01: o motivo do volume chega à lista (antes vinha só o estado) e o host pede atenção
+    dc = by_host["l-boot"]
+    assert (dc["state"], dc["attention"], dc["reasons"]) == ("unprotected", True, ["boot_config_unknown"])
+    assert {k: dc["volumes"][0][k] for k in ("reason", "blocked", "boot_detail")} == {
+        "reason": "boot_config_unknown",
+        "blocked": "boot_config_unknown",
+        "boot_detail": "leitura da BCD falhou: OpenStore: 0x80041006",
+    }
     assert (win["os"], win["device_type"], win["mode"], win["compliant"], win["tpm"], win["managed_by"]) == (
         "windows",
         "workstation",
@@ -244,7 +314,7 @@ def test_the_summary_ignores_state_but_not_the_other_filters(api, org):
 def test_the_order_and_the_cursor_walk_every_device_once(api, org):
     items = _all(api, org["viewer"])
     hosts = [i["hostname"] for i in items]
-    assert sorted(hosts) == sorted(FLEET) and len(set(hosts)) == 11
+    assert sorted(hosts) == sorted(FLEET) and len(set(hosts)) == 12
     # atenção primeiro; depois a gravidade (desprotegido, pendente, não informado, protegido, sem suporte)
     rank = {"unprotected": 0, "pending": 1, "not_reported": 2, "protected": 3, "not_supported": 4}
     keys = [(not i["attention"], rank[i["state"]], i["hostname"]) for i in items]
@@ -267,7 +337,7 @@ def test_tenants_do_not_see_each_other(api, gw, org):
     _make(other, "other-1", {"os": "linux", "server": True, "de": _protected()}, gw)
     mine = _get(api, org["viewer"])
     theirs = _get(api, login(api, make_user(other, "viewer")[1]))
-    assert mine["summary"]["total"] == 11 and theirs["summary"]["total"] == 1
+    assert mine["summary"]["total"] == 12 and theirs["summary"]["total"] == 1
     assert {i["hostname"] for i in theirs["items"]} == {"other-1"}
     assert "other-1" not in {i["hostname"] for i in mine["items"]}
 

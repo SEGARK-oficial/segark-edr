@@ -16,6 +16,7 @@ from openedr import (
     audit,
     container_isolation,
     deregistration,
+    device_activity,
     device_health,
     device_identity,
     device_users,
@@ -48,6 +49,7 @@ from openedr.actions import (
 )
 from openedr.agent_release import TARGETS as RELEASE_TARGETS
 from openedr.agent_release import device_target, version_key
+from openedr.api.paging import decode_cursor, encode_cursor, parse_time
 from openedr.api.people import user_names
 from openedr.api.routes_admin import page
 from openedr.api.routes_cases import case_for_action, record_event
@@ -923,6 +925,33 @@ def device_logged_users(
     session telemetry said, with the times. Never a live session list."""
     device = tenant_device(db, principal, device_id)
     return {"last_user": device_users.last_user(device), "os": device.os, **device_users.users(db, device, limit)}
+
+
+@router.get("/devices/{device_id}/activity")
+def device_activity_list(
+    device_id: uuid.UUID,
+    limit: Annotated[int, Query(ge=1, le=device_activity.MAX_PAGE)] = 50,
+    kind: Literal["install_window", "authorized_stop"] | None = None,
+    cursor: Annotated[str | None, Query(max_length=400)] = None,
+    principal: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """The agent's lifecycle notices on the device, newest first (openedr/device_activity.py): the authorized install
+    window and the stops the platform confirmed, which are the device's activity and not alerts."""
+    device = tenant_device(db, principal, device_id)
+    after = None
+    if values := decode_cursor(cursor, 2):
+        at = parse_time(values[0], "cursor")
+        try:
+            last = uuid.UUID(values[1])
+        except ValueError as exc:
+            raise ApiError(400, "invalid_cursor", "malformed cursor") from exc
+        if at is None:
+            raise ApiError(400, "invalid_cursor", "malformed cursor")
+        after = (at, last)
+    rows, more = device_activity.device_page(db, principal.tenant_id, device.id, limit, after, kind)
+    next_cursor = encode_cursor(iso(rows[-1].observed_at), str(rows[-1].id)) if more and rows else None
+    return {"items": [device_activity.view(r) for r in rows], "next_cursor": next_cursor}
 
 
 class DevicePatch(BaseModel):

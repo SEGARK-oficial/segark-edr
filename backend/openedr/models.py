@@ -1491,6 +1491,39 @@ class AlertHistory(Base):
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
+DEVICE_ACTIVITY_KINDS = ("install_window", "authorized_stop")
+
+
+class DeviceActivity(Base):
+    """The agent's own lifecycle notices, kept as the device's activity instead of alerts (openedr/device_activity.py,
+    migration 0078; docs/features/atividade-do-agente.md): the authorized install window opened or closed, and a stop of
+    the agent the platform confirmed as its own (a published update or a maintenance window it signed). One row per
+    agent event: ``(tenant, device, source, external_id)`` is unique, the same key the alert would have had, so a
+    redelivered batch never doubles it. ``alert_id``: the alert it came from (one stored before migration 0078, or a
+    stop confirmed only after it was stored), kept resolved for its history. Never updated after it is written."""
+
+    __tablename__ = "device_activity"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "device_id", "source", "external_id", name="uq_device_activity_external"),
+        CheckConstraint("kind in ('install_window','authorized_stop')", name="ck_device_activity_kind"),
+        Index("ix_device_activity_device_observed", "device_id", "observed_at", "id"),
+        Index("ix_device_activity_tenant_created", "tenant_id", "created_at", "id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(32))
+    source: Mapped[str] = mapped_column(String(16))
+    external_id: Mapped[str] = mapped_column(String(160))
+    policy_id: Mapped[str] = mapped_column(String(160))
+    title: Mapped[str] = mapped_column(String(300))
+    summary: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    event_id: Mapped[str] = mapped_column(String(64))
+    alert_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("alert.id", ondelete="SET NULL"))
+    observed_at: Mapped[datetime]
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
 class SavedQuery(Base):
     """A tenant's own query (the system libraries ship with the code, not here): a Live Discover query
     (``source = 'live'``, run on the endpoints) or a data lake hunt (``source = 'datalake'``, openedr/hunt.py).

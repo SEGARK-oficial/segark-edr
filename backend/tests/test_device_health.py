@@ -200,6 +200,54 @@ CONTROL_CASES: list[tuple[str, dict[str, Any], str, list[str]]] = [
         ["disk_encryption_policy_error"],
     ),
     ("disk linux unavailable", {"diskEncryption": {"platform": "linux", "state": "unavailable"}}, "good", []),
+    # o volume do sistema segurado pela BCD (agente criptografia-disco.md §3.3.1; o C: do RF-DC01 em 18/12/2026)
+    (
+        "disk system volume held by the boot configuration",
+        {
+            "diskEncryption": {
+                "mode": "enforce",
+                "state": "unprotected",
+                "capability": "available",
+                "error": "",
+                "volumes": [
+                    {
+                        **_VOL,
+                        "protection": "off",
+                        "escrowed": False,
+                        "recoveryKeyIds": "",
+                        "reason": "boot_config_unknown",
+                        "blocked": "boot_config_unknown",
+                        "bootDetail": "leitura da BCD falhou: OpenStore: 0x80041006",
+                    }
+                ],
+            }
+        },
+        "warning",
+        ["disk_encryption_boot_config"],
+    ),
+    (
+        "disk system volume with a locate boot entry (reason only)",
+        {"diskEncryption": {"mode": "enforce", "volumes": [{**_VOL, "reason": "boot_config_locate", "blocked": ""}]}},
+        "warning",
+        ["disk_encryption_boot_config"],
+    ),
+    (
+        "disk data volume with a boot reason does not count",
+        {
+            "diskEncryption": {
+                "mode": "enforce",
+                "volumes": [_VOL, {**_VOL, "id": "{v2}", "kind": "fixed", "blocked": "boot_config_unknown"}],
+            }
+        },
+        "good",
+        [],
+    ),
+    (
+        "disk off with a stale boot reason",
+        {"diskEncryption": {"mode": "off", "volumes": [{**_VOL, "blocked": "boot_config_unknown"}]}},
+        "good",
+        [],
+    ),
     ("disk off", {"diskEncryption": {"mode": "off", "volumes": [{**_VOL, "escrowed": False}]}}, "good", []),
     # Bloqueio de rede (contrato do agente bloqueio-rede.md §3; status_xml.parse_network_block).
     (

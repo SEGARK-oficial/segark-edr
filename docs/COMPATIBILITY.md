@@ -6,6 +6,7 @@ them in their device status, so older agents keep working unchanged.
 
 | Platform (this repository) | Agent | Verified by |
 |---|---|---|
+| `1.6.0` | agent `3.3.0-dev.995` (`a2ef2de`), signer `1.6.0` | `e2e/run.sh` with the real agent on every push to `main` |
 | `1.5.2` | agent `3.3.0-dev.990` (`804af9d`), signer `1.5.2` | `e2e/run.sh` with the real agent on every push to `main` |
 | `1.5.1` | agent `3.3.0-dev.959` (`89adc9c`), signer `1.5.1` | `e2e/run.sh` with the real agent on every push to `main` |
 | `1.5.0` | agent `3.3.0-dev.959` (`89adc9c`), signer `1.5.0` | `e2e/run.sh` with the real agent on every push to `main` |

@@ -323,3 +323,43 @@ describe('Horários numéricos do status (segundos Unix)', () => {
     expect(document.body.textContent ?? '').not.toMatch(/5\d{4}/);
   });
 });
+
+describe('Criptografia de disco: configuração de boot (agente criptografia-disco.md §3.3.1)', () => {
+  it('RF-DC01: o volume do sistema segurado pela BCD diz o porquê em palavras e o que o agente leu', async () => {
+    const status = {
+      diskEncryption: {
+        mode: 'enforce',
+        state: 'unprotected',
+        capability: 'available',
+        compliant: false,
+        error: '',
+        volumes: [
+          {
+            id: '{27ea7e35-cbcd-468d-825b-c95820b3621d}',
+            mount: 'C:',
+            kind: 'os',
+            protection: 'off',
+            conversion: 'fully_decrypted',
+            percent: 0,
+            reason: 'boot_config_unknown',
+            blocked: 'boot_config_unknown',
+            escrowed: false,
+            recoveryKeyIds: '',
+            bootDetail: 'leitura da BCD falhou: OpenStore: 0x80041006',
+          },
+        ],
+      },
+    };
+    installFetch([
+      ...sessionRoutes('analyst'),
+      ['GET', '/api/devices/d1', () => json(200, deviceFixture({ status } as object))],
+    ]);
+    renderApp('/devices/d1?tab=controls');
+    const disk = (await screen.findByRole('heading', { name: 'Criptografia de disco' })).closest('section')!;
+    const why = 'Configuração de boot não confirmada: o agente não armou por segurança';
+    expect(disk).toHaveTextContent(`Volume do sistema C: não cifrado: ${why}. Leitura do agente: leitura da BCD falhou: OpenStore: 0x80041006`);
+    const row = within(disk).getByText('{27ea7e35-cbcd-468d-825b-c95820b3621d}').closest('tr') as HTMLElement;
+    expect(within(row).getByText(why)).toBeInTheDocument();
+    expect(disk).not.toHaveTextContent('boot_config_unknown');
+  });
+});

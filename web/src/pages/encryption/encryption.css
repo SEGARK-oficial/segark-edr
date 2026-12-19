@@ -29,3 +29,8 @@
   display: flex;
   margin-top: 0.2rem;
 }
+
+.enc-volume-reason {
+  margin-top: 0.15rem;
+  color: var(--warning-fg);
+}

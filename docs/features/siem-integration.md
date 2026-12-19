@@ -7,7 +7,7 @@ Para SOAR, chamados e scripts que tratam alertas e casos ou disparam ações de 
 
 | Permissão | Recurso |
 |---|---|
-| `alerts:read` | Detecções da organização e estado atual, ordenados por última atualização. |
+| `alerts:read` | Detecções da organização e estado atual, ordenados por última atualização. Também a atividade do agente (avisos do ciclo de vida que não são detecções). |
 | `events:read` | Eventos do Data Lake por nome de feed. Configure a lista explícita de fontes autorizadas. |
 
 A restrição opcional de IP/CIDR usa o endereço verificado pelo gateway da console. Tokens de serviço só são aceitos nos endpoints de integração. Eles não abrem sessão no console nem concedem acesso a casos, evidências, usuários, terminais ou ações remotas. A trilha registra criação, revogação e leituras com a identidade da conta.
@@ -19,6 +19,7 @@ Envie `Authorization: Bearer <token>`. Use limites UTC `from` (inclusivo) e `to`
 | Método e rota | Ordenação | Limites |
 |---|---|---|
 | `GET /api/integrations/v1/alerts` | `updated_at`, `id` | Janela até 31 dias e até 200 itens por página. |
+| `GET /api/integrations/v1/device-activity` | `created_at`, `id` | Janela até 31 dias e até 200 itens por página. |
 | `GET /api/integrations/v1/events` | `received_at`, `event_id` | Informe `feed`. Janela até 24 h e até 500 itens por página. |
 
 A resposta JSON contém `items` e `next_cursor`. Envie o cursor como `cursor` e mantenha o mesmo intervalo e feed até receber `next_cursor: null`. Avance a janela somente após persistir a página final. Como as fontes são atualizadas durante a consulta, use janelas pequenas com sobreposição e deduplique no destino. Use `event_id` para telemetria e faça upsert por `id` em detecções, comparando `updated_at`. Consulte os eventos por recebimento para capturar sinais que chegaram depois de terem sido observados. O feed de detecções representa o estado atual de cada detecção, com a data de última atualização.
@@ -44,6 +45,29 @@ O objeto `detection` resume do que a detecção trata. Cada chave só aparece qu
 
 A linhagem completa, o detalhe do RansomGuard e as features do ML (`features_b64`) não saem por esta API.
 Os eventos trazem `device_os` (`linux` ou `windows`) ao lado de `hostname`.
+
+## Atividade do agente
+
+A janela de instalação autorizada (aberta ou fechada) e as paradas autorizadas que a plataforma confirmou não são
+detecções desde a migração 0078. Por isso não saem em `/alerts` ([atividade-do-agente.md](atividade-do-agente.md)).
+Elas saem em `/device-activity`. Cada aviso é gravado uma vez e nunca é alterado. Faça upsert por `id`.
+
+| Campo | Conteúdo |
+|---|---|
+| `id`, `device_id`, `hostname`, `device_os` | O aviso e o dispositivo |
+| `kind` | `install_window` ou `authorized_stop` |
+| `policy_id`, `title`, `details` | A regra do agente (`SENSOR-INSTALL-WINDOW`, `SENSOR-STOPPING`), o título e os `details` como o agente mandou |
+| `observed_at`, `created_at` | Quando o agente observou e quando a plataforma registrou. A paginação usa `created_at` |
+| `source`, `external_id`, `event_id` | A chave do agente e a linha do Data Lake |
+| `alert_id` | O alerta de onde o aviso veio: guardado antes da 0078, ou parada confirmada depois de guardada. Nulo nos demais |
+| `window` | Janela: `state`, `reason`, `installer_pid`, `operation`, `version`, `unit`, `until` |
+| `update_in_progress` | Janela: a evidência da plataforma de uma atualização do agente em andamento (`update_now`, `pending_version`, `version_confirmed`). Vazio quando não havia |
+| `stop` | Parada: `component`, `authorized`, `authorized_by`, `authorization`, `authorization_check` (`platform_update` ou `platform_token`), `device_signature`, `requested_by_*`, `sender_comm`, `via_systemd` |
+
+Mudança no que sai em `/alerts`: os avisos novos desses tipos deixam de sair, porque não são mais detecções. Os que
+já existiam e estavam `new` foram resolvidos pela migração e saem uma vez mais, com `status=resolved` e o motivo em
+`resolution`. Nenhum campo do contrato muda. Paradas não autorizadas, paradas autorizadas só pelo host, sensor fora do
+ar e adulterações continuam em `/alerts`, como antes.
 
 ## Autenticação de endpoints
 
