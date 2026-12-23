@@ -3,7 +3,7 @@
 
 Two sources:
 
-* the agent's own 110-query default pack (``backend/openedr/data/agent_default_pack.json``,
+* the agent's own 114-query default pack (``backend/openedr/data/agent_default_pack.json``,
   vendored from ``10_remote_actions_and_telemetry_pipeline/packs/default-pack.json``): the SQL,
   MITRE, cost and privilege are the agent's; this script adds the pt-BR title/description;
 * curated hunting / incident-response queries (``curated.py``), written for the agent's 78 tables

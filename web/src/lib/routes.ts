@@ -143,3 +143,44 @@ export const POLICY_SETTINGS_PATH = "/policies/settings";
 export const DEVICE_CONTROL_PATH = "/device-control";
 /** The fleet's disk encryption: state per device and recovery keys. */
 export const ENCRYPTION_PATH = "/encryption";
+
+/** The AI area ("Governança de IA"): its five destinations and their tabs live in lib/aiRoutes.ts. */
+export const AI_PATH = "/ai";
+export { aiHref } from "./aiRoutes";
+/** One AI instance containment order (its five steps). */
+export const containmentHref = (orderId: string) => `${AI_PATH}/containments/${enc(orderId)}`;
+/** The coordinated response orders (fase 3C): the list, latency and the automation state. */
+export const responseOrdersHref = () => `${AI_PATH}/resposta?tab=coordenada`;
+/** One coordinated response order (its five steps and the receipt per layer). */
+export const responseOrderHref = (id: string) => `${AI_PATH}/resposta/${enc(id)}`;
+/** Prepare a coordinated response from a detection on a host, or from an identity (principal or agent). */
+export function newResponseHref(
+  from:
+    | { device: string; detection: string; instance?: string | null; host?: string | null }
+    | { principal: string }
+    | { agent: string },
+): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(from)) if (v) p.set(k, String(v));
+  return `${AI_PATH}/resposta/nova?${p.toString()}`;
+}
+/** One AI agent or non-human identity read from a provider (fase 3B): its authority, states and risk. */
+export const identityHref = (kind: string, id: string) => `${AI_PATH}/identities/${enc(kind)}/${enc(id)}`;
+/** The device's "IA e aplicativos" tab. */
+export const deviceAiHref = (deviceId: string) => `${deviceHref(deviceId)}?tab=ai`;
+
+/** Sessões de IA (investigação de conversas com IA): a lista, com os filtros na URL (`tab`, `days`, `user`, `risk`…). */
+export const conversationsHref = (filters: Record<string, string | null | undefined> = {}) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v) p.set(k, v);
+  const q = p.toString();
+  return q ? `${AI_PATH}/conversas?${q}` : `${AI_PATH}/conversas`;
+};
+/** Uma sessão de IA; `event` (`?evento=`) foca a mensagem na aba Conversa. */
+export const conversationHref = (key: string, tab?: string, event?: string) => {
+  const p = new URLSearchParams();
+  if (tab) p.set("tab", tab);
+  if (event) p.set("evento", event);
+  const q = p.toString();
+  return `${AI_PATH}/conversas/${enc(key)}${q ? `?${q}` : ""}`;
+};

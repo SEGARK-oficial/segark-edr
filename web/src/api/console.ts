@@ -217,6 +217,8 @@ export interface DashboardData {
     recent?: Alert[];
   };
   operations?: { open_cases?: number; pending_actions: number };
+  /** Pendências de IA (governança de IA, papel analista); ausente ou `null` quando não medidas. */
+  ai?: { approvals: number | null; containments_to_authorize: number | null; agents_high_risk: number | null } | null;
   days?: number;
   ingest_24h: { feed: string; rows: number }[];
   ingest_error?: string | null;

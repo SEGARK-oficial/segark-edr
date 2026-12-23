@@ -532,6 +532,27 @@ textarea[aria-invalid='true'] {
   cursor: not-allowed;
 }
 
+/* Two of these together need their names in sight (Segmented showLegend). */
+.segmented-field {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+/* narrow: the options wrap whole, a word never breaks in the middle */
+@media (max-width: 480px) {
+  .segmented {
+    flex-wrap: wrap;
+  }
+
+  .segmented label {
+    max-width: 100%;
+    overflow-wrap: normal;
+  }
+}
+
 /* The period picker reads as one more field (legend = label), aligned with its neighbours. */
 .time-range {
   border: 0;
@@ -665,8 +686,9 @@ textarea[aria-invalid='true'] {
   border-radius: var(--radius-md);
 }
 
-.card > .table-wrap:last-child,
-.card > div > .table-wrap:last-child {
+/* Only where the card has padding to absorb it: a flush card clips its overflow, and the last row with it. */
+.card:not(.card-flush) > .table-wrap:last-child,
+.card:not(.card-flush) > div > .table-wrap:last-child {
   margin-bottom: calc(var(--space-1) * -1);
 }
 
@@ -728,6 +750,21 @@ textarea[aria-invalid='true'] {
   display: flex;
   gap: var(--space-2);
   flex: none;
+}
+
+/* phone: the message takes the width, the button goes below it */
+@media (max-width: 480px) {
+  .state-with-icon:has(> .state-actions) {
+    flex-wrap: wrap;
+  }
+
+  .state-with-icon > .state-actions {
+    flex-basis: 100%;
+  }
+
+  .state-with-icon > .state-body {
+    flex-basis: 70%;
+  }
 }
 
 .tech-details {
@@ -1847,6 +1884,7 @@ textarea[aria-invalid='true'] {
    The cells carry `data-label`; the header row is hidden from sight only. */
 @media (max-width: 640px) {
   .table-cards,
+  .table-cards caption:not(.sr-only),
   .table-cards tbody,
   .table-cards tr,
   .table-cards td {
@@ -1895,11 +1933,14 @@ textarea[aria-invalid='true'] {
   }
 
   /* A cell with a second line (reason, architecture): the label on top, the content below. */
-  .table-cards tbody td.cell-stack {
+  .table-cards tbody td.cell-stack,
+  .table-cards tbody td[data-label]:has(> .cell-sub) {
     display: block;
+    text-align: left !important; /* .num é !important: o número empilhado segue o rótulo dele */
   }
 
-  .table-cards tbody td.cell-stack::before {
+  .table-cards tbody td.cell-stack::before,
+  .table-cards tbody td[data-label]:has(> .cell-sub)::before {
     display: block;
     margin-bottom: var(--space-1);
   }

@@ -31,6 +31,6 @@ export function RoleGate({ min, children, fallback = null }: { min: Role; childr
   return <>{auth.can(min) ? children : fallback}</>;
 }
 
-export function roleHint(min: Role): string {
-  return `Requer o papel ${ROLE_LABEL[min]} ou superior.`;
+export function roleHint(min: Role, action?: string): string {
+  return `Requer o papel ${ROLE_LABEL[min]} ou superior${action ? ` ${action}` : ''}.`;
 }

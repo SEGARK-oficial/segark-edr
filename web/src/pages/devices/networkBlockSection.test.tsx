@@ -207,7 +207,7 @@ describe('Bloqueio de rede no host: quando os botões existem', () => {
     section(ENFORCE);
     expect(screen.queryByRole('button', { name: 'Bloquear IP' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Desbloquear' })).toBeNull();
-    expect(screen.getByText(/Requer o papel .* ou superior\. para bloquear ou desbloquear IPs\./)).toBeInTheDocument();
+    expect(screen.getByText(/Requer o papel .* ou superior para bloquear ou desbloquear IPs\./)).toBeInTheDocument();
   });
 });
 

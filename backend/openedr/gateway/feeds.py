@@ -38,6 +38,11 @@ OBJECT_COLUMNS = frozenset({"requestedBy", "requested_by"})
 OBJECT_MAX_BYTES = 4 * 1024
 MAX_TIMESTAMP = 2**32 - 1  # ClickHouse DateTime upper bound (2106)
 INVALID_FEED = "_invalid"
+# Investigação de conversas com IA (docs/features/investigacao-conversas-ia.md §1.1): o feed durável
+# ``ai_conversation_event`` do agente (contrato do agente conversas-ia.md §7), desviado de ``events`` no gateway. O
+# ``content`` vem cortado no teto da política (até 1 MiB) antes da máscara: o teto da coluna é o da ingestão.
+CONVERSATION_FEED = "ai_conversation_event"
+CONVERSATION_CONTENT_MAX = 1024 * 1024 + 64 * 1024
 
 # Feeds whose rows carry their own stable id: a re-sent alert (new batch, same alert) must
 # collapse onto the same row.
@@ -55,6 +60,20 @@ NATURAL_KEYS: dict[str, str | tuple[str, ...]] = {
     "fim_events": ("record_id", "observed_ns"),
     # Linux: o feed device_control (docs/features/politicas-de-controle.md §4) numera cada evento por produtor.
     "device_control": ("producer", "seq"),
+    # Governança ativa de IA (contrato do agente governanca-ativa.md §11): cada linha do registro do broker é uma
+    # mudança de estado de uma chamada; call_id + seq a identificam em qualquer reenvio.
+    "exec_ai_tool_calls": ("call_id", "seq"),
+    # Atribuição de rede da fase 4A (contrato do agente navegador-rede-dados.md §8.2): uma linha por janela, instância,
+    # processo, destino e nome; reenviada no mesmo lote ou no seguinte, a mesma chave colapsa.
+    "net_ai_attribution": (
+        "window_start",
+        "process_guid",
+        "pid",
+        "direction",
+        "remote_address",
+        "remote_port",
+        "domain",
+    ),
     **{
         table: "eid"
         for table in (
@@ -191,7 +210,11 @@ def _validate_item(raw: Any) -> tuple[FeedItem | None, str | None]:
             if value is None:
                 continue  # contract: NULL columns are simply absent
             return None, f"column {key[:32]} is not text"
-        cap = ACTION_RESULT_DATA_MAX if (query, key) == (ACTION_RESULT_FEED, "data") else MAX_VALUE_BYTES
+        cap = MAX_VALUE_BYTES
+        if (query, key) == (ACTION_RESULT_FEED, "data"):
+            cap = ACTION_RESULT_DATA_MAX
+        elif (query, key) == (CONVERSATION_FEED, "content"):
+            cap = CONVERSATION_CONTENT_MAX
         if len(text.encode()) > cap:
             return None, f"column {key[:32]} too large"
         columns[key] = text
@@ -234,6 +257,9 @@ def decode_batch(data: bytes, header_batch_id: str | None, max_items: int) -> De
         if item is None:
             invalid += 1
             snippet = json.dumps(raw, default=str)[:4096]
+            if isinstance(raw, dict) and raw.get("query") == CONVERSATION_FEED:
+                # o conteúdo de uma conversa com IA nunca entra na telemetria genérica, nem como item inválido
+                snippet = json.dumps({"query": CONVERSATION_FEED, "content": "omitido"})
             items.append(FeedItem(INVALID_FEED, fallback, {"error": error or "invalid", "raw": snippet}, None))
         else:
             items.append(item)

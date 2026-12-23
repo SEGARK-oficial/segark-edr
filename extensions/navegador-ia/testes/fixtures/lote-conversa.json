@@ -1,0 +1,88 @@
+{
+  "schema": "openedr.browser-data-event/v1",
+  "orgId": "org-ficticia-lab",
+  "deviceRef": "LAB-01",
+  "installId": "a262a5ff-5993-42f5-8db5-f84e5158bfe6",
+  "extension": {
+    "id": "mknglbhhkjgmpiimamcjljnhpdcjpgho",
+    "version": "0.5.0"
+  },
+  "browser": {
+    "name": "chromium",
+    "version": "153.0.8010.12",
+    "managed": true
+  },
+  "policyRev": "bdp-lab-2026-12-20.1",
+  "mode": "enforce",
+  "dropped": 0,
+  "events": [
+    {
+      "kind": "conversation",
+      "id": "7e92f9cc9c562bc81c64e35a082569752d22ed6e07b8db13be58658884073707",
+      "at": 1797811252607,
+      "app": {
+        "id": "chat_lab",
+        "category": "ai_chat"
+      },
+      "host": "127.0.0.1",
+      "account": {
+        "kind": "corporate",
+        "domain": "empresa.example"
+      },
+      "session": "696c7dbb-b65d-4963-be91-d2dfd5565367",
+      "turn": "a41378ef-51ee-458c-b564-4793c593ab9e",
+      "seq": 0,
+      "role": "user",
+      "capture": "full",
+      "content": "Revise MARCADOR-CONTEUDO-940 com a chave [SEGREDO-aws_key] e [SEGREDO-password_assignment], por favor.",
+      "contentLenOriginal": 97,
+      "contentSha256": "0561db3dd4b05b9643d41d53fed348b825501f62cb16a9e040d79919c28cc063",
+      "truncated": false,
+      "redactions": [
+        {
+          "kind": "aws_key",
+          "count": 1
+        },
+        {
+          "kind": "password_assignment",
+          "count": 1
+        }
+      ],
+      "stream": "complete",
+      "captureRev": "cc-lab-1",
+      "droppedBefore": 0
+    },
+    {
+      "kind": "conversation",
+      "id": "668b37bcf755b245050eeb6d311e757cdca0448159fd2547269f10eb1ce36ae8",
+      "at": 1797811255075,
+      "app": {
+        "id": "chat_lab",
+        "category": "ai_chat"
+      },
+      "host": "127.0.0.1",
+      "account": {
+        "kind": "corporate",
+        "domain": "empresa.example"
+      },
+      "session": "696c7dbb-b65d-4963-be91-d2dfd5565367",
+      "turn": "a41378ef-51ee-458c-b564-4793c593ab9e",
+      "seq": 1,
+      "role": "assistant",
+      "capture": "full",
+      "content": "Resposta fictícia MARCADOR-CONTEUDO-950: configure o repositório com o token [SEGREDO-github_token] e rode o build. Nada mais a declarar sobre o projeto fictício.",
+      "contentLenOriginal": 183,
+      "contentSha256": "2213a1254cce2393f7dc75d01b3f461d1149e563d45e3581894b8b5083b483fc",
+      "truncated": false,
+      "redactions": [
+        {
+          "kind": "github_token",
+          "count": 1
+        }
+      ],
+      "stream": "complete",
+      "captureRev": "cc-lab-1",
+      "droppedBefore": 0
+    }
+  ]
+}

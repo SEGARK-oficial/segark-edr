@@ -147,7 +147,7 @@ it is flagged in the form ("Esta mudança enfraquece a proteção") and recorded
 | Automatic isolation on a detection (`isolation.auto_enabled`) | off | off (kept) | **availability/false positives**: isolating a server on a false positive takes it off the network. With the prevention opt-in, the agentd isolates the host only for detection rules that declare the `isolate-host` action (none in the catalog yet), with a 10-minute cooldown and the same exceptions as the manual isolation; without the opt-in it only reports what it would isolate. Agents older than the version with this support ignore the flag (agent `docs/contratos/bloqueio-rede.md` §2.1) |
 | Telemetry flags and tables (file, network, DNS, process…) | on | on | needed for investigation |
 | Daily upload / journal limits | agent configuration | agent configuration | |
-| Scheduled queries | agent default pack | agent default pack | the agent's 110 (Linux) / 12 (Windows) queries run |
+| Scheduled queries | agent default pack | agent default pack | the agent's 114 (Linux) / 12 (Windows) queries run |
 | FIM on Windows Server (`fim.enabled`, default rules) | off | **on** | file and registry integrity on servers (server policies only), within the event rate limits |
 | Exclusions, isolation exceptions | none | none | no blind spot by default |
 
@@ -259,7 +259,7 @@ Target, order and enable/disable changes are audited.
 
 ## Scheduled queries (`telemetry_pack`)
 
-`backend/openedr/data/agent_default_pack.json` is the agent's `packs/default-pack.json` (110 Linux
+`backend/openedr/data/agent_default_pack.json` is the agent's `packs/default-pack.json` (114 Linux
 queries, `openedr-pack/1`, ids `linux/*`; repository `SEGARK-oficial/segark-edr-agent`, the ATT&CK v20.1 migration at
 44701b5: the queries cite v20.1 ids, `docs/AGENT_FEEDS.md` §5.1) vendored unchanged. The agent rewrote and renamed 14 of them (the former `schedule/*` ids and four other prefixes; agent
 `docs/MIGRATION.md` §3): a policy override that names a former query applies to the current one, migration 0052
@@ -277,8 +277,20 @@ SQL ≤ 4096 bytes, interval 5 s to 7 days. The agent compiles every SQL with it
 refuses the whole policy if one fails (the device then keeps the previous policy and reports the
 error). The platform cannot run that engine, so it applies a conservative mirror: one SELECT/WITH
 statement, no write/DDL/ATTACH/PRAGMA/`load_extension`/`sqlite_master`, and every table after
-FROM/JOIN one of the agent's 78 tables, a CTE or `json_each`/`json_tree`. All 110 pack queries pass it
-(test).
+FROM/JOIN one of the agent's tables (`livequery_tables.json`), a CTE or `json_each`/`json_tree`. All 114 pack
+queries pass it (test).
+
+**Gated queries (AI governance, phases 2A and 3A).** Four pack queries read tables that only an agent with the AI
+inventory or the AI governance has (`linux/inv_ai_asset_changes`, `linux/inv_ai_inventory_health`,
+`linux/exec_ai_tool_calls` every 60 s, `linux/inv_ai_governance_coverage` every 3600 s); a custom query may read them
+too. Since a pack replaces the agent's and the agent refuses the whole policy over one unknown table, the platform
+sends those queries only to a device that announces the capability in `status_snapshot.policy`
+(`aiInstanceContainment>=1`: the inventory tables; `aiGovernance>=1`: every AI table) and leaves them out for every
+other agent, whose pack bytes stay exactly what they were (`openedr/policy/pack.py`, `pack_gates`/`query_gates`; test
+`test_an_older_agent_keeps_the_same_pack_bytes`). The pack copy comes from the agent branch
+`feat/governanca-ia-3a` (f8f8f0e, PR #270 of the agent): once that PR reaches the agent's main, vendor the pack again
+from main and regenerate `livequery_tables.json` with the merged commit (`scripts/live_discover/gen_tables.py
+--commit`).
 
 ## What the agent decides (not promised by the UI)
 
@@ -301,7 +313,7 @@ All under `/api`; reads for any authenticated role, changes for `admin`; everyth
 | Method and path | Body / query | Result |
 |---|---|---|
 | GET `/policy-types` | | `{types: [{type, label, description, chunks, recommended, sections: [{id, label, help, fields: [{path, label, help, type, recommended, advisory, risky, risky_note, requires, options?, min?, max?, unit?, nullable?, max_items?, depends_on?, locked?, no_effect?, tables?}]}]}], requires}` |
-| GET `/policy-types/scheduled-queries` | | the 110 pack queries (name, description, category, interval, snapshot, cost, privilege, MITRE, SQL) and the limits |
+| GET `/policy-types/scheduled-queries` | | the 114 pack queries (name, description, category, interval, snapshot, cost, privilege, MITRE, SQL) and the limits |
 | GET `/policy-targets` | | device groups (`id`, `name`, `kind`, `devices`, `servers`, `workstations`) and tags of active devices |
 | GET `/policy-settings` · PUT | `{require_second_approval}` (PUT, admin) | `{require_second_approval, updated_by, updated_at}` |
 | GET `/policies` | `type?`, `device_type?`, `include_archived?` | ordered summaries (per type and device type, base last): `device_type`, targets (device targets with `os`/`device_type`, group targets with `group_id`/`group_kind`), `target_counts`, published/latest/pending version, `device_count` and `devices {total, linux, windows}` (devices for which it is effective), `deviations`, `updated_by`/`updated_at` |

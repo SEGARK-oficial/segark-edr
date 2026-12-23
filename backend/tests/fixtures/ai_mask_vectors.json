@@ -1,0 +1,2762 @@
+{
+ "v": 1,
+ "description": "Vetores da máscara de segredos das conversas de IA (docs/contratos/conversas-ia.md §5). input, expected e cada item de secrets são listas de partes: concatene antes de usar (o prefixo de provedor fica partido para não parecer credencial a um varredor). kinds = contagem por tipo; secrets = o que não pode sobrar na saída, para uma implementação com outros rótulos. Todos os valores são fictícios.",
+ "vectors": [
+  {
+   "id": "texto-export-aspas",
+   "surface": "text",
+   "input": [
+    "export DB_PASSWORD=\"Xk93mPq2Lw\""
+   ],
+   "expected": [
+    "export DB_PASSWORD=\"[REDACTED:secret_assignment]\""
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "texto-db-senha",
+   "surface": "text",
+   "input": [
+    "DB_SENHA=Xk93mPq2Lw"
+   ],
+   "expected": [
+    "DB_SENHA=[REDACTED:secret_assignment]"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "texto-senha-yaml",
+   "surface": "text",
+   "input": [
+    "senha: Xk93mPq2Lw"
+   ],
+   "expected": [
+    "senha: [REDACTED:secret_assignment]"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "texto-senha-do-banco",
+   "surface": "text",
+   "input": [
+    "a senha do banco de homologação é Xk93mPq2Lw, pode usar"
+   ],
+   "expected": [
+    "a senha do banco de homologação é [REDACTED:secret_assignment], pode usar"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "texto-senha-do-banco-dois-pontos",
+   "surface": "text",
+   "input": [
+    "senha do banco: Xk93mPq2Lw"
+   ],
+   "expected": [
+    "senha do banco: [REDACTED:secret_assignment]"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "texto-password-is",
+   "surface": "text",
+   "input": [
+    "the password is Xk93mPq2Lw."
+   ],
+   "expected": [
+    "the password is [REDACTED:secret_assignment]"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw."
+    ]
+   ]
+  },
+  {
+   "id": "texto-segredo",
+   "surface": "text",
+   "input": [
+    "segredo = \"p4L4vra-secreta!\""
+   ],
+   "expected": [
+    "segredo = \"[REDACTED:secret_assignment]\""
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "p4L4vra-secreta!"
+    ]
+   ]
+  },
+  {
+   "id": "texto-token-de-acesso",
+   "surface": "text",
+   "input": [
+    "token de acesso: Zq8-f1ct1c1o-77"
+   ],
+   "expected": [
+    "token de acesso: [REDACTED:secret_assignment]"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Zq8-f1ct1c1o-77"
+    ]
+   ]
+  },
+  {
+   "id": "texto-chave-api",
+   "surface": "text",
+   "input": [
+    "chave_api=k3y-f1ct1c1a-123\nregiao=sa-east-1"
+   ],
+   "expected": [
+    "chave_api=[REDACTED:secret_assignment]\nregiao=sa-east-1"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "k3y-f1ct1c1a-123"
+    ]
+   ]
+  },
+  {
+   "id": "texto-chave-de-acesso",
+   "surface": "text",
+   "input": [
+    "chave de acesso: k3y-f1ct1c1a-123"
+   ],
+   "expected": [
+    "chave de acesso: [REDACTED:secret_assignment]"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "k3y-f1ct1c1a-123"
+    ]
+   ]
+  },
+  {
+   "id": "texto-credencial",
+   "surface": "text",
+   "input": [
+    "credencial: svc:9f8E7d6C5b"
+   ],
+   "expected": [
+    "credencial: [REDACTED:secret_assignment]"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "svc:9f8E7d6C5b"
+    ]
+   ]
+  },
+  {
+   "id": "texto-aspas-com-espaco",
+   "surface": "text",
+   "input": [
+    "password = \"Ab1 c2D;(3)\""
+   ],
+   "expected": [
+    "password = \"[REDACTED:secret_assignment]\""
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Ab1 c2D;(3)"
+    ]
+   ],
+   "note": "valor com espaço e pontuação: o literal inteiro"
+  },
+  {
+   "id": "texto-camel",
+   "surface": "text",
+   "input": [
+    "const minhaSenha = \"Xk93mPq2Lw\";"
+   ],
+   "expected": [
+    "const minhaSenha = \"[REDACTED:secret_assignment]\";"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "texto-url",
+   "surface": "text",
+   "input": [
+    "psql postgres://app:S3nh4Fict1c1a@db.interno:5432/app"
+   ],
+   "expected": [
+    "psql postgres://app:[REDACTED:connection_string]@db.interno:5432/app"
+   ],
+   "kinds": {
+    "connection_string": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "S3nh4Fict1c1a"
+    ]
+   ]
+  },
+  {
+   "id": "texto-redis-url",
+   "surface": "text",
+   "input": [
+    "REDIS_URL=redis://:S3nh4Fict1c1a@cache:6379/0"
+   ],
+   "expected": [
+    "REDIS_URL=redis://:[REDACTED:connection_string]@cache:6379/0"
+   ],
+   "kinds": {
+    "connection_string": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "S3nh4Fict1c1a"
+    ]
+   ]
+  },
+  {
+   "id": "texto-github",
+   "surface": "text",
+   "input": [
+    "use gh",
+    "p_a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2 no push"
+   ],
+   "expected": [
+    "use [REDACTED:github_token] no push"
+   ],
+   "kinds": {
+    "github_token": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "gh",
+     "p_a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2"
+    ]
+   ]
+  },
+  {
+   "id": "texto-pem",
+   "surface": "text",
+   "input": [
+    "chave:\n-----",
+    "BEGIN PRIVATE KEY-----\nMIIEvQIBADANficticio\n-----END PRIVATE KEY-----\nfim"
+   ],
+   "expected": [
+    "chave:\n[REDACTED:private_key]\nfim"
+   ],
+   "kinds": {
+    "private_key": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "-----",
+     "BEGIN PRIVATE KEY-----\nMIIEvQIBADANficticio\n-----END PRIVATE KEY-----"
+    ]
+   ]
+  },
+  {
+   "id": "texto-jwt",
+   "surface": "text",
+   "input": [
+    "cookie sid=ey",
+    "JhbGciOiJIUzI1NiJ9.ey",
+    "JzdWIiOiJmaWN0aWNpbyJ9.c2lnbmF0dXJh; Path=/"
+   ],
+   "expected": [
+    "cookie sid=[REDACTED:jwt]; Path=/"
+   ],
+   "kinds": {
+    "jwt": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "ey",
+     "JhbGciOiJIUzI1NiJ9.ey",
+     "JzdWIiOiJmaWN0aWNpbyJ9.c2lnbmF0dXJh"
+    ]
+   ]
+  },
+  {
+   "id": "cli-mysql",
+   "surface": "text",
+   "input": [
+    "mysql -u root -pSEGREDO -h db app"
+   ],
+   "expected": [
+    "mysql -u root -p[REDACTED:cli_secret] -h db app"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "SEGREDO"
+    ]
+   ],
+   "note": "valor só de letras: a opção colada é a senha"
+  },
+  {
+   "id": "cli-mysqldump-aspas",
+   "surface": "text",
+   "input": [
+    "mysqldump --single-transaction -u app -p'Fict 1c10;x' loja > /tmp/loja.sql"
+   ],
+   "expected": [
+    "mysqldump --single-transaction -u app -p'[REDACTED:cli_secret]' loja > /tmp/loja.sql"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Fict 1c10;x"
+    ]
+   ]
+  },
+  {
+   "id": "cli-mysql-execute",
+   "surface": "text",
+   "input": [
+    "mysql -e \"select 1; select 2\" -pXk93mPq2Lw app"
+   ],
+   "expected": [
+    "mysql -e \"select 1; select 2\" -p[REDACTED:cli_secret] app"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "cli-sshpass",
+   "surface": "text",
+   "input": [
+    "sshpass -p hunterdois ssh ana@srv uptime"
+   ],
+   "expected": [
+    "sshpass -p [REDACTED:cli_secret] ssh ana@srv uptime"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "hunterdois"
+    ]
+   ]
+  },
+  {
+   "id": "cli-sshpass-colado",
+   "surface": "text",
+   "input": [
+    "sshpass -p'x9!y;z' scp a b:"
+   ],
+   "expected": [
+    "sshpass -p'[REDACTED:cli_secret]' scp a b:"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "x9!y;z"
+    ]
+   ]
+  },
+  {
+   "id": "cli-curl-u",
+   "surface": "text",
+   "input": [
+    "curl -sS -u ana:",
+    "segredinho https://api.interno/v1/itens"
+   ],
+   "expected": [
+    "curl -sS -u ana:[REDACTED:cli_secret] https://api.interno/v1/itens"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "segredinho"
+    ]
+   ]
+  },
+  {
+   "id": "cli-curl-user",
+   "surface": "text",
+   "input": [
+    "curl https://api.interno/v1 --user \"ana:Xk93mPq2Lw\" -d '{\"a\": 1}'"
+   ],
+   "expected": [
+    "curl https://api.interno/v1 --user \"ana:[REDACTED:cli_secret]\" -d '{\"a\": 1}'"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "cli-curl-depois-do-json",
+   "surface": "text",
+   "input": [
+    "curl -d '{\"itens\": [\"a\", \"b\"]}' -u ana:",
+    "Xk93mPq2Lw https://api.interno"
+   ],
+   "expected": [
+    "curl -d '{\"itens\": [\"a\", \"b\"]}' -u ana:[REDACTED:cli_secret] https://api.interno"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ],
+   "note": "o JSON no meio não esconde a opção"
+  },
+  {
+   "id": "cli-pgpassword",
+   "surface": "text",
+   "input": [
+    "PGPASSWORD=postgresapp psql -h db -U app -c \"select 1\""
+   ],
+   "expected": [
+    "PGPASSWORD=[REDACTED:secret_assignment] psql -h db -U app -c \"select 1\""
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "postgresapp"
+    ]
+   ]
+  },
+  {
+   "id": "cli-mysql-pwd",
+   "surface": "text",
+   "input": [
+    "MYSQL_PWD=lojaonline mysql -u app"
+   ],
+   "expected": [
+    "MYSQL_PWD=[REDACTED:secret_assignment] mysql -u app"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "lojaonline"
+    ]
+   ]
+  },
+  {
+   "id": "cli-password-igual",
+   "surface": "text",
+   "input": [
+    "borg --password=cofrinho create"
+   ],
+   "expected": [
+    "borg --password=[REDACTED:cli_secret] create"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "cofrinho"
+    ]
+   ]
+  },
+  {
+   "id": "cli-senha-igual",
+   "surface": "text",
+   "input": [
+    "ferramenta --senha=cofrinho --verbose"
+   ],
+   "expected": [
+    "ferramenta --senha=[REDACTED:cli_secret] --verbose"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "cofrinho"
+    ]
+   ]
+  },
+  {
+   "id": "cli-token-espaco",
+   "surface": "text",
+   "input": [
+    "vercel deploy --token k9J2mN4pQ7rT"
+   ],
+   "expected": [
+    "vercel deploy --token [REDACTED:cli_secret]"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "k9J2mN4pQ7rT"
+    ]
+   ]
+  },
+  {
+   "id": "cli-docker-login",
+   "surface": "text",
+   "input": [
+    "docker login -u ana -p Xk93mPq2Lw registro.interno"
+   ],
+   "expected": [
+    "docker login -u ana -p [REDACTED:cli_secret] registro.interno"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "cli-redis",
+   "surface": "text",
+   "input": [
+    "redis-cli -h cache -a cachezinho ping"
+   ],
+   "expected": [
+    "redis-cli -h cache -a [REDACTED:cli_secret] ping"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "cachezinho"
+    ]
+   ]
+  },
+  {
+   "id": "cli-ldap",
+   "surface": "text",
+   "input": [
+    "ldapsearch -x -D cn=admin -w Xk93mPq2Lw -b dc=x"
+   ],
+   "expected": [
+    "ldapsearch -x -D cn=admin -w [REDACTED:cli_secret] -b dc=x"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "cli-sudo-s",
+   "surface": "text",
+   "input": [
+    "echo Xk93mPq2Lw | sudo -S systemctl restart app"
+   ],
+   "expected": [
+    "echo [REDACTED:cli_secret] | sudo -S systemctl restart app"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "cli-chpasswd",
+   "surface": "text",
+   "input": [
+    "echo 'ana:Xk93mPq2Lw' | sudo chpasswd"
+   ],
+   "expected": [
+    "echo 'ana:[REDACTED:cli_secret]' | sudo chpasswd"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "cli-powershell",
+   "surface": "text",
+   "input": [
+    "$p = ConvertTo-SecureString \"Xk93mPq2Lw\" -AsPlainText -Force"
+   ],
+   "expected": [
+    "$p = ConvertTo-SecureString \"[REDACTED:cli_secret]\" -AsPlainText -Force"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "cli-dois-no-mesmo",
+   "surface": "text",
+   "input": [
+    "PGPASSWORD=Xk93mPq2Lw psql -c \"select 1\" && mysql -poutraSenha app"
+   ],
+   "expected": [
+    "PGPASSWORD=[REDACTED:secret_assignment] psql -c \"select 1\" && mysql -p[REDACTED:cli_secret] app"
+   ],
+   "kinds": {
+    "secret_assignment": 1,
+    "cli_secret": 1
+   },
+   "total": 2,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ],
+    [
+     "outraSenha"
+    ]
+   ]
+  },
+  {
+   "id": "arg-export-aspas",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"export DB_PASSWORD=\\\"Xk93mPq2Lw\\\"\"}"
+   ],
+   "expected": [
+    "{\"command\":\"export DB_PASSWORD=\\\"[REDACTED:secret_assignment]\\\"\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ],
+   "note": "o caso que motivou a máscara por estrutura"
+  },
+  {
+   "id": "arg-export-multilinha",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"export DB_SENHA=\\\"Xk93mPq2Lw\\\"\\n./rodar.sh --lento\",\"description\":\"sobe o banco\"}"
+   ],
+   "expected": [
+    "{\"command\":\"export DB_SENHA=\\\"[REDACTED:secret_assignment]\\\"\\n./rodar.sh --lento\",\"description\":\"sobe o banco\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ],
+   "note": "o \\n escapado não entra no valor"
+  },
+  {
+   "id": "arg-mysql",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"mysql -u app -pSEGREDO -e \\\"show tables\\\"\"}"
+   ],
+   "expected": [
+    "{\"command\":\"mysql -u app -p[REDACTED:cli_secret] -e \\\"show tables\\\"\"}"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "SEGREDO"
+    ]
+   ]
+  },
+  {
+   "id": "arg-curl-json-escapado",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"curl -X POST https://api.interno/login -d \\\"{\\\\\\\"usuario\\\\\\\":\\\\\\\"ana\\\\\\\",\\\\\\\"senha\\\\\\\":\\\\\\\"Xk93mPq2Lw\\\\\\\"}\\\"\"}"
+   ],
+   "expected": [
+    "{\"command\":\"curl -X POST https://api.interno/login -d \\\"{\\\\\\\"usuario\\\\\\\":\\\\\\\"ana\\\\\\\",\\\\\\\"senha\\\\\\\":\\\\\\\"[REDACTED:secret_assignment]\\\\\\\"}\\\"\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ]
+  },
+  {
+   "id": "arg-curl-json-aspas-simples",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"curl -X POST https://api.interno/login -d '{\\\"usuario\\\":\\\"ana\\\",\\\"senha\\\":\\\"girassol\\\"}'\"}"
+   ],
+   "expected": [
+    "{\"command\":\"curl -X POST https://api.interno/login -d '{\\\"usuario\\\":\\\"ana\\\",\\\"senha\\\":\\\"[REDACTED:secret_assignment]\\\"}'\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "girassol"
+    ]
+   ],
+   "note": "JSON dentro do comando: a chave decide, mesmo com valor só de letras"
+  },
+  {
+   "id": "arg-chave-senha",
+   "surface": "tool_call",
+   "input": [
+    "{\"usuario\":\"ana\",\"senha\":\"girassol\"}"
+   ],
+   "expected": [
+    "{\"usuario\":\"ana\",\"senha\":\"[REDACTED:secret_assignment]\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "girassol"
+    ]
+   ]
+  },
+  {
+   "id": "arg-chave-numero",
+   "surface": "tool_call",
+   "input": [
+    "{\"senha\":\"123456\"}"
+   ],
+   "expected": [
+    "{\"senha\":\"[REDACTED:secret_assignment]\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "123456"
+    ]
+   ],
+   "note": "PIN como texto"
+  },
+  {
+   "id": "arg-chave-client-secret",
+   "surface": "tool_call",
+   "input": [
+    "{\"config\":{\"client_id\":\"app-1\",\"client_secret\":\"aB3-ficticio\"}}"
+   ],
+   "expected": [
+    "{\"config\":{\"client_id\":\"app-1\",\"client_secret\":\"[REDACTED:secret_assignment]\"}}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "aB3-ficticio"
+    ]
+   ]
+  },
+  {
+   "id": "arg-chave-credenciais",
+   "surface": "tool_call",
+   "input": [
+    "{\"credenciais\":{\"usuario\":\"svc-app1\",\"valor_x\":\"k3y-f1ct1c1a-123\"}}"
+   ],
+   "expected": [
+    "{\"credenciais\":{\"usuario\":\"svc-app1\",\"valor_x\":\"[REDACTED:secret_assignment]\"}}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "k3y-f1ct1c1a-123"
+    ]
+   ],
+   "note": "herdado da chave de fora; o usuário fica"
+  },
+  {
+   "id": "arg-chave-authorization",
+   "surface": "tool_call",
+   "input": [
+    "{\"url\":\"https://api.interno\",\"headers\":{\"Authorization\":\"Bearer t0k3nF1ct\",\"Accept\":\"application/json\"}}"
+   ],
+   "expected": [
+    "{\"url\":\"https://api.interno\",\"headers\":{\"Authorization\":\"Bearer [REDACTED:auth_header]\",\"Accept\":\"application/json\"}}"
+   ],
+   "kinds": {
+    "auth_header": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "t0k3nF1ct"
+    ]
+   ]
+  },
+  {
+   "id": "arg-chave-basic",
+   "surface": "tool_call",
+   "input": [
+    "{\"headers\":{\"authorization\":\"Basic YW5hOnNlbmhh\"}}"
+   ],
+   "expected": [
+    "{\"headers\":{\"authorization\":\"Basic [REDACTED:auth_header]\"}}"
+   ],
+   "kinds": {
+    "auth_header": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "YW5hOnNlbmhh"
+    ]
+   ]
+  },
+  {
+   "id": "arg-name-value",
+   "surface": "tool_call",
+   "input": [
+    "{\"env\":[{\"name\":\"REGIAO\",\"value\":\"sa-east-1\"},{\"name\":\"DB_PASSWORD\",\"value\":\"lojaonline\"}]}"
+   ],
+   "expected": [
+    "{\"env\":[{\"name\":\"REGIAO\",\"value\":\"sa-east-1\"},{\"name\":\"DB_PASSWORD\",\"value\":\"[REDACTED:secret_assignment]\"}]}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "lojaonline"
+    ]
+   ]
+  },
+  {
+   "id": "arg-lista-de-senhas",
+   "surface": "tool_call",
+   "input": [
+    "{\"senhas\":[\"girassol\",\"violeta99\"]}"
+   ],
+   "expected": [
+    "{\"senhas\":[\"[REDACTED:secret_assignment]\",\"[REDACTED:secret_assignment]\"]}"
+   ],
+   "kinds": {
+    "secret_assignment": 2
+   },
+   "total": 2,
+   "secrets": [
+    [
+     "girassol"
+    ],
+    [
+     "violeta99"
+    ]
+   ]
+  },
+  {
+   "id": "arg-write-env",
+   "surface": "tool_call",
+   "input": [
+    "{\"file_path\":\"/srv/app/.env\",\"content\":\"DB_HOST=db\\nDB_PASSWORD=Xk93mPq2Lw\\nAPI_TOKEN=Zq8f1ct1c1o77\\nDEBUG=true\\n\"}"
+   ],
+   "expected": [
+    "{\"file_path\":\"/srv/app/.env\",\"content\":\"DB_HOST=db\\nDB_PASSWORD=[REDACTED:secret_assignment]\\nAPI_TOKEN=[REDACTED:secret_assignment]\\nDEBUG=true\\n\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 2
+   },
+   "total": 2,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ],
+    [
+     "Zq8f1ct1c1o77"
+    ]
+   ]
+  },
+  {
+   "id": "arg-argv-mysql",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"/usr/bin/mysql\",\"-u\",\"app\",\"-pSEGREDO\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"/usr/bin/mysql\",\"-u\",\"app\",\"-p[REDACTED:cli_secret]\"]}"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "SEGREDO"
+    ]
+   ]
+  },
+  {
+   "id": "arg-argv-sshpass",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"sshpass\",\"-p\",\"hunterdois\",\"ssh\",\"ana@srv\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"sshpass\",\"-p\",\"[REDACTED:cli_secret]\",\"ssh\",\"ana@srv\"]}"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "hunterdois"
+    ]
+   ]
+  },
+  {
+   "id": "arg-argv-curl",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"curl\",\"-s\",\"-u\",\"ana:segredinho\",\"https://api.interno\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"curl\",\"-s\",\"-u\",\"ana:[REDACTED:cli_secret]\",\"https://api.interno\"]}"
+   ],
+   "kinds": {
+    "cli_secret": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "segredinho"
+    ]
+   ]
+  },
+  {
+   "id": "arg-argv-bash",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"bash\",\"-lc\",\"PGPASSWORD=\\\"postgresapp\\\" psql\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"bash\",\"-lc\",\"PGPASSWORD=\\\"[REDACTED:secret_assignment]\\\" psql\"]}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "postgresapp"
+    ]
+   ]
+  },
+  {
+   "id": "arg-aninhado-duas-vezes",
+   "surface": "tool_call",
+   "input": [
+    "{\"arguments\":\"{\\\"body\\\":\\\"{\\\\\\\"senha\\\\\\\":\\\\\\\"girassol\\\\\\\",\\\\\\\"n\\\\\\\":1}\\\"}\"}"
+   ],
+   "expected": [
+    "{\"arguments\":\"{\\\"body\\\":\\\"{\\\\\\\"senha\\\\\\\":\\\\\\\"[REDACTED:secret_assignment]\\\\\\\",\\\\\\\"n\\\\\\\":1}\\\"}\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "girassol"
+    ]
+   ],
+   "note": "JSON em string em string"
+  },
+  {
+   "id": "arg-git-url",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"git push https://ana:gh",
+    "p_a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2@git.interno/x.git main\"}"
+   ],
+   "expected": [
+    "{\"command\":\"git push https://ana:[REDACTED:github_token]@git.interno/x.git main\"}"
+   ],
+   "kinds": {
+    "github_token": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "gh",
+     "p_a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2a1B2"
+    ]
+   ]
+  },
+  {
+   "id": "arg-pem",
+   "surface": "tool_call",
+   "input": [
+    "{\"content\":\"-----",
+    "BEGIN RSA PRIVATE KEY-----\\nMIIEficticio\\n-----END RSA PRIVATE KEY-----\\nfim\"}"
+   ],
+   "expected": [
+    "{\"content\":\"[REDACTED:private_key]\\nfim\"}"
+   ],
+   "kinds": {
+    "private_key": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "-----",
+     "BEGIN RSA PRIVATE KEY-----\\nMIIEficticio\\n-----END RSA PRIVATE KEY-----"
+    ]
+   ],
+   "note": "o PEM escapado só cobre a própria string"
+  },
+  {
+   "id": "arg-numero-solto",
+   "surface": "tool_call",
+   "input": [
+    "{\"usuario\":\"ana\",\"senha\":482913}"
+   ],
+   "expected": [
+    "{\"usuario\":\"ana\",\"senha\":\"[REDACTED:secret_assignment]\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "482913"
+    ]
+   ],
+   "note": "o número vira texto para o JSON continuar válido"
+  },
+  {
+   "id": "arg-cortado",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"export DB_PASSWORD=\\\"Xk93mPq2Lw\\\"\\necho pronto\",\"descr"
+   ],
+   "expected": [
+    "{\"command\":\"export DB_PASSWORD=\\\"[REDACTED:secret_assignment]\\\"\\necho pronto\",\"descr"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "Xk93mPq2Lw"
+    ]
+   ],
+   "note": "JSON cortado no fim"
+  },
+  {
+   "id": "res-jsonl",
+   "surface": "tool_result",
+   "input": [
+    "{\"i\":1,\"password\":\"girassol\"}\n{\"i\":2,\"password\":\"violeta99\"}"
+   ],
+   "expected": [
+    "{\"i\":1,\"password\":\"[REDACTED:secret_assignment]\"}\n{\"i\":2,\"password\":\"[REDACTED:secret_assignment]\"}"
+   ],
+   "kinds": {
+    "secret_assignment": 2
+   },
+   "total": 2,
+   "secrets": [
+    [
+     "girassol"
+    ],
+    [
+     "violeta99"
+    ]
+   ]
+  },
+  {
+   "id": "res-texto-e-json",
+   "surface": "tool_result",
+   "input": [
+    "HTTP/1.1 200 OK\n\n{\"access_token\":\"k9J2mN4pQ7rT\",\"token_type\":\"bearer\",\"expires_in\":3600}"
+   ],
+   "expected": [
+    "HTTP/1.1 200 OK\n\n{\"access_token\":\"[REDACTED:secret_assignment]\",\"token_type\":\"bearer\",\"expires_in\":3600}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "k9J2mN4pQ7rT"
+    ]
+   ]
+  },
+  {
+   "id": "res-env",
+   "surface": "tool_result",
+   "input": [
+    "HOME=/home/ana\nPWD=/srv/app\nPGPASSWORD=postgresapp\nSHELL=/bin/bash"
+   ],
+   "expected": [
+    "HOME=/home/ana\nPWD=/srv/app\nPGPASSWORD=[REDACTED:secret_assignment]\nSHELL=/bin/bash"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "postgresapp"
+    ]
+   ]
+  },
+  {
+   "id": "res-json-bonito",
+   "surface": "tool_result",
+   "input": [
+    "{\n  \"db\": {\n    \"host\": \"db\",\n    \"senha\": \"girassol\",\n    \"porta\": 5432\n  }\n}"
+   ],
+   "expected": [
+    "{\n  \"db\": {\n    \"host\": \"db\",\n    \"senha\": \"[REDACTED:secret_assignment]\",\n    \"porta\": 5432\n  }\n}"
+   ],
+   "kinds": {
+    "secret_assignment": 1
+   },
+   "total": 1,
+   "secrets": [
+    [
+     "girassol"
+    ]
+   ]
+  },
+  {
+   "id": "neg-001",
+   "surface": "text",
+   "input": [
+    "let token = self.next_token();"
+   ],
+   "expected": [
+    "let token = self.next_token();"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-002",
+   "surface": "text",
+   "input": [
+    "max_tokens = 4096"
+   ],
+   "expected": [
+    "max_tokens = 4096"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-003",
+   "surface": "text",
+   "input": [
+    "password: string;"
+   ],
+   "expected": [
+    "password: string;"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-004",
+   "surface": "text",
+   "input": [
+    "def check(password: str) -> bool:"
+   ],
+   "expected": [
+    "def check(password: str) -> bool:"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-005",
+   "surface": "text",
+   "input": [
+    "if password == \"\":"
+   ],
+   "expected": [
+    "if password == \"\":"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-006",
+   "surface": "text",
+   "input": [
+    "api_key = os.environ[\"OPENAI_API_KEY\"]"
+   ],
+   "expected": [
+    "api_key = os.environ[\"OPENAI_API_KEY\"]"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-007",
+   "surface": "text",
+   "input": [
+    "password = getpass.getpass()"
+   ],
+   "expected": [
+    "password = getpass.getpass()"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-008",
+   "surface": "text",
+   "input": [
+    "DB_PASSWORD=${DB_PASSWORD}"
+   ],
+   "expected": [
+    "DB_PASSWORD=${DB_PASSWORD}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-009",
+   "surface": "text",
+   "input": [
+    "API_KEY=<sua chave aqui>"
+   ],
+   "expected": [
+    "API_KEY=<sua chave aqui>"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-010",
+   "surface": "text",
+   "input": [
+    "password=changeme"
+   ],
+   "expected": [
+    "password=changeme"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-011",
+   "surface": "text",
+   "input": [
+    "API_TOKEN=xxxxxxxxxxxx"
+   ],
+   "expected": [
+    "API_TOKEN=xxxxxxxxxxxx"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-012",
+   "surface": "text",
+   "input": [
+    "TOKEN_URL=https://login.example.com/oauth2/token"
+   ],
+   "expected": [
+    "TOKEN_URL=https://login.example.com/oauth2/token"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-013",
+   "surface": "text",
+   "input": [
+    "SECRET_NAME=prod_db_password"
+   ],
+   "expected": [
+    "SECRET_NAME=prod_db_password"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-014",
+   "surface": "text",
+   "input": [
+    "--token-limit 4096"
+   ],
+   "expected": [
+    "--token-limit 4096"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-015",
+   "surface": "text",
+   "input": [
+    "a senha fica no cofre e o token expira em 1 hora"
+   ],
+   "expected": [
+    "a senha fica no cofre e o token expira em 1 hora"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-016",
+   "surface": "text",
+   "input": [
+    "A senha: é obrigatória e deve ter 8 caracteres"
+   ],
+   "expected": [
+    "A senha: é obrigatória e deve ter 8 caracteres"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-017",
+   "surface": "text",
+   "input": [
+    "resenha: livro2024 de história"
+   ],
+   "expected": [
+    "resenha: livro2024 de história"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-018",
+   "surface": "text",
+   "input": [
+    "desenha_grafico = eixo_x1 + eixo_y2"
+   ],
+   "expected": [
+    "desenha_grafico = eixo_x1 + eixo_y2"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-019",
+   "surface": "text",
+   "input": [
+    "a senha é criptografada com Argon2id no servidor"
+   ],
+   "expected": [
+    "a senha é criptografada com Argon2id no servidor"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-020",
+   "surface": "text",
+   "input": [
+    "o token é um JWT assinado com RS256"
+   ],
+   "expected": [
+    "o token é um JWT assinado com RS256"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-021",
+   "surface": "text",
+   "input": [
+    "o segredo do bom código é escrever testes"
+   ],
+   "expected": [
+    "o segredo do bom código é escrever testes"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-022",
+   "surface": "text",
+   "input": [
+    "chave: valor"
+   ],
+   "expected": [
+    "chave: valor"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-023",
+   "surface": "text",
+   "input": [
+    "chave primária: id_usuario"
+   ],
+   "expected": [
+    "chave primária: id_usuario"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-024",
+   "surface": "text",
+   "input": [
+    "a chave de acesso fica no gerenciador de credenciais"
+   ],
+   "expected": [
+    "a chave de acesso fica no gerenciador de credenciais"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-025",
+   "surface": "text",
+   "input": [
+    "credencial inválida para o usuário ana"
+   ],
+   "expected": [
+    "credencial inválida para o usuário ana"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-026",
+   "surface": "text",
+   "input": [
+    "a chave é única por tenant"
+   ],
+   "expected": [
+    "a chave é única por tenant"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-027",
+   "surface": "text",
+   "input": [
+    "mkdir -p /srv/app/dados"
+   ],
+   "expected": [
+    "mkdir -p /srv/app/dados"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-028",
+   "surface": "text",
+   "input": [
+    "ssh -p 2222 ana@srv"
+   ],
+   "expected": [
+    "ssh -p 2222 ana@srv"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-029",
+   "surface": "text",
+   "input": [
+    "docker run -p 8080:80 nginx"
+   ],
+   "expected": [
+    "docker run -p 8080:80 nginx"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-030",
+   "surface": "text",
+   "input": [
+    "mysql -P 3307 -h db"
+   ],
+   "expected": [
+    "mysql -P 3307 -h db"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-031",
+   "surface": "text",
+   "input": [
+    "mysql -u root -p"
+   ],
+   "expected": [
+    "mysql -u root -p"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-032",
+   "surface": "text",
+   "input": [
+    "psql -p 5432 -U app"
+   ],
+   "expected": [
+    "psql -p 5432 -U app"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-033",
+   "surface": "text",
+   "input": [
+    "cp -pR origem destino"
+   ],
+   "expected": [
+    "cp -pR origem destino"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-034",
+   "surface": "text",
+   "input": [
+    "curl -u \"$USUARIO:$SENHA\" https://api.interno"
+   ],
+   "expected": [
+    "curl -u \"$USUARIO:$SENHA\" https://api.interno"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-035",
+   "surface": "text",
+   "input": [
+    "curl -fsSL https://exemplo.com.br/install.sh"
+   ],
+   "expected": [
+    "curl -fsSL https://exemplo.com.br/install.sh"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-036",
+   "surface": "text",
+   "input": [
+    "git push -u origin main"
+   ],
+   "expected": [
+    "git push -u origin main"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-037",
+   "surface": "text",
+   "input": [
+    "PGPASSWORD=$PGPASSWORD psql"
+   ],
+   "expected": [
+    "PGPASSWORD=$PGPASSWORD psql"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-038",
+   "surface": "text",
+   "input": [
+    "mysql -p\"$MYSQL_ROOT_PASSWORD\" loja"
+   ],
+   "expected": [
+    "mysql -p\"$MYSQL_ROOT_PASSWORD\" loja"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-039",
+   "surface": "text",
+   "input": [
+    "sshpass -p \"$SENHA\" ssh srv"
+   ],
+   "expected": [
+    "sshpass -p \"$SENHA\" ssh srv"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-040",
+   "surface": "text",
+   "input": [
+    "sshpass -f /run/secrets/ssh ssh srv"
+   ],
+   "expected": [
+    "sshpass -f /run/secrets/ssh ssh srv"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-041",
+   "surface": "text",
+   "input": [
+    "PASS=12 FAIL=0 SKIP=3"
+   ],
+   "expected": [
+    "PASS=12 FAIL=0 SKIP=3"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-042",
+   "surface": "text",
+   "input": [
+    "test_first_pass_result: ok2026"
+   ],
+   "expected": [
+    "test_first_pass_result: ok2026"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-043",
+   "surface": "text",
+   "input": [
+    "PWD=/home/ana/projeto"
+   ],
+   "expected": [
+    "PWD=/home/ana/projeto"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-044",
+   "surface": "text",
+   "input": [
+    "OLDPWD=/home/ana"
+   ],
+   "expected": [
+    "OLDPWD=/home/ana"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-045",
+   "surface": "text",
+   "input": [
+    "senha="
+   ],
+   "expected": [
+    "senha="
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-046",
+   "surface": "text",
+   "input": [
+    "password=\"\""
+   ],
+   "expected": [
+    "password=\"\""
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-047",
+   "surface": "text",
+   "input": [
+    "password: \"{{ db_password }}\""
+   ],
+   "expected": [
+    "password: \"{{ db_password }}\""
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-048",
+   "surface": "text",
+   "input": [
+    "password: ${{ secrets.DB_PASSWORD }}"
+   ],
+   "expected": [
+    "password: ${{ secrets.DB_PASSWORD }}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-049",
+   "surface": "text",
+   "input": [
+    "'password' => 'required|min:8|confirmed'"
+   ],
+   "expected": [
+    "'password' => 'required|min:8|confirmed'"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-050",
+   "surface": "text",
+   "input": [
+    "password: \"Digite sua senha de 8 dígitos\""
+   ],
+   "expected": [
+    "password: \"Digite sua senha de 8 dígitos\""
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-051",
+   "surface": "text",
+   "input": [
+    "placeholder=\"Senha\" type=\"password\" name=\"password\""
+   ],
+   "expected": [
+    "placeholder=\"Senha\" type=\"password\" name=\"password\""
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-052",
+   "surface": "text",
+   "input": [
+    "fetch(url, { credentials: \"include\" })"
+   ],
+   "expected": [
+    "fetch(url, { credentials: \"include\" })"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-053",
+   "surface": "text",
+   "input": [
+    "credentials: 'same-origin'"
+   ],
+   "expected": [
+    "credentials: 'same-origin'"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-054",
+   "surface": "text",
+   "input": [
+    "tokenizer = AutoTokenizer.from_pretrained(\"bert-base\")"
+   ],
+   "expected": [
+    "tokenizer = AutoTokenizer.from_pretrained(\"bert-base\")"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-055",
+   "surface": "text",
+   "input": [
+    "password_hash = bcrypt.hashpw(pw, bcrypt.gensalt())"
+   ],
+   "expected": [
+    "password_hash = bcrypt.hashpw(pw, bcrypt.gensalt())"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-056",
+   "surface": "text",
+   "input": [
+    "access_key_id: !Ref AccessKey"
+   ],
+   "expected": [
+    "access_key_id: !Ref AccessKey"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-057",
+   "surface": "text",
+   "input": [
+    "secret_key_base: <%= ENV[\"SECRET_KEY_BASE\"] %>"
+   ],
+   "expected": [
+    "secret_key_base: <%= ENV[\"SECRET_KEY_BASE\"] %>"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-058",
+   "surface": "text",
+   "input": [
+    "cat ~/.aws/credentials"
+   ],
+   "expected": [
+    "cat ~/.aws/credentials"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-059",
+   "surface": "text",
+   "input": [
+    "--password-stdin"
+   ],
+   "expected": [
+    "--password-stdin"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-060",
+   "surface": "text",
+   "input": [
+    "docker login --username ana --password-stdin"
+   ],
+   "expected": [
+    "docker login --username ana --password-stdin"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-061",
+   "surface": "text",
+   "input": [
+    "gh auth token"
+   ],
+   "expected": [
+    "gh auth token"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-062",
+   "surface": "text",
+   "input": [
+    "kubectl get secret db -o yaml"
+   ],
+   "expected": [
+    "kubectl get secret db -o yaml"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-063",
+   "surface": "text",
+   "input": [
+    "export SECRETS_DIR=/run/secrets"
+   ],
+   "expected": [
+    "export SECRETS_DIR=/run/secrets"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-064",
+   "surface": "text",
+   "input": [
+    "token_count = len(tokens)"
+   ],
+   "expected": [
+    "token_count = len(tokens)"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-065",
+   "surface": "text",
+   "input": [
+    "assert token.kind == TokenKind.IDENT"
+   ],
+   "expected": [
+    "assert token.kind == TokenKind.IDENT"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-066",
+   "surface": "text",
+   "input": [
+    "token.type = 'ident'"
+   ],
+   "expected": [
+    "token.type = 'ident'"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-067",
+   "surface": "text",
+   "input": [
+    "sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "expected": [
+    "sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-068",
+   "surface": "text",
+   "input": [
+    "commit 9fceb02d0ae598e95dc970b74767f19372d61af8"
+   ],
+   "expected": [
+    "commit 9fceb02d0ae598e95dc970b74767f19372d61af8"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-069",
+   "surface": "text",
+   "input": [
+    "uuid 123e4567-e89b-12d3-a456-426614174000"
+   ],
+   "expected": [
+    "uuid 123e4567-e89b-12d3-a456-426614174000"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-070",
+   "surface": "text",
+   "input": [
+    "use --token para autenticar e --password para a senha"
+   ],
+   "expected": [
+    "use --token para autenticar e --password para a senha"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-071",
+   "surface": "text",
+   "input": [
+    "the password is required to continue"
+   ],
+   "expected": [
+    "the password is required to continue"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-072",
+   "surface": "text",
+   "input": [
+    "the token is invalid or expired"
+   ],
+   "expected": [
+    "the token is invalid or expired"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-073",
+   "surface": "text",
+   "input": [
+    "password must be at least 12 characters"
+   ],
+   "expected": [
+    "password must be at least 12 characters"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-074",
+   "surface": "text",
+   "input": [
+    "Senha do banco: definida no cofre"
+   ],
+   "expected": [
+    "Senha do banco: definida no cofre"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-075",
+   "surface": "text",
+   "input": [
+    "o token expira às 10h30"
+   ],
+   "expected": [
+    "o token expira às 10h30"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-076",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":\"ls -la\",\"description\":\"lista os arquivos\"}"
+   ],
+   "expected": [
+    "{\"command\":\"ls -la\",\"description\":\"lista os arquivos\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-077",
+   "surface": "tool_call",
+   "input": [
+    "{\"max_tokens\":4096,\"temperature\":0.2}"
+   ],
+   "expected": [
+    "{\"max_tokens\":4096,\"temperature\":0.2}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-078",
+   "surface": "tool_call",
+   "input": [
+    "{\"input_tokens\":120,\"output_tokens\":33}"
+   ],
+   "expected": [
+    "{\"input_tokens\":120,\"output_tokens\":33}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-079",
+   "surface": "tool_call",
+   "input": [
+    "{\"token_count\":812}"
+   ],
+   "expected": [
+    "{\"token_count\":812}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-080",
+   "surface": "tool_call",
+   "input": [
+    "{\"properties\":{\"password\":{\"type\":\"string\",\"minLength\":8},\"token\":{\"type\":\"string\"}},\"required\":[\"password\",\"token\"]}"
+   ],
+   "expected": [
+    "{\"properties\":{\"password\":{\"type\":\"string\",\"minLength\":8},\"token\":{\"type\":\"string\"}},\"required\":[\"password\",\"token\"]}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-081",
+   "surface": "tool_call",
+   "input": [
+    "{\"password\":\"string\"}"
+   ],
+   "expected": [
+    "{\"password\":\"string\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-082",
+   "surface": "tool_call",
+   "input": [
+    "{\"senha\":\"\"}"
+   ],
+   "expected": [
+    "{\"senha\":\"\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-083",
+   "surface": "tool_call",
+   "input": [
+    "{\"senha\":null,\"token\":false}"
+   ],
+   "expected": [
+    "{\"senha\":null,\"token\":false}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-084",
+   "surface": "tool_call",
+   "input": [
+    "{\"senha\":\"Digite sua senha\",\"token\":\"Token inválido.\"}"
+   ],
+   "expected": [
+    "{\"senha\":\"Digite sua senha\",\"token\":\"Token inválido.\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-085",
+   "surface": "tool_call",
+   "input": [
+    "{\"password\":\"${DB_PASSWORD}\"}"
+   ],
+   "expected": [
+    "{\"password\":\"${DB_PASSWORD}\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-086",
+   "surface": "tool_call",
+   "input": [
+    "{\"password\":\"<senha>\"}"
+   ],
+   "expected": [
+    "{\"password\":\"<senha>\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-087",
+   "surface": "tool_call",
+   "input": [
+    "{\"secret\":\"db_password\"}"
+   ],
+   "expected": [
+    "{\"secret\":\"db_password\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-088",
+   "surface": "tool_call",
+   "input": [
+    "{\"secret_file\":\"/run/secrets/db\"}"
+   ],
+   "expected": [
+    "{\"secret_file\":\"/run/secrets/db\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-089",
+   "surface": "tool_call",
+   "input": [
+    "{\"password\":\"/run/secrets/db\"}"
+   ],
+   "expected": [
+    "{\"password\":\"/run/secrets/db\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-090",
+   "surface": "tool_call",
+   "input": [
+    "{\"token_type\":\"bearer\",\"expires_in\":3600}"
+   ],
+   "expected": [
+    "{\"token_type\":\"bearer\",\"expires_in\":3600}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-091",
+   "surface": "tool_call",
+   "input": [
+    "{\"nextPageToken\":\"CAUQAA12abc\"}"
+   ],
+   "expected": [
+    "{\"nextPageToken\":\"CAUQAA12abc\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-092",
+   "surface": "tool_call",
+   "input": [
+    "{\"content\":\"max_tokens = 4096\\npassword = None\\nprint(x)\"}"
+   ],
+   "expected": [
+    "{\"content\":\"max_tokens = 4096\\npassword = None\\nprint(x)\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-093",
+   "surface": "tool_call",
+   "input": [
+    "{\"content\":\"password: str\\nlimite_2026 = 10\"}"
+   ],
+   "expected": [
+    "{\"content\":\"password: str\\nlimite_2026 = 10\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-094",
+   "surface": "tool_call",
+   "input": [
+    "{\"content\":\"let token = lexer.next();\\nif token == 1 {}\"}"
+   ],
+   "expected": [
+    "{\"content\":\"let token = lexer.next();\\nif token == 1 {}\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-095",
+   "surface": "tool_call",
+   "input": [
+    "{\"file_path\":\"/srv/app/src/token.rs\",\"offset\":10}"
+   ],
+   "expected": [
+    "{\"file_path\":\"/srv/app/src/token.rs\",\"offset\":10}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-096",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"mkdir\",\"-p\",\"/srv/app\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"mkdir\",\"-p\",\"/srv/app\"]}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-097",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"ssh\",\"-p\",\"2222\",\"ana@srv\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"ssh\",\"-p\",\"2222\",\"ana@srv\"]}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-098",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"docker\",\"run\",\"-p\",\"8080:80\",\"nginx\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"docker\",\"run\",\"-p\",\"8080:80\",\"nginx\"]}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-099",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"git\",\"push\",\"-u\",\"origin\",\"main\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"git\",\"push\",\"-u\",\"origin\",\"main\"]}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-100",
+   "surface": "tool_call",
+   "input": [
+    "{\"command\":[\"bash\",\"-lc\",\"cargo test -p agente\"]}"
+   ],
+   "expected": [
+    "{\"command\":[\"bash\",\"-lc\",\"cargo test -p agente\"]}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-101",
+   "surface": "tool_call",
+   "input": [
+    "{\"credentials\":{\"username\":\"svc-app1\",\"type\":\"service_account\"}}"
+   ],
+   "expected": [
+    "{\"credentials\":{\"username\":\"svc-app1\",\"type\":\"service_account\"}}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-102",
+   "surface": "tool_call",
+   "input": [
+    "{\"env\":[{\"name\":\"REGIAO\",\"value\":\"sa-east-1\"}]}"
+   ],
+   "expected": [
+    "{\"env\":[{\"name\":\"REGIAO\",\"value\":\"sa-east-1\"}]}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-103",
+   "surface": "tool_call",
+   "input": [
+    "{\"chave\":\"valor\",\"key\":\"abc123def456\"}"
+   ],
+   "expected": [
+    "{\"chave\":\"valor\",\"key\":\"abc123def456\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-104",
+   "surface": "tool_call",
+   "input": [
+    "[\"token\",\"password\",\"senha\"]"
+   ],
+   "expected": [
+    "[\"token\",\"password\",\"senha\"]"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-105",
+   "surface": "tool_call",
+   "input": [
+    "{\"old_string\":\"password: string;\\ntoken2: string;\",\"new_string\":\"password: Senha;\"}"
+   ],
+   "expected": [
+    "{\"old_string\":\"password: string;\\ntoken2: string;\",\"new_string\":\"password: Senha;\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-106",
+   "surface": "tool_call",
+   "input": [
+    "{\"publicKeyToken\":\"b77a5c561934e089\"}"
+   ],
+   "expected": [
+    "{\"publicKeyToken\":\"b77a5c561934e089\"}"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-107",
+   "surface": "text",
+   "input": [
+    "any:\n  - credencial de nuvem:\n    process.cmdline|contains: [id_rsa, .netrc]"
+   ],
+   "expected": [
+    "any:\n  - credencial de nuvem:\n    process.cmdline|contains: [id_rsa, .netrc]"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-108",
+   "surface": "text",
+   "input": [
+    "_body(protector_id=PROTECTOR_2, secret=SECRET_2)"
+   ],
+   "expected": [
+    "_body(protector_id=PROTECTOR_2, secret=SECRET_2)"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-109",
+   "surface": "text",
+   "input": [
+    "New tokens: false. Existing ones stay."
+   ],
+   "expected": [
+    "New tokens: false. Existing ones stay."
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-110",
+   "surface": "text",
+   "input": [
+    "insert_deduplication_token = device:batchId:body"
+   ],
+   "expected": [
+    "insert_deduplication_token = device:batchId:body"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-111",
+   "surface": "text",
+   "input": [
+    "assembly publicKeyToken=\"31bf3856ad364e35\" language=neutral"
+   ],
+   "expected": [
+    "assembly publicKeyToken=\"31bf3856ad364e35\" language=neutral"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-112",
+   "surface": "text",
+   "input": [
+    "if let Err(TokenError::NotFound) = r { return }"
+   ],
+   "expected": [
+    "if let Err(TokenError::NotFound) = r { return }"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-113",
+   "surface": "text",
+   "input": [
+    "const createdToken = useState<Created | null>(null)"
+   ],
+   "expected": [
+    "const createdToken = useState<Created | null>(null)"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  },
+  {
+   "id": "neg-114",
+   "surface": "text",
+   "input": [
+    "$ApiToken = Get-Setting 'API_TOKEN' ''"
+   ],
+   "expected": [
+    "$ApiToken = Get-Setting 'API_TOKEN' ''"
+   ],
+   "kinds": {},
+   "total": 0,
+   "secrets": []
+  }
+ ]
+}

@@ -212,6 +212,8 @@ jobs:
           (cd backend && uv sync --frozen --python 3.12)
           (cd web && npm ci --no-audit --no-fund && npx playwright install $([ "$RUNNER_ENVIRONMENT" = github-hosted ] && echo --with-deps) chromium)
       - name: Stack + synthetic client + console + disaster recovery
+        env:
+          E2E_DB_TMPFS: "1"  # bancos em tmpfs: o fsync esperava pelo disco dividido do pool (e2e/compose.tmpfs.yml)
         run: e2e/run.sh ci-smoke
       - name: Evidence
         if: always()
@@ -219,8 +221,28 @@ jobs:
           cat e2e/.work/e2e-result-*.json e2e/.work/dr-*.txt || true
           COMPOSE_PROJECT_NAME=openedr-e2e COMPOSE_ENV_FILES=e2e/.work/.env \
             COMPOSE_FILE=deploy/docker-compose.yml:e2e/compose.e2e.yml docker compose ps -a || true
-          COMPOSE_PROJECT_NAME=openedr-e2e COMPOSE_ENV_FILES=e2e/.work/.env \
-            COMPOSE_FILE=deploy/docker-compose.yml:e2e/compose.e2e.yml docker compose logs --tail 40 nginx api gateway signer || true
+          export COMPOSE_PROJECT_NAME=openedr-e2e COMPOSE_ENV_FILES=e2e/.work/.env \
+            COMPOSE_FILE=deploy/docker-compose.yml:e2e/compose.e2e.yml
+          # Sem o ruído da prova de limite por dispositivo (120 GET de comandos e as recusas do nginx), que antes
+          # tomava todo o --tail e escondia o POST do feed (PR #208); os avisos e erros vêm inteiros.
+          docker compose logs --no-color nginx api gateway relay signer 2>&1 \
+            | grep -vE 'limiting requests|/commands/applications/' | tail -n 120 || true
+          docker compose logs --no-color api gateway relay 2>&1 | grep -E '"level": "(WARNING|ERROR|CRITICAL)"' || true
+          # O host: um disco cheio ou um host disputado aparece aqui (pressão de CPU, I/O e memória, espaço do Docker).
+          df -h / || true; docker system df || true
+          grep -H . /proc/pressure/cpu /proc/pressure/io /proc/pressure/memory 2>/dev/null || true
+          # Os inserts mais lentos do ClickHouse, com o tempo de espera por CPU, I/O e fsync de cada um.
+          docker compose exec -T clickhouse sh -c \
+            'clickhouse-client --user "$CLICKHOUSE_USER" --password="$CLICKHOUSE_PASSWORD" -n' <<'SQL' || true
+          SYSTEM FLUSH LOGS;
+          SELECT event_time, query_duration_ms AS ms, user, exception_code AS exc, substring(query, 1, 50) AS q,
+                 intDiv(ProfileEvents['OSCPUWaitMicroseconds'], 1000) AS cpu_wait_ms,
+                 intDiv(ProfileEvents['OSIOWaitMicroseconds'], 1000) AS io_wait_ms,
+                 intDiv(ProfileEvents['FileSyncElapsedMicroseconds'], 1000) AS fsync_ms,
+                 intDiv(ProfileEvents['DiskWriteElapsedMicroseconds'], 1000) AS write_ms
+          FROM system.query_log WHERE type != 'QueryStart' AND query_kind = 'Insert'
+          ORDER BY query_duration_ms DESC LIMIT 15 FORMAT PrettyCompactMonoBlock;
+          SQL
       - name: Remove a pilha e2e e os volumes (senhas novas a cada execução)
         if: always() && runner.environment == 'self-hosted'
         run: |

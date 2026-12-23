@@ -1,9 +1,22 @@
 """Scheduled queries: the agents' default packs and the ``telemetry_pack`` chunk the platform builds from them.
 
 ``data/agent_default_pack.json`` is the Linux agent's ``crates/linux/10_remote_actions_and_telemetry_pipeline/packs/
-default-pack.json`` (repository ``segark-edr-agent``, the ATT&CK v20.1 migration at 44701b5, sha256 9971cffb…)
-vendored unchanged: 110 Linux queries in the agent's own pack format (``openedr-pack/1``; see "Format name" below),
-every id ``linux/<name>``, their ``mitre`` in ATT&CK v20.1 (the editor's catalog normalizes an older pack's ids).
+default-pack.json`` (repository ``segark-edr-agent``, branch ``feat/governanca-ia-conversas`` at ``c0c0287``, the
+conversations on top of the joint check of phases 4A, 4B, 5 and 2W; the pack is the same as ``6f628c7``, sha256
+4a93b760…; before it ``feat/governanca-ia-3a`` at ``f8f8f0e``, sha256
+3849b6e9…, and the ATT&CK v20.1 migration at 44701b5, sha256 9971cffb…) vendored unchanged: 115 Linux queries in
+the agent's own pack format (``openedr-pack/1``; see "Format name" below), every id ``linux/<name>``, their ``mitre`` in
+ATT&CK v20.1 (the editor's catalog normalizes an older pack's ids). Re-vendor it from the agent's ``main`` when its PR
+#270 is merged (the content must come out the same).
+
+Gated queries (``GATED_TABLES``, ``pack_gates``): some read tables that only agents of the AI governance phases have
+(``inv_ai_asset_changes`` and ``inv_ai_inventory_health``, phase 2A; ``exec_ai_tool_calls`` (60 s) and
+``inv_ai_governance_coverage`` (3600 s), phase 3A; any query on ``exec_trust_learned``, phase 4B). A ``telemetry_pack``
+replaces the agent's pack and the agent refuses the WHOLE policy when one SQL names a table its engine lacks, so the
+chunk of a device leaves out every query (default or custom) that reads a table its agent does not announce: the 2A
+tables (and the 1b/1c inventory tables) need ``<policy aiInstanceContainment>`` or ``<policy aiGovernance>`` ≥ 1, the
+3A tables ``aiGovernance`` ≥ 1, the 4B learned set ``appControlPolicyVersions`` with 3. An older agent
+therefore keeps receiving the same bytes it received with the 110-query pack.
 ``data/agent_default_pack_windows.json`` is the Windows agent's
 ``crates/windows/22_live_query/packs/default-pack-windows.json`` vendored unchanged: 12 queries named
 ``windows_*`` (the two packs' names are disjoint). A ``telemetry_pack`` chunk REPLACES the pack the agent
@@ -43,7 +56,7 @@ names change with the names (the feed is the bare query name).
 The agents compile every SQL against their SQLite engine and refuse the whole policy if one fails; this
 module cannot run those engines, so ``check_read_only_sql`` is a conservative mirror: one SELECT/WITH
 statement, no write/DDL/ATTACH/PRAGMA keyword, and every table after FROM/JOIN one of the agent's tables
-(Linux: its 78 tables or ``json_each``; Windows: the 12 tables of ``data/livequery_tables_windows.json``)
+(Linux: its 78 tables or ``json_each``; Windows: the 17 tables of ``data/livequery_tables_windows.json``)
 or a CTE. A Windows SQL is also compiled against the Windows schema with the agent's function allowlist
 (``livediscover.lint``), which catches unknown columns and functions.
 """
@@ -129,7 +142,19 @@ CATEGORIES: dict[str, str] = {
 AGENT_TABLES = frozenset(
     {
         "account_events",
+        "ai_asset_changes",
+        "ai_assets",
+        "ai_governance_coverage",
+        "ai_governance_status",
+        "ai_instructions",
+        "ai_inventory_health",
+        "ai_mcp_servers",
+        "ai_model_files",
+        "ai_network_attribution",
+        "ai_tool_calls",
+        "app_executions",
         "apparmor_profiles",
+        "applications",
         "arp_cache",
         "authorized_keys",
         "block_devices",
@@ -146,6 +171,7 @@ AGENT_TABLES = frozenset(
         "docker_containers",
         "docker_images",
         "etc_hosts",
+        "exec_trust_learned",
         "file",
         "file_capabilities",
         "file_events",
@@ -209,10 +235,97 @@ AGENT_TABLES = frozenset(
     }
 )
 TABLE_FUNCTIONS = frozenset({"json_each", "json_tree"})
+# Tables that only agents of the app control and AI governance phases have (agent ``feat/governanca-ia-3a``, PR #270,
+# not on the agent's ``main`` yet), and the announcement that proves them (``pack_gates``). A query reading one of them
+# never reaches an agent without the gate: the agent would refuse the whole policy (unknown table in a pack SQL).
+GATE_AI_INVENTORY = "ai_inventory"  # phases 1b, 1c and 2A: <policy aiInstanceContainment> (d0e81bf) or aiGovernance
+GATE_AI_GOVERNANCE = "ai_governance"  # phase 3A: <policy aiGovernance> (9f58b98)
+# phase 4B (confiança no exec, contract confianca-exec.md §4.3): the learned set exists in agents that read the v3
+# app_control policy (<policy appControlPolicyVersions> with 3).
+GATE_EXEC_TRUST = "exec_trust"
+# Fase 4A (agente feat/governanca-ia-4a): a atribuição de rede (`ai_network_attribution`) só em quem anuncia
+# <policy aiNetworkAttribution> >= 1; um agente da 3A sem a tabela recusaria o pacote inteiro.
+GATE_AI_NETWORK = "ai_network"
+ALL_GATES = frozenset({GATE_AI_INVENTORY, GATE_AI_GOVERNANCE, GATE_EXEC_TRUST, GATE_AI_NETWORK})
+GATED_TABLES: dict[str, str] = {
+    "applications": GATE_AI_INVENTORY,
+    "app_executions": GATE_AI_INVENTORY,
+    "ai_mcp_servers": GATE_AI_INVENTORY,
+    "ai_model_files": GATE_AI_INVENTORY,
+    "ai_instructions": GATE_AI_INVENTORY,
+    "ai_assets": GATE_AI_INVENTORY,
+    "ai_inventory_health": GATE_AI_INVENTORY,
+    "ai_asset_changes": GATE_AI_INVENTORY,
+    "ai_tool_calls": GATE_AI_GOVERNANCE,
+    "ai_governance_status": GATE_AI_GOVERNANCE,
+    "ai_governance_coverage": GATE_AI_GOVERNANCE,
+    "exec_trust_learned": GATE_EXEC_TRUST,
+    "ai_network_attribution": GATE_AI_NETWORK,
+}
+
+
+def _policy_attr_int(status_snapshot: dict[str, Any] | None, name: str) -> int:
+    policy = (status_snapshot or {}).get("policy")
+    raw = policy.get(name) if isinstance(policy, dict) else None
+    text = raw.strip() if isinstance(raw, str) else ""
+    return int(text) if text.isascii() and text.isdigit() and len(text) <= 4 else 0
+
+
+def pack_gates(status_snapshot: dict[str, Any] | None) -> frozenset[str]:
+    """The gated table sets the agent has, from its last ``computerStatus`` (``GATED_TABLES``). Nothing announced (an
+    agent before the app control phases, or no status yet) = none."""
+    gates: set[str] = set()
+    if _policy_attr_int(status_snapshot, "aiGovernance") >= 1:
+        gates |= {GATE_AI_INVENTORY, GATE_AI_GOVERNANCE}
+    elif _policy_attr_int(status_snapshot, "aiInstanceContainment") >= 1:
+        gates.add(GATE_AI_INVENTORY)
+    policy = (status_snapshot or {}).get("policy")
+    raw = policy.get("appControlPolicyVersions") if isinstance(policy, dict) else None
+    if isinstance(raw, str) and len(raw) <= 64 and 3 in _announced_versions(raw):
+        gates.add(GATE_EXEC_TRUST)
+    if _policy_attr_int(status_snapshot, "aiNetworkAttribution") >= 1:
+        gates.add(GATE_AI_NETWORK)
+    return frozenset(gates)
+
+
+def _announced_versions(raw: str) -> frozenset[int]:
+    from openedr.ai_governance_policy import announced_versions
+
+    return announced_versions(raw)
+
+
+def sql_tables(sql: str) -> frozenset[str]:
+    """The table names a (valid) SQL reads after FROM/JOIN, lowercase, without its CTEs."""
+    body = _strip_literals_and_comments(sql)
+    ctes = {m.group(1).lower() for m in _CTE_RE.finditer(body)}
+    return frozenset(
+        m.group(1).lower()
+        for m in _SOURCE_RE.finditer(body)
+        if m.group(1) not in ("(", "qident") and m.group(1).lower() not in ctes
+    )
+
+
+def query_gates(entry: dict[str, Any]) -> frozenset[str]:
+    """The gates a pack entry needs: its ``tables`` (the agent's own metadata) and the tables of its SQL."""
+    tables = {str(t).lower() for t in entry.get("tables") or []}
+    for sql in [entry.get("sql") or "", *(entry.get("discovery") or [])]:
+        try:
+            tables |= sql_tables(sql)
+        except ValueError:
+            continue
+    return frozenset(GATED_TABLES[t] for t in tables if t in GATED_TABLES)
+
+
 # The Windows agent's Live Query tables (crates/windows/22_live_query, kept equal to the names of
-# data/livequery_tables_windows.json by the tests); its engine has no table-valued functions.
+# data/livequery_tables_windows.json by the tests); its engine has no table-valued functions. Phase 2W adds the AI
+# inventory (applications, ai_mcp_servers, ai_instructions, ai_model_files; implemented_unverified in the agent's
+# support matrix): an older Windows agent answers "no such table" for them.
 WINDOWS_TABLES = frozenset(
     {
+        "ai_instructions",
+        "ai_mcp_servers",
+        "ai_model_files",
+        "applications",
         "installed_programs",
         "journal_events",
         "logged_in_users",
@@ -482,11 +595,16 @@ def _interval(value: Any, where: str) -> None:
 
 
 def build_telemetry_pack(
-    scheduled: dict[str, Any], source: str, os_name: str = "linux", fmt: str = FORMAT
+    scheduled: dict[str, Any],
+    source: str,
+    os_name: str = "linux",
+    fmt: str = FORMAT,
+    gates: frozenset[str] = ALL_GATES,
 ) -> dict[str, Any] | None:
     """The ``telemetry_pack`` chunk of ``os_name``'s agent for a ``scheduled_queries`` object (None in
     ``agent_default`` mode): that OS's default pack with the overrides plus that OS's custom queries only, in the
-    pack format ``fmt`` (``pack_format_for`` the device)."""
+    pack format ``fmt`` (``pack_format_for`` the device), without the queries that read a table the agent does not
+    have (``gates``, ``pack_gates`` the device; the default is the agent that has them all)."""
     if fmt not in ACCEPTED_FORMATS:
         raise ValueError(f"pack format must be one of {', '.join(ACCEPTED_FORMATS)}")
     if scheduled.get("mode") != "custom":
@@ -495,6 +613,8 @@ def build_telemetry_pack(
     overrides = canonical_overrides(scheduled.get("overrides") or {})
     entries: list[dict[str, Any]] = []
     for q in default_pack(os_name)["queries"]:
+        if not query_gates(q) <= gates:
+            continue
         entry = copy.deepcopy(q)
         override = overrides.get(q["name"], {})
         if "enabled" in override:
@@ -503,7 +623,7 @@ def build_telemetry_pack(
             entry["interval"] = int(override["interval"])
         entries.append(entry)
     for q in scheduled.get("custom") or []:
-        if _custom_platform(q) != os_name:
+        if _custom_platform(q) != os_name or not query_gates({"sql": q["sql"]}) <= gates:
             continue
         entries.append(
             {

@@ -1,6 +1,7 @@
 """Search and investigation over the data lake, scoped to the caller's tenant (see openedr.search)."""
 
 import json
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from openedr import audit, deletion, device_health, search
+from openedr import ai_overview, audit, deletion, device_health, search
 from openedr.api.paging import decode_cursor, encode_cursor, parse_time, time_range
 from openedr.api.routes_alerts import AlertFilters, alert_view, severity_histogram
 from openedr.api.routes_devices import OPEN_ALERT_STATUSES, SEVERITY_BY_RANK, tenant_device
@@ -413,6 +414,7 @@ def action_result(
     return {"state": action.state, "available": True, **result}
 
 
+log = logging.getLogger("openedr.dashboard")
 DASHBOARD_DAYS = (1, 7, 30)
 DASHBOARD_TOP = 10
 DASHBOARD_RECENT = 8
@@ -508,7 +510,15 @@ def dashboard(
             .select_from(InvestigationCase)
             .where(InvestigationCase.tenant_id == tid, InvestigationCase.status == "open")
         )
+    # the AI governance numbers are of its analysts' screens; the dashboard never fails because of them
+    ai = None
+    if principal.has_role("analyst"):
+        try:
+            ai = ai_overview.dashboard(db, tid, days)
+        except Exception:
+            log.exception("dashboard: AI governance numbers failed")
     return {
+        "ai": ai,
         "devices": {
             "total": sum(states.values()),
             "online": online,

@@ -360,8 +360,8 @@ def test_disk_encryption_v2_and_its_v1():
 
 
 def test_the_kinds_are_the_last_of_the_signing_order_with_the_agent_limits():
-    # o bloqueio de rede vem depois (tests/test_network_block.py)
-    assert SUPPORTED_KINDS[-4:] == ("device_control", "firewall_rules", "disk_encryption", "network_block")
+    # o bloqueio de rede (tests/test_network_block.py) e o controle de aplicativos (fase 3A) vêm depois
+    assert SUPPORTED_KINDS[-5:-2] == ("device_control", "firewall_rules", "disk_encryption")
     assert KIND_MAX_BYTES["device_control"] == 128 * 1024
     assert KIND_MAX_BYTES["firewall_rules"] == 256 * 1024
     assert KIND_MAX_BYTES["disk_encryption"] == 16 * 1024

@@ -589,7 +589,7 @@ export function NetworkBlockSection({ status, device }: { status: NetworkBlockSt
       {device ? (
         <div className="stack-tight">
           {!auth.can('responder') ? (
-            <p className="muted small">{roleHint('responder')} para bloquear ou desbloquear IPs.</p>
+            <p className="muted small">{roleHint('responder', 'para bloquear ou desbloquear IPs')}</p>
           ) : blockWhy ? (
             <p className="muted small" role="note">
               {blockWhy}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { huntApi, sqlIssueFrom, type HuntRunVariable, type HuntSqlIssue } from '../../api/hunt';
 import type { SqlIssueMark } from './SqlEditor';
 
@@ -13,11 +13,14 @@ export interface Validation {
 /**
  * Asks the server whether the SQL is valid (500 ms after the last keystroke). A 422 `sql_invalid` becomes an issue with
  * its line and column; any other failure is silent (the run will say it). `variables` is read when the call is made.
+ * `reportIssue` shows what the run itself refused and drops the pending check of the same SQL: its late "valid" would
+ * erase the error.
  */
 export function useSqlValidation(sql: string, enabled: boolean, variables: () => HuntRunVariable[]) {
   const [validation, setValidation] = useState<Validation>({ state: 'idle' });
   const variablesRef = useRef(variables);
   variablesRef.current = variables;
+  const cancelRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     if (!enabled || !sql.trim()) {
@@ -36,15 +39,22 @@ export function useSqlValidation(sql: string, enabled: boolean, variables: () =>
         },
       );
     }, 500);
-    return () => {
+    const cancel = () => {
       window.clearTimeout(timer);
       ctrl.abort();
     };
+    cancelRef.current = cancel;
+    return cancel;
   }, [sql, enabled]);
+
+  const reportIssue = useCallback((issue: HuntSqlIssue) => {
+    cancelRef.current();
+    setValidation({ state: 'error', issue });
+  }, []);
 
   const issues: SqlIssueMark[] =
     validation.state === 'error' && validation.issue?.line
       ? [{ message: validation.issue.message, line: validation.issue.line, column: validation.issue.column ?? 1, length: validation.issue.token?.length }]
       : [];
-  return { validation, setValidation, issues };
+  return { validation, reportIssue, issues };
 }

@@ -408,6 +408,16 @@ MAX_REMOTE_PATH_BYTES = 4096
 MAX_REMOTE_TEXT_CHARS = 256  # justification, reason, guid (MAX_JUSTIFICATION_CHARS / MAX_GUID_CHARS)
 _OPERATOR_RE = re.compile(r"^[A-Za-z0-9._@-]{1,64}$")
 _BOOT_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# ``instance`` of KillProcess: ``<kboot8>:<pid>:<start_ticks>`` on Linux (host_response.rs ``parse_instance``),
+# ``win:<pid>:<FILETIME>`` on Windows (the anchor its behavioural engine writes in ``behavior_ai_instance``).
+AI_INSTANCE_PAYLOAD_RE = re.compile(r"^[0-9a-f]{8}:[0-9]{1,10}:[1-9][0-9]{0,19}$")
+WINDOWS_AI_INSTANCE_RE = re.compile(r"^win:[0-9]{1,10}:[1-9][0-9]{0,18}$")
+_ANY_AI_INSTANCE = r"^(?:[0-9a-f]{8}:[0-9]{1,10}:[1-9][0-9]{0,19}|win:[0-9]{1,10}:[1-9][0-9]{0,18})$"
+# The image of a Windows process, only compared by the agent (never opened): drive, absolute, no stream.
+_WINDOWS_IMAGE_RE = re.compile(r"^[A-Za-z]:\\[^:/\x00-\x1f\x7f-\x9f]{1,4000}$")
+# ``orderId`` (host_response.rs ``valid_order_id``).
+ORDER_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+AI_SCOPE_VIA_ORDER = "use_ai_containment"
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SHA256_ANY_CASE_RE = re.compile(r"^[0-9A-Fa-f]{64}$")
 # Agent state, configuration and credentials (file_ops.rs AGENT_STATE_DIRS) plus /run/sensor-spl*.
@@ -710,6 +720,31 @@ class KillProcessPayload(_Strict):
     tree: bool | None = Field(default=None, strict=True)
     dry_run: bool | None = Field(default=None, strict=True)
     operator: str | None = Field(default=None, pattern=_OPERATOR_RE.pattern)
+    # Fase 2B (resposta-remota.md §2.1.1, aditivos): contenção da instância de um agente de IA. Só a plataforma os
+    # escreve (openedr/ai_containment.py, quatro olhos); o endpoint genérico de ações os recusa (AI_SCOPE_VIA_ORDER).
+    scope: Literal["ai_instance"] | None = None
+    instance: str | None = Field(default=None, pattern=_ANY_AI_INSTANCE)
+    expect_exe: str | None = Field(default=None, min_length=2, max_length=MAX_REMOTE_PATH_BYTES)
+    order_id: str | None = Field(default=None, pattern=ORDER_ID_RE.pattern)
+
+    @model_validator(mode="after")
+    def _instance(self) -> "KillProcessPayload":
+        """The agent's own checks (``kill_process_with``): the instance names this very pid/startTime, the scope needs
+        the instance and the tree, and ``expectExe`` is an absolute path without control characters."""
+        windows = (self.instance or "").startswith("win:")
+        if self.expect_exe is not None and not (
+            _WINDOWS_IMAGE_RE.fullmatch(self.expect_exe)
+            if windows
+            else self.expect_exe.startswith("/") and not any(_is_control(ch) for ch in self.expect_exe)
+        ):
+            raise ValueError("expectExe must be an absolute path")
+        if self.instance is not None:
+            _, pid, ticks = self.instance.split(":")
+            if int(pid) != self.pid or int(ticks) != int(self.start_time):
+                raise ValueError("instance must name the same pid and startTime")
+        if self.scope is not None and (self.instance is None or self.tree is not True):
+            raise ValueError("scope ai_instance needs the instance and tree")
+        return self
 
 
 class DeleteFilePayload(_Strict):
@@ -730,6 +765,61 @@ class DeleteFilePayload(_Strict):
             return self
         if (why := delete_path_error(self.path, self.sha256)) is not None:
             raise ValueError(f"path {why}")
+        return self
+
+
+_GOV_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+_SESSION_RE = re.compile(r"^[0-9a-f]{32}$")
+AI_GOVERNANCE_VIA_PLATFORM = "use_ai_governance"
+AI_GOVERNANCE_KINDS = frozenset({("CORE", "AiToolApproval"), ("CORE", "AiGatewayLock")})
+
+
+class AiToolApprovalPayload(_Strict):
+    """``ApprovalPayload`` do agente (governanca-ativa.md §6.2, ``governance.rs``). Só a plataforma o escreve
+    (``openedr/ai_governance.py``: o vínculo vem da pendência, os aprovadores dos operadores que clicaram); o endpoint
+    genérico de ações o recusa (``AI_GOVERNANCE_VIA_PLATFORM``)."""
+
+    approval_id: str = Field(pattern=_GOV_ID_RE.pattern)
+    pending_id: str = Field(pattern=_GOV_ID_RE.pattern)
+    verdict: Literal["approve", "deny"]
+    binding: dict[str, Any]
+    binding_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expires_at: int = Field(ge=1, le=2**53, strict=True)
+    four_eyes: bool = Field(strict=True)
+    approvers: list[Annotated[str, Field(pattern=_OPERATOR_RE.pattern)]] = Field(min_length=1, max_length=4)
+    operator: str | None = Field(default=None, pattern=_OPERATOR_RE.pattern)
+
+    @model_validator(mode="after")
+    def _binding(self) -> "AiToolApprovalPayload":
+        from openedr import ai_governance_policy as gp
+
+        if not gp.binding_valid(self.binding) or gp.binding_hash(self.binding) != self.binding_hash:
+            raise ValueError("binding must have the 14 keys of the contract and match bindingHash")
+        if len(set(self.approvers)) != len(self.approvers) or (self.four_eyes and len(self.approvers) < 2):
+            raise ValueError("approvers must be distinct, two or more with fourEyes")
+        return self
+
+
+class AiGatewayLockPayload(_Strict):
+    """Trava da camada gateway (governanca-ativa.md §12). ``ai_instance`` exige ``instance``; ``ai_session``,
+    ``session`` (32 hex); ``host``, nenhum dos dois."""
+
+    lock_id: str = Field(pattern=_GOV_ID_RE.pattern)
+    op: Literal["lock", "unlock"]
+    scope: Literal["ai_instance", "ai_session", "host"]
+    instance: str | None = Field(default=None, pattern=AI_INSTANCE_PAYLOAD_RE.pattern)
+    session: str | None = Field(default=None, pattern=_SESSION_RE.pattern)
+    order_id: str | None = Field(default=None, pattern=ORDER_ID_RE.pattern)
+    reason: str | None = Field(default=None, max_length=MAX_REMOTE_TEXT_CHARS)
+    operator: str | None = Field(default=None, pattern=_OPERATOR_RE.pattern)
+
+    @model_validator(mode="after")
+    def _target(self) -> "AiGatewayLockPayload":
+        want = {"ai_instance": (True, False), "ai_session": (False, True), "host": (False, False)}[self.scope]
+        if (self.instance is not None, self.session is not None) != want:
+            raise ValueError("the scope names its target: ai_instance needs instance, ai_session needs session")
+        if self.reason is not None and any(_is_control(ch) for ch in self.reason):
+            raise ValueError("reason without control characters")
         return self
 
 
@@ -791,6 +881,10 @@ CATALOG: dict[tuple[str, str], tuple[type[BaseModel], str, bool]] = {
     ("CORE", "RotateRecoveryKey"): (DiskEncryptionActionPayload, "responder", False),
     ("CORE", "ResumeProtection"): (DiskEncryptionActionPayload, "responder", False),
     ("CORE", "ResetStartupPin"): (ResetStartupPinPayload, "responder", False),
+    # Governança ativa de IA, fase 3A (contrato do agente governanca-ativa.md §6.2 e §12): só pela plataforma
+    # (openedr/ai_governance.py), que coleta os dois operadores quando a regra pede quatro olhos e no unlock.
+    ("CORE", "AiToolApproval"): (AiToolApprovalPayload, "responder", False),
+    ("CORE", "AiGatewayLock"): (AiGatewayLockPayload, "responder", False),
 }
 # Created only by the platform itself (POST /api/devices/{id}/terminal-sessions), never through the
 # generic action endpoint: the payload carries a relay URL and a session token minted by the API.
@@ -954,6 +1048,14 @@ def platform_payload_error(
             return "Windows file transfer limit is 64 MiB"
     if not windows and app_id == "CORE" and kind == "KillProcess" and isinstance(payload.get("startTime"), str):
         return "Linux process startTime must be an integer"
+    if app_id == "CORE" and kind == "KillProcess" and payload.get("instance") is not None:
+        if windows != str(payload["instance"]).startswith("win:"):
+            return "the AI instance does not match the device platform"
+        if windows:
+            # A FILETIME does not fit a JSON number (2^53): it travels as text.
+            if payload.get("pid", 0) <= 4 or payload.get("bootId") is not None:
+                return "Windows response requires a non-system PID and no bootId"
+            return None if isinstance(payload.get("startTime"), str) else "Windows process startTime must be text"
     if (
         windows
         and app_id == "CORE"
@@ -1091,6 +1193,12 @@ def validate_payload(
         raise ApiError(
             400, "use_terminal_sessions", "open a Live Response session: POST /api/devices/{id}/terminal-sessions"
         )
+    if (app_id, kind) in AI_GOVERNANCE_KINDS and not internal:
+        raise ApiError(
+            400,
+            AI_GOVERNANCE_VIA_PLATFORM,
+            "AI tool approvals and gateway locks go through /api/ai/governance/approvals and /api/ai/governance/locks",
+        )
     model, min_role, approval = entry
     if (app_id, kind) == ("CORE", "DownloadFile") and "stagedFileId" in payload:
         model = DownloadFileRequest
@@ -1101,6 +1209,15 @@ def validate_payload(
     except ValidationError as exc:
         fields = [".".join(str(p) for p in e.get("loc", [])) for e in exc.errors()]
         raise ApiError(400, "invalid_payload", "invalid payload fields: " + ", ".join(fields)) from exc
+    if (
+        isinstance(parsed, KillProcessPayload)
+        and not internal
+        and any(v is not None for v in (parsed.scope, parsed.instance, parsed.expect_exe, parsed.order_id))
+    ):
+        # The AI instance containment is an order with four eyes (POST /api/ai/containments), never a bare action.
+        raise ApiError(
+            400, AI_SCOPE_VIA_ORDER, "AI instance containment goes through an order: POST /api/ai/containments"
+        )
     return parsed.model_dump(mode="json", by_alias=True, exclude_none=True), min_role, approval
 
 
@@ -1144,7 +1261,11 @@ def catalog_view(
                 "available": reason is None,
                 "unavailable_reason": reason,
                 "note": note,
-                "via": "terminal-sessions" if (app_id, kind) in INTERNAL_ONLY else "actions",
+                "via": "terminal-sessions"
+                if (app_id, kind) in INTERNAL_ONLY
+                else "ai-governance"
+                if (app_id, kind) in AI_GOVERNANCE_KINDS
+                else "actions",
                 "platforms": [p for p in PLATFORMS if supported_on(p, app_id, kind)],
             }
         )
@@ -1376,6 +1497,83 @@ def purge_feed_ledger(db: Session) -> int:
     return purged
 
 
+# At most this many processes of a KillProcess result are kept on the action (the agent's tree cap is 1024).
+KILL_RESULT_MAX_PROCESSES = 256
+_KILL_TEXT = {"comm": 64, "exe": 1024, "protected": 256, "error": 256, "via": 16}
+
+
+def _kill_int(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**63 else None
+
+
+def _kill_time(value: Any) -> int | str | None:
+    """A process start or parent id, sent as a number or as decimal text. What a browser would round (a FILETIME is
+    past 2^53) is kept as text, always in the same form: the plan digest covers it."""
+    if isinstance(value, str) and re.fullmatch(r"0|[1-9][0-9]{0,18}", value):
+        value = int(value)
+    n = _kill_int(value)
+    return str(n) if n is not None and n >= 2**53 else n
+
+
+def kill_result_summary(text: str) -> dict[str, Any] | None:
+    """The ``data`` of a KillProcess result (host_response.rs: ``{dryRun, tree, executed, processes[]}`` and, for the
+    AI instance scope, ``scope``, ``instance``, ``app``, ``orderId`` and ``confirmed``), typed and bounded; None when
+    the row has no such object. Every value is re-checked: nothing of the agent's text reaches the console unbounded."""
+    try:
+        data = json.loads(text) if text else None
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("processes"), list):
+        return None
+    processes = []
+    for item in data["processes"][:KILL_RESULT_MAX_PROCESSES]:
+        if not isinstance(item, dict) or _kill_int(item.get("pid")) is None:
+            continue
+        proc: dict[str, Any] = {"pid": item["pid"]}
+        for key in ("ppid", "startTime"):
+            if (t := _kill_time(item.get(key))) is not None:
+                proc[key] = t
+        for key, limit in _KILL_TEXT.items():
+            value = item.get(key)
+            if isinstance(value, str) and value and not any(_is_control(ch) for ch in value):
+                proc[key] = value[:limit]
+        for key in ("killed", "resumed", "confirmed", "late"):  # late: born after the plan, stopped in the same order
+            if isinstance(item.get(key), bool):
+                proc[key] = item[key]
+        processes.append(proc)
+    out: dict[str, Any] = {
+        "dry_run": data.get("dryRun") is True,
+        "tree": data.get("tree") is True,
+        "executed": data.get("executed") is True,
+        "processes": processes,
+        # the list is cut at 256: the Linux agent says how many processes there were (``total``), the Windows one how
+        # many it left out (``processesOmitted``)
+        "processes_total": max(
+            len(data["processes"]) + (_kill_int(data.get("processesOmitted")) or 0), _kill_int(data.get("total")) or 0
+        ),
+    }
+    if (n := _kill_int(data.get("spared"))) is not None:
+        out["spared"] = n  # a protected service inside the tree, left alive and told
+    if isinstance(data.get("complete"), bool):
+        out["complete"] = data["complete"]  # false: the tree was over the agent's limit or never stopped growing
+    if data.get("scope") == "ai_instance":
+        out["scope"] = "ai_instance"
+    if isinstance(data.get("instance"), str) and re.fullmatch(_ANY_AI_INSTANCE, data["instance"]):
+        out["instance"] = data["instance"]
+    if isinstance(data.get("orderId"), str) and ORDER_ID_RE.fullmatch(data["orderId"]):
+        out["order_id"] = data["orderId"]
+    if (n := _kill_int(data.get("confirmed"))) is not None:
+        out["confirmed"] = n
+    app = data.get("app")
+    if isinstance(app, dict):
+        out["app"] = {
+            k: app[k][:128]
+            for k in ("name", "category", "appId")
+            if isinstance(app.get(k), str) and app[k] and not any(_is_control(ch) for ch in app[k])
+        }
+    return out
+
+
 def apply_action_results(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID, rows: list[dict[str, str]]) -> int:
     """Close actions from ``action_result`` feed rows of this very device (never another one's).
 
@@ -1418,6 +1616,18 @@ def apply_action_results(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID
             container = container_isolation.result_summary(columns.get("data", ""))
             if container is not None:
                 summary["container"] = container
+        if (action.app_id, action.kind) == ("CORE", "KillProcess"):
+            # The plan (dryRun) or the receipt, per process: the AI instance containment reads it from the action.
+            kill = kill_result_summary(columns.get("data", ""))
+            if kill is not None:
+                summary["kill"] = kill
+        if (action.app_id, action.kind) in AI_GOVERNANCE_KINDS:
+            # Governança ativa de IA (3A): o recibo da aprovação ou da trava (governanca-ativa.md §6.2 e §12).
+            from openedr.ai_governance_policy import receipt_summary  # local: keeps the import graph flat
+
+            receipt = receipt_summary(action.kind, columns.get("data", ""))
+            if receipt is not None:
+                summary["ai_governance"] = receipt
         if action.app_id == "CORE" and action.kind in UPLOAD_KINDS:
             from openedr.file_transfers import record_agent_result  # local import: keeps the import graph flat
 
@@ -1443,5 +1653,10 @@ def apply_action_results(db: Session, tenant_id: uuid.UUID, device_id: uuid.UUID
         else:
             continue
         container_isolation.on_result(db, action)
+        if action.app_id == "CORE" and action.kind in ("AiGatewayLock", "KillProcess"):
+            # Resposta coordenada (3C): a hora do efeito confirmado na camada da ordem central (métrica §14).
+            from openedr.ai_response import on_action_result  # local: keeps the import graph flat
+
+            on_action_result(db, action)
         applied += 1
     return applied

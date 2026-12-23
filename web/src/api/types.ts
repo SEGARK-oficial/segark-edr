@@ -657,6 +657,8 @@ export interface AlertBehavior {
   behavior_last_ts?: string;
   behavior_pack?: string;
   behavior_suppressed_count?: string;
+  /** Rules `by: mark_origin` (governança de IA, fase 2B): the AI agent instance root (`kboot8:pid:ticks`). */
+  behavior_ai_instance?: string;
   /** Absent when the agent sent none or the platform refused it (the alert stays). */
   chain?: BehaviorChain | null;
 }

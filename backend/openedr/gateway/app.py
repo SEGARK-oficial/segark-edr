@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from openedr import (
     agent_updates,
+    ai_conversations,
     alerts,
     audit,
     auth_detection,
@@ -71,7 +72,16 @@ from openedr.device_health import (
     manifest_verdict,
 )
 from openedr.gateway import enroll_retry, failures, pkg_access, push
-from openedr.gateway.feeds import DecodedBatch, decode_batch, event_id, guard_time, inflate, needs_reference_time
+from openedr.gateway.browser_events import router as browser_events_router
+from openedr.gateway.feeds import (
+    CONVERSATION_FEED,
+    DecodedBatch,
+    decode_batch,
+    event_id,
+    guard_time,
+    inflate,
+    needs_reference_time,
+)
 from openedr.gateway.identity import (
     EnrollBody,
     SessionBody,
@@ -103,6 +113,7 @@ from openedr.loss_window import loss_window
 from openedr.metrics import (
     ACTION_DELIVERY,
     AGENT_AUTH_FAIL,
+    CONVERSATION_REJECTED,
     DEPENDENCY_UP,
     ENROLL,
     FEED_BATCH_ID_REUSE,
@@ -132,18 +143,7 @@ from openedr.models import (
     TerminalSession,
     UpdateCatalog,
 )
-from openedr.policy.compiler import (
-    announced_kinds,
-    behavior_v2_announced,
-    behavior_v3_announced,
-    compile_device,
-    device_control_versions_announced,
-    disk_encryption_versions_announced,
-    exec_gate_announced,
-    ml_kinds_announced,
-    ransomguard_gated,
-    scan_options_announced,
-)
+from openedr.policy.compiler import capture_policy_waits, compile_device, compile_inputs
 from openedr.sensor_window import WINDOW, sensor_window
 from openedr.settings import get_settings
 from openedr.timeutil import iso, to_utc, utc_now
@@ -195,10 +195,29 @@ async def _anchor_loop() -> None:
         await asyncio.sleep(get_settings().audit_anchor_interval_s)
 
 
+def _conversation_jobs() -> int:
+    """Exclusão por titular e redução da retenção no armazenamento de conteúdo (openedr/ai_conversations.py §6): o
+    gateway tem a credencial que grava no data lake; a API só lê."""
+    with _db() as db:
+        done = ai_conversations.run_jobs(db)
+        db.commit()
+    return done
+
+
+async def _conversation_jobs_loop() -> None:
+    while True:
+        try:
+            await run_in_threadpool(_conversation_jobs)
+        except Exception as exc:  # noqa: BLE001 - o próximo ciclo tenta de novo
+            log_event(logger, logging.WARNING, "ai conversation jobs failed", error=type(exc).__name__)
+        await asyncio.sleep(get_settings().conversation_jobs_interval_s)
+
+
 @asynccontextmanager
 async def _lifespan(_: FastAPI) -> AsyncIterator[dict[str, Any]]:
     configure_logging(get_settings().log_level)
     task = asyncio.create_task(_anchor_loop())
+    jobs = asyncio.create_task(_conversation_jobs_loop()) if get_settings().conversation_jobs_enabled else None
     # This worker's push streams, its LISTEN connection and its sweep (contract §9). Lifespan state: every
     # request of this server sees it as request.state.push.
     hub = push.PushHub()
@@ -207,14 +226,17 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[dict[str, Any]]:
         yield {"push": hub}
     finally:
         await hub.stop()
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for t in (task, jobs):
+            if t is None:
+                continue
+            t.cancel()
+            with suppress(asyncio.CancelledError):
+                await t
 
 
 app = FastAPI(
     title="SEGARK EDR agent-gateway",
-    version="1.6.0",
+    version="1.7.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -224,6 +246,8 @@ install_common(app, "gateway")
 app.include_router(install_router)  # thin installer: /install/... (docs/features/installer.md)
 app.include_router(reputation_router)  # cloud reputation lookup (contract §7.3, docs/features/reputation.md)
 app.include_router(recovery_keys_router)  # guarda das senhas do BitLocker (contrato §26, openedr/recovery_keys.py)
+# extensão de navegador gerenciada (fase 4A): decisões e batimentos, pelo token de ingestão da organização
+app.include_router(browser_events_router)
 
 
 def _db() -> Session:
@@ -927,18 +951,7 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
         device.kernel_version = report.kernel_version or device.kernel_version
         device.arch = report.architecture or device.arch
         # Before os/isServer change: both decide what is sendable (``fim`` only reaches Windows servers).
-        previous_kinds = (
-            announced_kinds(device),
-            release_rings.updating_schema(device),
-            ransomguard_gated(device),
-            scan_options_announced(device),
-            behavior_v2_announced(device),
-            behavior_v3_announced(device),
-            ml_kinds_announced(device),
-            exec_gate_announced(device),
-            device_control_versions_announced(device),
-            disk_encryption_versions_announced(device),
-        )
+        previous_kinds = compile_inputs(device)
         # Contract C4: the platform follows what the agent reports (Windows: "Windows ..." / isServer / osVersion).
         if report.operating_system:
             device.os = "windows" if "windows" in report.operating_system.lower() else "linux"
@@ -1066,18 +1079,10 @@ def _status(device_id: str, authorization: str | None, body: bytes, ip: str | No
         # Ou um agente que passou a anunciar o modo do ML pela política (<policy antimalwareMl>, agent PR #112).
         # Ou um agente que passou a ler (ou deixou de ler) a v2 das políticas de dispositivos ou de criptografia
         # (<capabilities deviceControlPolicyVersions>, <policy diskEncryptionPolicyVersions>).
-        current = (
-            announced_kinds(device),
-            release_rings.updating_schema(device),
-            ransomguard_gated(device),
-            scan_options_announced(device),
-            behavior_v2_announced(device),
-            behavior_v3_announced(device),
-            ml_kinds_announced(device),
-            exec_gate_announced(device),
-            device_control_versions_announced(device),
-            disk_encryption_versions_announced(device),
-        )
+        # Ou um agente que passou a ler a v2 do app_control (governança ativa de IA, <policy
+        # appControlPolicyVersions>) ou a ter as tabelas com porta do pacote agendado (<policy
+        # aiInstanceContainment|aiGovernance>): compiler.compile_inputs.
+        current = compile_inputs(device)
         if current != previous_kinds:
             compile_device(db, device)
         _store_update_status(db, device, report.extensions.get("update"), now)
@@ -1216,14 +1221,29 @@ def _feed(device_id: str, headers: dict[str, str], body: bytes) -> tuple[int, di
         elif needs_reference_time(batch.items, attempt.received):
             attempt.pin(db)  # a row takes its time from `received`: every attempt must use this one
         device_uuid, tenant_uuid = device.id, device.tenant_id
+        # Conversas com IA: fora de `events`, no armazenamento próprio (ai_conversations, data lake 0025).
+        conversation_items = [item for item in batch.items if item.feed == CONVERSATION_FEED]
+        keep_days = ai_conversations.retention_days(db, tenant_uuid) if conversation_items else 0
         db.commit()
+    if conversation_items:
+        batch.items = [item for item in batch.items if item.feed != CONVERSATION_FEED]
     stage = "prepare"
     rows: list[list[Any]] = []
     try:
+        conv_events = []
+        for item in conversation_items:
+            try:
+                conv_events.append(ai_conversations.parse_agent_row(item.columns))
+            except ai_conversations.ConvError as exc:
+                batch.invalid_items += 1
+                CONVERSATION_REJECTED.labels(exc.path.split("[")[0][:32]).inc()
+        conv_rows = ai_conversations.rows(str(tenant_uuid), str(device_uuid), conv_events, attempt.received, keep_days)
         rows, alert_rows, auth_rows, session_rows = _feed_rows(str(tenant_uuid), str(device_uuid), batch, attempt)
         stage = "clickhouse"
+        token = clickhouse.feed_dedup_token(str(device_uuid), batch.batch_id, batch.body_sha256)
+        if conv_rows:
+            ai_conversations.store(conv_rows, token, deadline)
         if rows:
-            token = clickhouse.feed_dedup_token(str(device_uuid), batch.batch_id, batch.body_sha256)
             with FEED_INSERT_SECONDS.time():
                 clickhouse.insert_events(rows, token, deadline)
         stage = "postgres"
@@ -1232,7 +1252,7 @@ def _feed(device_id: str, headers: dict[str, str], body: bytes) -> tuple[int, di
             if device is None:
                 # Removed while its batch was being stored: the rows are in ClickHouse, nothing to record.
                 raise device_gone("device_removed")
-            _ledger_row(db, attempt, len(rows), batch.uncompressed_bytes)
+            _ledger_row(db, attempt, len(rows) + len(conv_rows), batch.uncompressed_bytes)
             results = [item.columns for item in batch.items if item.feed == "action_result"]
             if results:
                 apply_action_results(db, tenant_uuid, device_uuid, results)
@@ -1254,11 +1274,13 @@ def _feed(device_id: str, headers: dict[str, str], body: bytes) -> tuple[int, di
     except ApiError:
         raise
     except Exception as exc:  # noqa: BLE001 - classified in _feed_failed: 503, counted 503 or quarantine
-        return _feed_failed(exc, stage, attempt, batch, body, headers, len(rows))
+        # um lote com conversas de IA nunca vai inteiro à quarentena: o conteúdo só vive no seu armazenamento
+        kept = b"" if conversation_items else body
+        return _feed_failed(exc, stage, attempt, batch, kept, headers, len(rows))
     for item in batch.items:
         FEED_ROWS.labels(item.feed if item.feed in METRIC_FEEDS else "other").inc()
     FEED_BATCHES.labels("ok").inc()
-    return 202, {"accepted": len(rows), "invalid": batch.invalid_items}
+    return 202, {"accepted": len(rows) + len(conv_rows), "invalid": batch.invalid_items}
 
 
 class _FeedAttempt:
@@ -1710,7 +1732,12 @@ def _policy(device_id: str, authorization: str | None, rev: str | None, if_none_
         ctx = authenticate(db, authorization, device_id)
         _touch(ctx.device)
         manifest = db.get(DevicePolicy, ctx.device.id)
+        waits = manifest is not None and capture_policy_waits(db, ctx.device, manifest)
         db.commit()
+    if waits:
+        # ``Same`` would tell an agent that has not applied a capture policy yet that there is none, and it would
+        # capture everything by default while this one, which may turn the capture off, waits for the signer.
+        raise ApiError(503, "policy_pending", "the policy is waiting for its signature", headers={"Retry-After": "15"})
     if manifest is None or manifest.status != "signed" or manifest.document is None:
         # Nothing signed for this device yet: the agent keeps what it has (contract: res=Same).
         return JSONResponse(SAME)

@@ -600,6 +600,8 @@ BEHAVIOR_ALERT_KEYS = (
     "behavior_last_ts",
     "behavior_pack",
     "behavior_suppressed_count",
+    # fase 2B (aditivo): a raiz da instância do agente de IA nas regras ``mark_origin``, alvo da contenção
+    "behavior_ai_instance",
 )
 
 

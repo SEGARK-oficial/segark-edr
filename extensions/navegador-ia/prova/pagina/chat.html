@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Chat de IA fictício (laboratório)</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
+    <link rel="stylesheet" href="/chat.css" />
+    <script src="/chat.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <strong>Chat de IA fictício</strong>
+      <span id="conta-area">Conta: <span data-conta id="conta"></span></span>
+    </header>
+    <main>
+      <div id="respostas" aria-live="polite"></div>
+      <form id="form">
+        <label for="entrada">Mensagem</label>
+        <textarea id="entrada" rows="4"></textarea>
+        <label for="anexo">Anexo</label>
+        <input type="file" id="anexo" multiple />
+        <button id="enviar" type="submit">Enviar</button>
+      </form>
+      <button id="pedir-resposta" type="button">Pedir resposta</button>
+      <p id="status" role="status"></p>
+    </main>
+  </body>
+</html>

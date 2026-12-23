@@ -3,6 +3,7 @@ import { Icon } from './icons';
 import { ErrorBox, Loading, EmptyState } from './ui';
 import './dataTable.css';
 import { CardTable } from './CardTable';
+import { SortIcon } from './SortTh';
 
 /**
  * The console's data table (docs/features/design-system.md): sticky header inside its own scroll
@@ -300,7 +301,7 @@ export function DataTable<T>({
                     {c.sort ? (
                       <button type="button" onClick={() => toggleSort(c.key)}>
                         {c.header}
-                        <Icon name="chevronDown" size={12} className={`sort-icon${dir === 'asc' ? ' asc' : ''}`} />
+                        <SortIcon order={dir} />
                       </button>
                     ) : (
                       c.header

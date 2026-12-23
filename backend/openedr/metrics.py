@@ -38,6 +38,10 @@ AGENT_AUTH_FAIL = Counter(
 )
 FEED_BATCHES = Counter("openedr_gateway_feed_batches_total", "Feed batches", ["result"], registry=REGISTRY)
 FEED_ROWS = Counter("openedr_gateway_feed_rows_total", "Rows persisted", ["feed"], registry=REGISTRY)
+# Investigação de conversas com IA: eventos do agente recusados pelo esquema estrito, pelo campo que recusou.
+CONVERSATION_REJECTED = Counter(
+    "openedr_gateway_conversation_rejected_total", "AI conversation events rejected", ["field"], registry=REGISTRY
+)
 FEED_BATCH_ID_REUSE = Counter(
     "openedr_gateway_feed_batch_id_reuse_total",
     "Same (device, batchId) with a different body (agent WAL reset)",

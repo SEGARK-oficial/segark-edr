@@ -215,6 +215,8 @@ test('console: login, painel, dispositivos, detecções, busca de eventos e audi
       name: 'evidencia.txt', mimeType: 'text/plain', buffer: Buffer.from('Evidência sintética da suíte.'),
     });
     await page.getByRole('button', { name: 'Adicionar nota' }).click();
+    // o campo só esvazia depois da resposta: antes disso o texto "visível" é o do próprio campo, e o reload cortava o envio
+    await expect(page.getByLabel('Nota da equipe')).toHaveValue('');
     await expect(page.getByText('Contexto registrado pela suíte de integração.')).toBeVisible();
     await page.reload();
     await expect(page.getByText('Contexto registrado pela suíte de integração.')).toBeVisible();

@@ -42,7 +42,8 @@ MAX_AUTH_USER_CHARS = 64
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 CONFIDENCES = ("low", "medium", "high")
-SCOPES = ("process", "parent", "tree", "session", "user", "host")
+# ``mark_origin`` (aditivo, 20/12/2026): a instância do agente de IA, origem da marca herdada (pacote ABI 3).
+SCOPES = ("process", "parent", "tree", "session", "user", "host", "mark_origin")
 # The agent's ``sensor_wire::behavior::STEP_KINDS`` (the engine's event vocabulary).
 STEP_KINDS = frozenset(
     {
@@ -117,6 +118,10 @@ OCTAL_RE = re.compile(r"^[0-7]{1,7}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 VERSION_RE = re.compile(r"^[1-9][0-9]{0,8}$")
 # The agent's ``rfc3339_ns``: UTC, ``Z``, exactly 9 fractional digits.
+# ``process_guid`` of the AI instance root (contract §3.2 ``behavior_ai_instance``): ``<kboot8>:<pid>:<start_ticks>``
+# on Linux, ``win:<pid>:<CreateTime>`` on Windows.
+AI_INSTANCE_RE = re.compile(r"^(?:[0-9a-f]{8}|win):[0-9]{1,10}:[0-9]{1,20}$")
+AI_INSTANCE_COLUMN = "behavior_ai_instance"
 RFC3339_NS_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.\d{9}Z$")
 _DAYS = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
@@ -348,4 +353,11 @@ def observation_view(columns: dict[str, str]) -> dict[str, Any]:
         "parent_guid": c.get("parent_guid", "") if _token(c.get("parent_guid"), 64) else "",
         "chain": parse_chain(c.get(CHAIN_COLUMN)),
         "chain_rejected": _bounded(c.get(CHAIN_REJECTED_COLUMN), 128),
+        "ai_instance": ai_instance(c.get(AI_INSTANCE_COLUMN)),
     }
+
+
+def ai_instance(value: Any) -> str:
+    """The AI instance root of a ``mark_origin`` detection (``behavior_ai_instance``); empty when absent or bad."""
+    text = value.strip() if isinstance(value, str) else ""
+    return text if AI_INSTANCE_RE.fullmatch(text) else ""

@@ -292,15 +292,18 @@ export function Segmented<V extends string>({
   options,
   value,
   onChange,
+  showLegend,
 }: {
   legend: string;
   options: { value: V; label: ReactNode; disabled?: string }[];
   value: V;
   onChange: (next: V) => void;
+  /** Writes the legend above the options too, where two of these controls sit together. */
+  showLegend?: boolean;
 }) {
   const name = useId();
   const hint = (i: number) => `${name}-hint-${i}`;
-  return (
+  const control = (
     <fieldset className="segmented">
       <legend>{legend}</legend>
       {options.map((o, i) => (
@@ -327,6 +330,13 @@ export function Segmented<V extends string>({
         ) : null,
       )}
     </fieldset>
+  );
+  if (!showLegend) return control;
+  return (
+    <div className="segmented-field">
+      <span aria-hidden="true">{legend}</span>
+      {control}
+    </div>
   );
 }
 

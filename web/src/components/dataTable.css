@@ -20,11 +20,13 @@
 }
 
 .sort-icon {
-  transition: transform var(--dur-fast) var(--ease);
+  flex: none;
+  color: var(--text-muted);
 }
 
-.sort-icon.asc {
-  transform: rotate(180deg);
+.sort-icon.is-active {
+  color: var(--primary);
+  stroke-width: 3;
 }
 
 .virtual-spacer td {

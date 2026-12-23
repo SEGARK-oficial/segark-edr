@@ -17,7 +17,7 @@ docker build -t openedr/backend:dev ../backend
 cp .env.example .env && chmod 600 .env
 
 # Signer image, secrets and signing keys
-SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.6.0     # or pin by digest (see "Signer image")
+SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.7.0     # or pin by digest (see "Signer image")
 docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
 docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
 (umask 077; docker run --rm --network none "$SIGNER_IMAGE" gen-keys > signer-keys.offline)
@@ -383,7 +383,7 @@ volume or network behind. A forced segment switch was measured 61 s after the pr
 ## Signer image
 
 The signer is distributed as a prebuilt, signed container image, not built from this repository:
-`SIGNER_IMAGE` (default `ghcr.io/segark-oficial/segark-edr-signer:1.6.0` in `docker-compose.yml`).
+`SIGNER_IMAGE` (default `ghcr.io/segark-oficial/segark-edr-signer:1.7.0` in `docker-compose.yml`).
 In production pin it **by digest** in `.env` (`SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer@sha256:…`)
 and upgrade it together with the backend of the same release: an older signer refuses manifests with
 a chunk kind it does not know (`docs/COMPATIBILITY.md`). The `signer` and `signer-keyrings` services
@@ -608,6 +608,27 @@ expire unsigned, critical), `OpenEDRSignerManifestsNotDraining` (policy manifest
 `docker compose ps signer` (healthy?), `docker compose logs --tail 200 signer` (database login,
 key errors), `docker compose restart signer`. The signer is the only container with private keys:
 never copy them elsewhere to work around it.
+
+#### Runbook: AI connector unhealthy
+
+`OpenEDRAiConnectorUnhealthy`: an enabled AI identity connector (phase 3B, `docs/features/identidade-agentes-ia.md`
+§9.1) has been `degraded`, `no_permission` or `delayed` for 30 min (gauge `openedr_ai_connectors{status}`, computed by
+the API's maintenance loop with the same derivation as the console; `openedr_ai_connector_oldest_success_seconds` is
+the age of the oldest complete read). Open **Governança de IA > Conectores**: the health card names each resource that
+was not read and why. `no_permission`: the provider refused the token or a core resource answered 401/403; rotate the
+read credential or grant the read permission in the provider. `degraded`: a resource was throttled or failed (the
+next sync retries). `delayed`: the scheduler is not running (`OPENEDR_AI_CONNECTOR_SYNC_ENABLED`) or the provider is
+slow. Findings that depend on an unread source stay suspended, never inferred.
+
+#### Runbook: AI response
+
+`OpenEDRAiResponseEffectSlow`: p95 from the executed central order to the confirmed effect on one layer (gateway,
+endpoint or identity, phase 3C, `docs/features/resposta-coordenada-ia.md`) is over 5 s for 6 h (histogram
+`openedr_ai_response_effect_seconds{layer}`). Gateway and endpoint depend on the agent picking the signed action up:
+check the agent check-in interval and the signer backlog. Identity depends on the provider's write and the re-read.
+`OpenEDRAiResponseLayerFailed`: a layer ended `failed` or `expired` (`openedr_ai_response_layer_results_total`); the
+order page shows the per-layer receipt. The order is not globally confirmed: decide with the second operator whether
+to issue a new order.
 
 #### Runbook: audit anchor stale
 

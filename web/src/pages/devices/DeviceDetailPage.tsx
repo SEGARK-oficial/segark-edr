@@ -56,9 +56,10 @@ import { ContainersIsolatedBadge, DeviceContainersTab } from './ContainerIsolati
 import { DeviceContainersCard } from './DeviceContainersCard';
 import { DeviceUsersTab, LastUser } from './DeviceUsers';
 import { DeviceBehaviorCard } from './DeviceBehaviorCard';
+import { DeviceAiTab } from '../ai/DeviceAiTab';
 import { SilencedNotice } from './SilencedNotice';
 
-type TabKey = 'overview' | 'detections' | 'events' | 'processes' | 'users' | 'containers' | 'integrity' | 'policies' | 'controls' | 'actions' | 'files' | 'diagnostics' | 'admin';
+type TabKey = 'overview' | 'detections' | 'events' | 'processes' | 'users' | 'containers' | 'integrity' | 'ai' | 'policies' | 'controls' | 'actions' | 'files' | 'diagnostics' | 'admin';
 /** The tabs: one per task; a tab may gather several parts (`TabKey`, each with its own address). */
 type DeviceGroup = 'overview' | 'detections' | 'activity' | 'users' | 'containers' | 'protection' | 'response' | 'diagnostics' | 'admin';
 interface DevicePart {
@@ -151,6 +152,8 @@ export function DeviceDetailPage() {
             { key: 'controls', group: 'protection', label: 'Controles do host' },
             { key: 'policies', group: 'protection', label: 'Políticas em vigor' },
             ...(caps.fim ? [{ key: 'integrity' as const, group: 'protection' as const, label: 'Integridade (FIM)' }] : []),
+            // Governança de IA (agente PR #268): ativos de IA e a contenção da instância; as consultas ao vivo, só no Linux.
+            ...((os === 'linux' || os === 'windows') && auth.can('analyst') ? [{ key: 'ai' as const, group: 'protection' as const, label: 'IA e aplicativos' }] : []),
             // What was done to the host and what came back from it.
             { key: 'actions', group: 'response', label: 'Histórico de ações' },
             ...(auth.can('analyst') ? [{ key: 'files' as const, group: 'response' as const, label: 'Arquivos coletados' }] : []),
@@ -364,6 +367,7 @@ export function DeviceDetailPage() {
                 {tab === 'users' ? <DeviceUsersTab deviceId={d.id} /> : null}
                 {tab === 'containers' && caps.containers ? <DeviceContainersTab device={d} onChanged={actionCreated} /> : null}
                 {tab === 'integrity' && caps.fim ? <DeviceFimTab deviceId={d.id} /> : null}
+                {tab === 'ai' ? <DeviceAiTab device={d} /> : null}
                 {tab === 'policies' ? (
                   <>
                     <EffectivePoliciesPanel deviceId={d.id} />

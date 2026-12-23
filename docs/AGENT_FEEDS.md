@@ -406,7 +406,7 @@ AV actions:
 - **Restart behaviour.** The first run after an agent restart re-emits a full snapshot.
 - **Limits.** 20,000 rows per run. Hitting an engine limit is an error and nothing is emitted for that
   run.
-- **Origin of the default pack.** The agent ships a default pack (110 queries; the platform's copy is
+- **Origin of the default pack.** The agent ships a default pack (114 queries; the platform's copy is
   `backend/openedr/data/agent_default_pack.json`). It can be replaced by a local pack configuration
   (≤32 packs, names `[A-Za-z0-9_.-]{1,64}`, SQL ≤4096 bytes) or by a signed TelemetryPack policy chunk
   (≤256 queries, names must be unique). **Feed names are therefore open-ended.**

@@ -132,6 +132,10 @@ function title(err: ApiError): string {
           'agentes por um canal confiável. Marque a confirmação correspondente para prosseguir.'
         );
       if (err.code === 'revocation_limit') return 'O limite cumulativo de 256 chaves revogadas foi atingido.';
+      if (err.code === 'sync_in_progress')
+        return 'Uma sincronização deste conector já está em andamento. Aguarde o resultado dela antes de pedir outra.';
+      if (err.code === 'response_not_enabled')
+        return 'A credencial de resposta não é aceita nesta fase: o conector só lê o provedor.';
       if (err.code === 'promotion_required')
         return (
           'Uma regra comportamental só passa a alertar pela aba Promoção a alerta (a partir da medição em sombra), e ' +
@@ -153,6 +157,11 @@ function title(err: ApiError): string {
       return 'Muitas requisições em pouco tempo. Aguarde um minuto e tente novamente.';
     case 503:
       if (err.code === 'not_configured') return 'Recurso não configurado no servidor.';
+      if (err.code === 'connector_secret_unavailable')
+        return (
+          'O servidor não tem a chave que cifra as credenciais dos conectores (OPENEDR_RECOVERY_KEK): a credencial não ' +
+          'foi gravada e a leitura ao vivo não roda até ela ser configurada.'
+        );
       if (err.code === 'revocation_authorization_unavailable')
         return (
           'A revogação de chaves exige a chave de autorização no servidor (OPENEDR_REVOCATION_AUTHZ_KEY na API e a ' +

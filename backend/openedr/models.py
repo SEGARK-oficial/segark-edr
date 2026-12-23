@@ -1524,6 +1524,270 @@ class DeviceActivity(Base):
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
+class AiContainmentOrder(Base):
+    """Contenção da instância de um agente de IA (fase 2B; openedr/ai_containment.py, migration 0079; contrato do agente
+    resposta-remota.md §2.1.1 e plano §12.1). Uma ordem nasce de uma detecção comportamental com ``ai_instance`` e
+    passa por cinco etapas, cada uma com a sua prova:
+
+    * preparar: ``plan_action_id``, o ``KillProcess`` com ``dryRun`` (o plano que o agente devolve);
+    * autorizar: ``approved_by`` é um segundo operador independente de ``requested_by`` (quatro olhos), sobre o mesmo
+      alvo e o mesmo plano (``plan_digest``), dentro da validade do plano; a autorização vale até
+      ``approval_expires_at``;
+    * executar e confirmar: ``exec_action_id``, a mesma ordem sem ``dryRun`` com ``expectExe`` = a imagem da raiz no
+      plano; o recibo (``confirmed`` por processo) fica no resultado da ação;
+    * recuperar: repetir a ordem (``attempts``) para o que sobreviveu, enquanto a autorização vale.
+
+    O ``id`` é o ``orderId`` que vai ao agente (no recibo e no ``response-audit.jsonl`` dele). O estado é derivado das
+    ações e das datas (``ai_containment.order_state``), nunca guardado à parte."""
+
+    __tablename__ = "ai_containment_order"
+    __table_args__ = (
+        CheckConstraint("detection_source in ('observation','alert')", name="ck_ai_containment_source"),
+        Index("ix_ai_containment_tenant_created", "tenant_id", "created_at"),
+        Index("ix_ai_containment_device_instance", "device_id", "instance"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"))
+    detection_id: Mapped[str] = mapped_column(String(32))
+    detection_source: Mapped[str] = mapped_column(String(16))
+    alert_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("alert.id", ondelete="SET NULL"))
+    rule_id: Mapped[str] = mapped_column(String(32))
+    rule_title: Mapped[str] = mapped_column(String(128))
+    instance: Mapped[str] = mapped_column(String(64))
+    pid: Mapped[int] = mapped_column(BigInteger)
+    start_time: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(Text)
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    plan_action_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("action.id", ondelete="SET NULL"))
+    plan_digest: Mapped[str | None] = mapped_column(String(64))
+    expect_exe: Mapped[str | None] = mapped_column(Text)
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    approved_at: Mapped[datetime | None]
+    approval_expires_at: Mapped[datetime | None]
+    exec_action_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("action.id", ondelete="SET NULL"))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    cancelled_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    cancelled_at: Mapped[datetime | None]
+
+
+# --- identidade e SaaS dos agentes de IA (governança de IA, fase 3B; openedr/ai_identity/, migration 0081) -------
+# Contrato: docs/features/identidade-agentes-ia.md. Somente leitura: os conectores inventariam, a plataforma avalia.
+# Toda linha carrega o tenant; ``external_id`` é o id do objeto NO PROVEDOR (nunca o nome).
+
+AI_CONNECTOR_KINDS = ("entra_id", "copilot_studio")
+AI_CONNECTOR_MODES = ("live", "simulated")
+AI_CREDENTIAL_PURPOSES = ("read", "response")
+AI_APPROVAL_STATUSES = ("in_review", "approved", "prohibited")
+AI_SUBJECT_KINDS = ("agent", "principal")
+
+
+class AiConnector(Base):
+    """Um conector de identidade ou de agentes de um tenant (contrato §4). ``cursor``: o cursor incremental por recurso
+    (deltaLink do Graph, token de mudanças do Dataverse), gravado na MESMA transação dos dados que ele cobre.
+    ``resources``: o resultado da última leitura de cada recurso (``complete``, ``partial``, ``forbidden``,
+    ``throttled``, ``error``) com a hora; a saúde (``ok``, ``degraded``, ``no_permission``, ``delayed``, ``never``) é
+    derivada dele e das datas (``openedr/ai_identity/health.py``), nunca guardada à parte."""
+
+    __tablename__ = "ai_connector"
+    __table_args__ = (
+        CheckConstraint("kind in ('entra_id','copilot_studio')", name="ck_ai_connector_kind"),
+        CheckConstraint("mode in ('live','simulated')", name="ck_ai_connector_mode"),
+        UniqueConstraint("tenant_id", "name", name="uq_ai_connector_name"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(128))
+    mode: Mapped[str] = mapped_column(String(16), default="live", server_default="live")
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    sync_interval_min: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    max_lag_min: Mapped[int] = mapped_column(Integer, default=1440, server_default="1440")
+    dormancy_days: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    cursor: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    resources: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    last_attempt_at: Mapped[datetime | None]
+    last_success_at: Mapped[datetime | None]
+    last_error_code: Mapped[str | None] = mapped_column(String(64))
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    sync_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class AiConnectorCredential(Base):
+    """O segredo de um conector, cifrado com a DEK do tenant (envelope de ``openedr/recovery_keys.py``; AAD = tenant,
+    conector e finalidade). ``purpose = 'read'`` é a única aceita na 3B; ``response`` fica reservada à 3C, com outra
+    credencial e outras permissões (contrato §7). O segredo nunca volta por API, log ou auditoria; ``hint`` são os 4
+    últimos caracteres, para o administrador reconhecer qual está guardado."""
+
+    __tablename__ = "ai_connector_credential"
+    __table_args__ = (
+        CheckConstraint("purpose in ('read','response')", name="ck_ai_connector_credential_purpose"),
+        UniqueConstraint("connector_id", "purpose", name="uq_ai_connector_credential_purpose"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    connector_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_connector.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String(16))
+    dek_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant_data_key.id"))
+    nonce: Mapped[bytes] = mapped_column(LargeBinary)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+    hint: Mapped[str] = mapped_column(String(8), default="", server_default="")
+    expires_at: Mapped[datetime | None]
+    set_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    set_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class AiPrincipal(Base):
+    """Uma identidade não humana no provedor (service principal, identidade de agente, identidade gerenciada).
+    ``owners``: os responsáveis com o estado de cada um (``active`` True/False/None = desconhecido);
+    ``owners_status``: ``complete`` só quando a leitura dos responsáveis deste objeto deu certo. ``sign_in``: a
+    última atividade de entrada (evidência da relação exercida), com a fonte e a hora da leitura."""
+
+    __tablename__ = "ai_principal"
+    __table_args__ = (
+        UniqueConstraint("connector_id", "external_id", name="uq_ai_principal_external"),
+        Index("ix_ai_principal_tenant_app", "tenant_id", "app_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    connector_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_connector.id", ondelete="CASCADE"))
+    external_id: Mapped[str] = mapped_column(String(64))
+    app_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    display_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    principal_type: Mapped[str] = mapped_column(String(32))
+    account_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    publisher_tenant: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    tags: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    provider_created_at: Mapped[datetime | None]
+    owners: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    owners_status: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    owners_observed_at: Mapped[datetime | None]
+    sign_in: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # a leitura das concessões DESTA identidade: ``complete`` só quando as duas listas vieram inteiras
+    grants_status: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    grants_observed_at: Mapped[datetime | None]
+    digest: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    first_seen_at: Mapped[datetime] = mapped_column(default=utc_now)
+    last_seen_at: Mapped[datetime] = mapped_column(default=utc_now)
+    removed_at: Mapped[datetime | None]
+
+
+class AiAgent(Base):
+    """Um agente lógico numa plataforma de agentes (Copilot Studio: uma linha da tabela ``bot`` de um ambiente).
+    ``configured``: o que a configuração declara (tópicos com ação, conectores, fontes de conhecimento);
+    ``connections``: as conexões que ele usa e com que credencial (``maker`` = a do autor, herdada; ``user`` = a de
+    quem conversa); ``run_as``: as identidades de execução por vínculo verificável (``app_id`` exato), nunca por nome;
+    ``usage``: a última execução confirmada com a fonte, a cobertura e a hora da leitura."""
+
+    __tablename__ = "ai_agent"
+    __table_args__ = (UniqueConstraint("connector_id", "external_id", name="uq_ai_agent_external"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"), index=True)
+    connector_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_connector.id", ondelete="CASCADE"))
+    external_id: Mapped[str] = mapped_column(String(64))
+    environment: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    schema_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    state: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    published_at: Mapped[datetime | None]
+    auth_mode: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    owners: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    owners_status: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
+    owners_observed_at: Mapped[datetime | None]
+    configured: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    connections: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    run_as: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    # vínculos confirmados por analista (``principal_id``, ``evidence``, ``by``, ``at``): a sincronização não os toca
+    run_as_confirmed: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
+    # referências do provedor para as leituras incrementais (dono e conexão do agente), sem segredo
+    refs: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    usage: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    provider_created_at: Mapped[datetime | None]
+    provider_modified_at: Mapped[datetime | None]
+    digest: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    first_seen_at: Mapped[datetime] = mapped_column(default=utc_now)
+    last_seen_at: Mapped[datetime] = mapped_column(default=utc_now)
+    removed_at: Mapped[datetime | None]
+
+
+class AiGrant(Base):
+    """Uma concessão lida no provedor: papel de aplicativo (permissão de aplicativo), consentimento delegado (um
+    escopo por linha) ou o uso de uma conexão. ``subject_external_id``: o objeto do provedor que recebeu a concessão.
+    Idempotente por (conector, tipo, id externo, permissão)."""
+
+    __tablename__ = "ai_grant"
+    __table_args__ = (
+        CheckConstraint("kind in ('app_role','delegated','connection')", name="ck_ai_grant_kind"),
+        UniqueConstraint("connector_id", "kind", "external_id", "permission", name="uq_ai_grant_external"),
+        Index("ix_ai_grant_subject", "tenant_id", "subject_external_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    connector_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_connector.id", ondelete="CASCADE"))
+    subject_external_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16))
+    external_id: Mapped[str] = mapped_column(String(128))
+    resource_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    resource_name: Mapped[str] = mapped_column(String(256), default="", server_default="")
+    permission: Mapped[str] = mapped_column(String(256))
+    consent_type: Mapped[str | None] = mapped_column(String(32))
+    on_behalf_of: Mapped[str | None] = mapped_column(String(64))
+    granted_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None]
+    observed_at: Mapped[datetime] = mapped_column(default=utc_now)
+    removed_at: Mapped[datetime | None]
+
+
+class AiApproval(Base):
+    """A decisão de governança sobre um agente ou uma identidade: em análise, aprovada (com as permissões que a
+    política aprovada admite) ou proibida. Sem linha = desconhecida (nunca analisada)."""
+
+    __tablename__ = "ai_approval"
+    __table_args__ = (
+        CheckConstraint("status in ('in_review','approved','prohibited')", name="ck_ai_approval_status"),
+        CheckConstraint("subject_kind in ('agent','principal')", name="ck_ai_approval_subject"),
+        UniqueConstraint("tenant_id", "subject_kind", "subject_id", name="uq_ai_approval_subject"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    subject_kind: Mapped[str] = mapped_column(String(16))
+    subject_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(String(16))
+    allowed: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class AiEndpointLink(Base):
+    """O vínculo verificável entre um agente ou identidade e um ativo do inventário de IA do endpoint (fase 2A).
+    ``basis = 'analyst_confirmed'``: um analista confirmou com a evidência em ``evidence``; ``exact_identifier``
+    fica reservado para o identificador presente nas duas fontes. Nunca por nome parecido."""
+
+    __tablename__ = "ai_endpoint_link"
+    __table_args__ = (
+        CheckConstraint("basis in ('analyst_confirmed','exact_identifier')", name="ck_ai_endpoint_link_basis"),
+        CheckConstraint("subject_kind in ('agent','principal')", name="ck_ai_endpoint_link_subject"),
+        UniqueConstraint("subject_kind", "subject_id", "device_id", "asset_id", name="uq_ai_endpoint_link"),
+        Index("ix_ai_endpoint_link_tenant_subject", "tenant_id", "subject_kind", "subject_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    subject_kind: Mapped[str] = mapped_column(String(16))
+    subject_id: Mapped[uuid.UUID]
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"))
+    asset_id: Mapped[str] = mapped_column(String(512))
+    basis: Mapped[str] = mapped_column(String(32))
+    evidence: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
 class SavedQuery(Base):
     """A tenant's own query (the system libraries ship with the code, not here): a Live Discover query
     (``source = 'live'``, run on the endpoints) or a data lake hunt (``source = 'datalake'``, openedr/hunt.py).
@@ -2423,3 +2687,482 @@ class RecoveryKey(Base):
     superseded_at: Mapped[datetime | None]
     revealed_at: Mapped[datetime | None]
     revealed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+
+
+class AiGovernancePolicy(Base):
+    """Política ``app_control`` v2 da governança ativa de IA (fase 3A; openedr/ai_governance.py, migration 0080;
+    contrato do agente ``governanca-ativa.md`` §2). Uma linha por revisão salva: a vigente é a mais recente. ``rev`` é
+    única no cliente (o broker vincula a aprovação à revisão: ``policy_changed``). ``document`` é o documento inteiro,
+    já validado pelo esquema estrito do agente (``ai_governance_policy.validate``)."""
+
+    __tablename__ = "ai_governance_policy"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "rev", name="uq_ai_governance_policy_rev"),
+        Index("ix_ai_governance_policy_tenant_created", "tenant_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    rev: Mapped[str] = mapped_column(String(64))
+    document: Mapped[dict[str, Any]]
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class AiToolApproval(Base):
+    """Decisão humana sobre uma chamada de ferramenta retida (``ask``) — fase 3A, contrato ``governanca-ativa.md``
+    §6. Uma por pendência (``device_id`` + ``pending_id``). ``binding``/``binding_hash`` são o vínculo do §6.1, montado
+    da linha ``ai_tool_calls`` da pendência; ``summary`` é o resumo redigido (ferramenta, classe, nomes das chaves,
+    bytes): nunca argumentos. Com ``four_eyes``, ``first_by`` aprova e ``second_by`` (independente) confirma; só então
+    a ação ``CORE/AiToolApproval`` é emitida (``action_id``), com ``requested_by``/``approved_by`` = os dois (o
+    assinador exige quatro olhos). O estado é derivado da ação, das datas e do registro de chamadas."""
+
+    __tablename__ = "ai_tool_approval"
+    __table_args__ = (
+        UniqueConstraint("device_id", "pending_id", name="uq_ai_tool_approval_pending"),
+        UniqueConstraint("approval_id", name="uq_ai_tool_approval_id"),
+        CheckConstraint("verdict in ('approve','deny')", name="ck_ai_tool_approval_verdict"),
+        Index("ix_ai_tool_approval_tenant_created", "tenant_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"))
+    approval_id: Mapped[str] = mapped_column(String(64))
+    pending_id: Mapped[str] = mapped_column(String(64))
+    call_id: Mapped[str | None] = mapped_column(String(64))
+    verdict: Mapped[str] = mapped_column(String(8))
+    binding: Mapped[dict[str, Any]]
+    binding_hash: Mapped[str] = mapped_column(String(64))
+    summary: Mapped[dict[str, Any]]
+    four_eyes: Mapped[bool] = mapped_column(Boolean, default=False)
+    ttl_s: Mapped[int] = mapped_column(Integer)
+    pending_expires_at: Mapped[datetime]
+    note: Mapped[str | None] = mapped_column(Text)
+    first_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    first_at: Mapped[datetime] = mapped_column(default=utc_now)
+    second_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    second_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime | None]
+    action_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("action.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    # fase 5 (migration 0084): a mudança da ferramenta ou do servidor invalidou esta aprovação na plataforma
+    invalidated_at: Mapped[datetime | None]
+    invalidated_reason: Mapped[str | None] = mapped_column(String(64))
+    invalidated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_supply_assessment.id", ondelete="SET NULL", use_alter=True)
+    )
+
+
+class AiGatewayLock(Base):
+    """Trava da camada gateway (fase 3A, contrato ``governanca-ativa.md`` §12; a interface que a 3C usa). Travar é
+    imediato (um responder, a ação ``CORE/AiGatewayLock`` com ``op: lock``); liberar exige dois operadores
+    independentes (``unlock_requested_by`` pede, ``unlock_approved_by`` confirma; o assinador exige quatro olhos no
+    ``unlock``). A trava não expira sozinha. O recibo do agente fica no resultado da ação; o estado é derivado das
+    ações (``ai_governance.lock_state``)."""
+
+    __tablename__ = "ai_gateway_lock"
+    __table_args__ = (
+        UniqueConstraint("lock_id", name="uq_ai_gateway_lock_id"),
+        CheckConstraint("scope in ('ai_instance','ai_session','host')", name="ck_ai_gateway_lock_scope"),
+        Index("ix_ai_gateway_lock_tenant_created", "tenant_id", "created_at"),
+        Index("ix_ai_gateway_lock_device", "device_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"))
+    lock_id: Mapped[str] = mapped_column(String(64))
+    scope: Mapped[str] = mapped_column(String(16))
+    target: Mapped[str | None] = mapped_column(String(64))
+    order_id: Mapped[str | None] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(Text)
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    lock_action_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("action.id", ondelete="SET NULL"))
+    unlock_reason: Mapped[str | None] = mapped_column(Text)
+    unlock_requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    unlock_requested_at: Mapped[datetime | None]
+    unlock_approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    unlock_approved_at: Mapped[datetime | None]
+    unlock_action_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("action.id", ondelete="SET NULL"))
+
+
+# --- resposta coordenada de IA (governança de IA, fase 3C; openedr/ai_response.py, migration 0082) ---------------
+
+
+class AiResponseOrder(Base):
+    """A ordem central da resposta coordenada (plano do agente §12.1, contrato ``resposta-coordenada-ia.md``).
+
+    ``order_id`` (``rco-…``) é o identificador que vai às camadas: no ``orderId`` da trava do gateway (3A), na auditoria
+    da contenção do endpoint (2B) e no recibo do provedor de identidade (3B). Repetir o pedido com o mesmo ``order_id``
+    e o mesmo conteúdo devolve esta ordem; conteúdo diferente é recusado. ``sequence`` cresce por cliente;
+    ``revision`` cresce a cada nova preparação antes da autorização. ``digest`` resume o que o aprovador vê (alvos,
+    ações permitidas, simulações e evidência); a autorização (quatro olhos) grava ``approved_digest`` e a ``signature``
+    (HMAC da plataforma sobre o resumo, o aprovador e a hora), conferida antes de cada execução. ``kind = release`` é a
+    nova ordem que libera as restrições de outra (``releases_id``): expirar nunca libera nada sozinho."""
+
+    __tablename__ = "ai_response_order"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_ai_response_order_order_id"),
+        UniqueConstraint("tenant_id", "sequence", name="uq_ai_response_order_sequence"),
+        CheckConstraint("kind in ('contain','release')", name="ck_ai_response_order_kind"),
+        Index("ix_ai_response_order_tenant_created", "tenant_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    order_id: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(16))
+    releases_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_response_order.id", ondelete="SET NULL"))
+    sequence: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    source: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    reason: Mapped[str] = mapped_column(Text)
+    request: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    digest: Mapped[str | None] = mapped_column(String(64))
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    expires_at: Mapped[datetime]
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    approved_at: Mapped[datetime | None]
+    approval_expires_at: Mapped[datetime | None]
+    approved_digest: Mapped[str | None] = mapped_column(String(64))
+    signature: Mapped[str | None] = mapped_column(String(64))
+    executed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    executed_at: Mapped[datetime | None]
+    cancelled_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    cancelled_at: Mapped[datetime | None]
+
+
+class AiResponseLayer(Base):
+    """Uma camada da ordem central: ``gateway`` (a trava da 3A, ``gateway_lock_id``), ``endpoint`` (a contenção da
+    2B, ``containment_order_id``, sem fluxo duplicado) ou ``identity`` (a ação no provedor pela interface da 3B). O
+    estado do gateway e do endpoint é derivado das ações dessas ordens; o da identidade é o recibo do provedor
+    (``identity_state``: ``pending``, ``accepted``, ``confirmed``, ``failed``, ``expired`` ou ``unsupported``), que só
+    vira ``confirmed`` depois de reler o objeto no provedor. ``required = false`` marca a camada sem suporte, que não
+    entra na confirmação global (aparece no que **não** será tocado)."""
+
+    __tablename__ = "ai_response_layer"
+    __table_args__ = (
+        UniqueConstraint("order_pk", "layer", name="uq_ai_response_layer"),
+        CheckConstraint("layer in ('gateway','endpoint','identity')", name="ck_ai_response_layer_layer"),
+        Index("ix_ai_response_layer_tenant", "tenant_id"),
+        Index("ix_ai_response_layer_lock", "gateway_lock_id"),
+        Index("ix_ai_response_layer_containment", "containment_order_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    order_pk: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_response_order.id", ondelete="CASCADE"))
+    layer: Mapped[str] = mapped_column(String(16))
+    required: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    target: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    allowed_actions: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    preview: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    unsupported_code: Mapped[str | None] = mapped_column(String(64))
+    device_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("device.id", ondelete="SET NULL"))
+    containment_order_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_containment_order.id", ondelete="SET NULL")
+    )
+    gateway_lock_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_gateway_lock.id", ondelete="SET NULL"))
+    connector_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_connector.id", ondelete="SET NULL"))
+    identity_state: Mapped[str | None] = mapped_column(String(16))
+    provider_request_id: Mapped[str | None] = mapped_column(String(128))
+    confirmed_by: Mapped[str | None] = mapped_column(String(256))
+    residual_validity: Mapped[str | None] = mapped_column(String(16))
+    still_possible: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error: Mapped[str | None] = mapped_column(String(512))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    started_at: Mapped[datetime | None]
+    accepted_at: Mapped[datetime | None]
+    checked_at: Mapped[datetime | None]
+    confirmed_at: Mapped[datetime | None]
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+# --- confiança no exec (fase 4B; openedr/exec_trust.py, migration 0083) -----------------------------------------------
+
+
+class ExecTrustProposal(Base):
+    """O perfil proposto do aprendizado (contrato do agente ``confianca-exec.md`` §4.3): a plataforma dobra o conjunto
+    aprendido (``exec_trust_learned``), calcula a mesma proposta do agente e monta a nova revisão ``app_control`` v3 com
+    ``profile: strict`` sobre a vigente (``base_rev``). ``digest`` resume o documento e o diff que o aprovador vê; a
+    aprovação (quatro olhos: quem propõe não aprova) confere o resumo e a revisão base e publica uma **nova revisão
+    assinada** pelo caminho normal da política (``policy_id``). Nada é aplicado sozinho."""
+
+    __tablename__ = "exec_trust_proposal"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "sequence", name="uq_exec_trust_proposal_sequence"),
+        CheckConstraint(
+            "status in ('pending','published','rejected','superseded')", name="ck_exec_trust_proposal_status"
+        ),
+        Index("ix_exec_trust_proposal_tenant_created", "tenant_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    sequence: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    base_rev: Mapped[str | None] = mapped_column(String(64))
+    new_rev: Mapped[str] = mapped_column(String(64))
+    document: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    diff: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    source: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    digest: Mapped[str] = mapped_column(String(64))
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None]
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    policy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_governance_policy.id", ondelete="SET NULL"))
+
+
+class ExecTrustException(Base):
+    """Uma exceção temporária ao perfil e ao padrão (contrato ``confianca-exec.md`` §5): pedido com justificativa,
+    escopo e validade (30 dias por padrão, 90 no máximo, contados da aprovação), aprovado por outra pessoa (quatro
+    olhos), publicado numa nova revisão assinada (``policy_rev``) e retirado por revogação ou vencimento. O documento
+    da política só leva exceções que constam aqui aprovadas (``exec_trust.check_document_exceptions``)."""
+
+    __tablename__ = "exec_trust_exception"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "sequence", name="uq_exec_trust_exception_sequence"),
+        UniqueConstraint("tenant_id", "exception_id", name="uq_exec_trust_exception_id"),
+        CheckConstraint(
+            "status in ('pending','approved','rejected','cancelled','revoked')", name="ck_exec_trust_exception_status"
+        ),
+        CheckConstraint("valid_days between 1 and 90", name="ck_exec_trust_exception_days"),
+        Index("ix_exec_trust_exception_tenant_created", "tenant_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    sequence: Mapped[int] = mapped_column(Integer)
+    exception_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    match: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    uids: Mapped[list[int] | None] = mapped_column(JSONB)
+    reason: Mapped[str] = mapped_column(Text)
+    ticket: Mapped[str | None] = mapped_column(String(64))
+    valid_days: Mapped[int] = mapped_column(Integer)
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    requested_by_name: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    decided_by_name: Mapped[str | None] = mapped_column(String(128))
+    decided_at: Mapped[datetime | None]
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime | None]
+    policy_rev: Mapped[str | None] = mapped_column(String(64))
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime | None]
+    revoked_rev: Mapped[str | None] = mapped_column(String(64))
+
+
+# --- cadeia de suprimentos de IA (fase 5; openedr/ai_supply_chain.py, migration 0084) ------------------------------
+
+
+class AiSupplyAssessment(Base):
+    """Reavaliação aberta por uma mudança de ativo de IA ou de ferramenta MCP (contrato do agente
+    ``cadeia-suprimentos-ia.md`` §5). ``source_event`` é o ``event_id`` da linha do data lake que a abriu (uma por
+    evento: a sincronização é idempotente). ``subject_key`` é o ``asset_id`` do agente ou
+    ``tool:<servidor>/<ferramenta>``. ``changed`` são os aspectos (``dependency``, ``permissions``, ``content``...) ou
+    os campos da identidade da ferramenta (``description``, ``inputSchema``...). As listas ``invalidated_approvals``,
+    ``incompatible_exceptions`` e ``impacted_sessions`` são o que a mudança atingiu, calculado quando a avaliação abre.
+    Uma avaliação nova do mesmo sujeito substitui (``superseded``) a aberta anterior."""
+
+    __tablename__ = "ai_supply_assessment"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "source_event", name="uq_ai_supply_assessment_event"),
+        CheckConstraint("subject_type in ('asset','tool')", name="ck_ai_supply_assessment_subject"),
+        CheckConstraint(
+            "status in ('open','accepted','accepted_with_exception','rejected','superseded')",
+            name="ck_ai_supply_assessment_status",
+        ),
+        Index("ix_ai_supply_assessment_subject", "tenant_id", "device_id", "subject_key"),
+        Index("ix_ai_supply_assessment_tenant_opened", "tenant_id", "opened_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"))
+    source_event: Mapped[str] = mapped_column(String(80))
+    subject_type: Mapped[str] = mapped_column(String(8))
+    subject_key: Mapped[str] = mapped_column(String(600))
+    asset_type: Mapped[str | None] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(256), default="")
+    server: Mapped[str | None] = mapped_column(String(64))
+    tool: Mapped[str | None] = mapped_column(String(128))
+    trigger: Mapped[str] = mapped_column(String(32))
+    changed: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    previous_fingerprint: Mapped[str | None] = mapped_column(String(128))
+    fingerprint: Mapped[str | None] = mapped_column(String(128))
+    risk: Mapped[str] = mapped_column(String(8), default="")
+    identity: Mapped[str] = mapped_column(String(16), default="")
+    signals: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    analysis: Mapped[str] = mapped_column(String(16), default="")
+    provenance: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    invalidated_approvals: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    incompatible_exceptions: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    impacted_sessions: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    sessions_tracked: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(32), default="open")
+    observed_at: Mapped[datetime]
+    opened_at: Mapped[datetime] = mapped_column(default=utc_now)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None]
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    valid_until: Mapped[datetime | None]
+
+
+class AiControlMapping(Base):
+    """Escopo, exceções, responsável e validade de um controle do catálogo de mapeamento (``ai_supply_chain.CONTROLS``)
+    no cliente. O catálogo é código e versionado; esta linha é o que o cliente declarou sobre ele. Não certifica
+    conformidade."""
+
+    __tablename__ = "ai_control_mapping"
+    __table_args__ = (UniqueConstraint("tenant_id", "control_id", name="uq_ai_control_mapping"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    control_id: Mapped[str] = mapped_column(String(64))
+    scope: Mapped[str | None] = mapped_column(Text)
+    exceptions: Mapped[str | None] = mapped_column(Text)
+    owner: Mapped[str | None] = mapped_column(String(128))
+    valid_until: Mapped[datetime | None]
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class BrowserDataPolicy(Base):
+    """Política do navegador e dados da governança de IA (fase 4A; openedr/browser_data.py, migration 0085;
+    contrato do agente ``navegador-rede-dados.md`` §2). Uma linha por revisão salva: a vigente é a mais recente.
+    ``document`` é o documento ``openedr.browser-data-policy/v1`` inteiro, já validado pelo esquema estrito da
+    extensão (``browser_data_policy.validate``). Não vai ao agente: a gestão do navegador entrega (§10)."""
+
+    __tablename__ = "browser_data_policy"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "rev", name="uq_browser_data_policy_rev"),
+        Index("ix_browser_data_policy_tenant_created", "tenant_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    rev: Mapped[str] = mapped_column(String(64))
+    document: Mapped[dict[str, Any]]
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class BrowserIngestToken(Base):
+    """Token de ingestão da extensão gerenciada (fase 4A, §7): só ``POST /api/ext/browser/events`` da organização.
+    Guardado só como ``sha256``; o texto aparece uma vez, na emissão. Girar dá ao anterior ``expires_at`` (o prazo
+    para redistribuir a política) e ``revoked_at`` corta na hora."""
+
+    __tablename__ = "browser_ingest_token"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_browser_ingest_token_hash"),
+        Index("ix_browser_ingest_token_tenant", "tenant_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    prefix: Mapped[str] = mapped_column(String(16))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    expires_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    last_used_at: Mapped[datetime | None]
+
+
+class BrowserInstallation(Base):
+    """Uma instalação da extensão (perfil de navegador) que já relatou (fase 4A, §6/§7): o último batimento e o que
+    ele disse. ``install_id`` é o UUID aleatório do perfil; ``device_ref`` vem da variável do MDM e liga ao dispositivo
+    pelo nome quando casa (``device_id``). A cobertura é derivada do batimento e da data (``browser_data_policy
+    .coverage_state``): extensão desligada não relata, ela some."""
+
+    __tablename__ = "browser_installation"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "install_id", name="uq_browser_installation"),
+        Index("ix_browser_installation_device", "device_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id"))
+    install_id: Mapped[str] = mapped_column(String(64))
+    device_ref: Mapped[str | None] = mapped_column(String(128))
+    device_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("device.id", ondelete="SET NULL"))
+    browser: Mapped[str] = mapped_column(String(32))
+    browser_version: Mapped[str | None] = mapped_column(String(32))
+    managed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    extension_version: Mapped[str | None] = mapped_column(String(32))
+    policy_rev: Mapped[str | None] = mapped_column(String(64))
+    mode: Mapped[str | None] = mapped_column(String(16))
+    reported_state: Mapped[str | None] = mapped_column(String(32))
+    state_reason: Mapped[str | None] = mapped_column(String(128))
+    catalog_rev: Mapped[str | None] = mapped_column(String(64))
+    heartbeat_s: Mapped[int] = mapped_column(Integer, default=300, server_default="300")
+    dropped: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    allowed: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    accounts: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    first_seen_at: Mapped[datetime] = mapped_column(default=utc_now)
+    last_seen_at: Mapped[datetime] = mapped_column(default=utc_now)
+    last_heartbeat_at: Mapped[datetime | None]
+
+
+class AiContentGrant(Base):
+    """A permissão ``ai_content:view`` de um usuário (investigação de conversas com IA, migração 0086): ver o conteúdo
+    das conversas. Nenhum papel a tem por padrão; um administrador concede com motivo e validade e revoga."""
+
+    __tablename__ = "ai_content_grant"
+    __table_args__ = (Index("ix_ai_content_grant_user", "tenant_id", "user_id"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    reason: Mapped[str] = mapped_column(String(500))
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    granted_at: Mapped[datetime] = mapped_column(default=utc_now)
+    expires_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+
+
+class AiContentAccess(Base):
+    """Uma justificativa de acesso ao conteúdo (abrir sessão, buscar, exportar), válida até ``expires_at``."""
+
+    __tablename__ = "ai_content_access"
+    __table_args__ = (Index("ix_ai_content_access_recent", "tenant_id", "created_at"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    scope: Mapped[str] = mapped_column(String(16))
+    session_key: Mapped[str | None] = mapped_column(String(64))
+    query: Mapped[str | None] = mapped_column(String(256))
+    justification: Mapped[str] = mapped_column(String(500))
+    ip: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    expires_at: Mapped[datetime]
+
+
+class AiConversationSettings(Base):
+    """A retenção do conteúdo das conversas da organização (sem linha: o padrão, 90 dias)."""
+
+    __tablename__ = "ai_conversation_settings"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"), primary_key=True)
+    retention_days: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class AiContentJob(Base):
+    """Exclusão por titular (``erase_subject``) ou redução da retenção (``retention``) no armazenamento de conteúdo,
+    executada pelo gateway (que tem a credencial de escrita do data lake)."""
+
+    __tablename__ = "ai_content_job"
+    __table_args__ = (Index("ix_ai_content_job_pending", "state", "requested_at"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=_uuid)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenant.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))
+    subject: Mapped[str | None] = mapped_column(String(254))
+    retention_days: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(500))
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    requested_at: Mapped[datetime] = mapped_column(default=utc_now)
+    state: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    error: Mapped[str | None] = mapped_column(String(256))
+    executed_at: Mapped[datetime | None]

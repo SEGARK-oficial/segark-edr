@@ -64,6 +64,8 @@ import { TabList, tabId } from '../../components/Tabs';
 import { AlertInvestigation } from '../investigation/IncidentStoryPage';
 import { Confidence } from '../../components/Confidence';
 import { ChainSteps } from '../devices/DeviceBehaviorCard';
+import { AiInstanceLineage } from '../ai/AiInstanceLineage';
+import { ContainInstanceButton, CoordinatedResponseLink } from '../ai/ContainInstance';
 import { liveResponseBlocker } from '../devices/liveResponseAccess';
 import { isProtectedRule } from '../../api/detectionExceptions';
 import { CreateExceptionDialog } from './DetectionExceptions';
@@ -487,6 +489,23 @@ function BehaviorChainCard({ alert }: { alert: AlertDetail }) {
       ) : (
         <p className="muted small">Sem cadeia: o agente não a mandou ou a plataforma a recusou (inválida); o alerta foi mantido.</p>
       )}
+      {b.behavior_ai_instance && b.detection_id ? (
+        <>
+          <AiInstanceLineage instance={b.behavior_ai_instance} chain={b.chain} ruleId={alert.policy_id ?? ''} confidence={b.confidence} />
+          <div className="button-row">
+            <ContainInstanceButton
+              deviceId={alert.device_id}
+              detectionId={b.detection_id}
+              instance={b.behavior_ai_instance}
+              hostname={alert.hostname}
+              ruleTitle={b.rule_title}
+            />
+            <CoordinatedResponseLink
+              from={{ device: alert.device_id, detection: b.detection_id, instance: b.behavior_ai_instance, host: alert.hostname }}
+            />
+          </div>
+        </>
+      ) : null}
     </Card>
   );
 }
@@ -517,7 +536,7 @@ function NextSteps({ alert, onActed }: { alert: AlertDetail; onActed: () => void
           Abrir o dispositivo
         </Link>
       </div>
-      {!auth.can('responder') ? <p className="muted small">{roleHint('responder')} para isolar, varrer ou abrir o Live Response.</p> : null}
+      {!auth.can('responder') ? <p className="muted small">{roleHint('responder', 'para isolar, varrer ou abrir o Live Response')}</p> : null}
     </Card>
   );
 }

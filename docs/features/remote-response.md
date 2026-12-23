@@ -23,6 +23,15 @@ Console: device page, tab **Resposta** ("Executar ação" and "Arquivos coletado
   compared by component; the agent's own directories (including `/var/lib/sensor-spl-root`), `/proc`, `/sys`,
   `/dev`, `/boot`, `/etc/shadow*` and SSH host keys are refused; `DeleteFile` needs `sha256` outside `/tmp`,
   `/var/tmp` and `/home` (always inside `.ssh`) and never touches a system root.
+- `KillProcess` with `scope: "ai_instance"` is only created by the containment of an AI instance
+  (`/api/ai/containments`, `openedr/ai_containment.py`), with a second approver. A host takes it when its agent announces
+  `aiInstanceContainment`, on Linux and on Windows (instance `win:<pid>:<creation time>`, where the creation time goes as
+  text in the API: it passes 2^53). Without the announcement: `ai_containment_agent_too_old`. The gateway lock, the
+  hooks and the MCP gateway are Linux only (`unsupported_os`).
+- The receipt counts more processes than it lists (256): `processes_total` and `confirmed` come from the agent's `total`
+  (Linux) or `processesOmitted` (Windows), `spared` is a protected service left alive inside the tree, and
+  `complete: false` means the tree was over the limit or never stopped growing. An order is `confirmed` only with every
+  process confirmed and a complete tree; anything else that killed something is `partial`.
 - `startTime` is field 22 of `/proc/<pid>/stat`: column `start_ticks` of the Live Query `processes` table, or
   `pid_start_ticks` of a `process_anomaly` row. A PID typed alone is refused by the agent.
 

@@ -87,6 +87,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/devices', label: 'Dispositivos', icon: 'devices' },
       { to: GROUPS_PATH, label: 'Grupos', icon: 'target', description: 'Grupos de dispositivos que as políticas usam como alvo.' },
       { to: '/containers', label: 'Contêineres', icon: 'containers' },
+      {
+        to: '/ai',
+        label: 'Governança de IA',
+        icon: 'cpu',
+        min: 'analyst',
+        description: 'O que exige ação nos agentes de IA, o que eles fizeram e as regras que os controlam.',
+      },
       { to: '/updates', label: 'Atualizações', icon: 'refresh' },
       { to: '/install', label: 'Implantação', icon: 'install', min: 'admin' },
     ],

@@ -62,3 +62,20 @@ INTEL_FEED = Gauge(
     registry=REGISTRY,
     multiprocess_mode="mostrecent",
 )
+
+# Conectores de identidade e agentes de IA (fase 3B, docs/features/identidade-agentes-ia.md §9.1): quantos conectores
+# habilitados há em cada saúde (ok, degraded, no_permission, delayed, never) e a idade da leitura completa mais antiga.
+AI_CONNECTORS = Gauge(
+    "openedr_ai_connectors",
+    "Enabled AI identity connectors by health (ok, degraded, no_permission, delayed, never)",
+    ["status"],
+    registry=REGISTRY,
+    multiprocess_mode="mostrecent",
+)
+AI_CONNECTOR_OLDEST_SUCCESS = Gauge(
+    "openedr_ai_connector_oldest_success_seconds",
+    "Age of the oldest last complete read among the enabled AI identity connectors (since creation when it never "
+    "succeeded; 0 = no connector)",
+    registry=REGISTRY,
+    multiprocess_mode="mostrecent",
+)

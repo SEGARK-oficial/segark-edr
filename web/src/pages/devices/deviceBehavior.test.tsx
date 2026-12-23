@@ -80,6 +80,45 @@ function page(overrides: Partial<DeviceBehavior> = {}): DeviceBehavior {
 const timeline = ['GET', '/api/devices/d1/timeline', () => json(200, { buckets: [], available: true })] as const;
 
 describe('Dispositivo: motor comportamental (modo sombra)', () => {
+  it('shows the AI agent instance of a mark_origin observation, its lineage and the containment entry (fictitious data)', async () => {
+    installFetch([
+      ...sessionRoutes('responder'),
+      ['GET', '/api/devices/d1', () => json(200, LINUX)],
+      [...timeline],
+      [
+        'GET',
+        '/api/devices/d1/behavior',
+        () =>
+          json(
+            200,
+            page({
+              items: [
+                observation({
+                  scope: 'mark_origin',
+                  ai_instance: '1a2b3c4d:4200:90000',
+                  chain: {
+                    v: 1,
+                    truncated: false,
+                    steps_total: 1,
+                    steps: [{ n: 1, step: 'egress', kind: 'net_connect', seq: 1, ts: '2026-12-20T12:00:00.100000000Z', pid: 4244, process_guid: '1a2b3c4d:4244:90031', count: 1 }],
+                  },
+                }),
+              ],
+            }),
+          ),
+      ],
+    ]);
+    renderApp('/devices/d1?tab=events');
+    expect(await screen.findByText(/Instância de agente de IA · PID 4200/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conter a instância…' })).toBeInTheDocument();
+    expect(screen.getByText(/por instância do agente de IA/)).toBeInTheDocument();
+    const lineage = screen.getByRole('figure', { name: 'Instância de agente de IA desta detecção', hidden: true }) // inside the closed <details> of the chain;
+    expect(lineage).toHaveTextContent('Raiz da instância PID 4200');
+    expect(lineage).toHaveTextContent('herdou a marca');
+    expect(lineage).toHaveTextContent('PID 4244');
+    expect(lineage).toHaveTextContent('Confiança da regra: Média');
+  });
+
   it('shows the shadow notice, the engine health, the count per rule and the chain step by step', async () => {
     const user = userEvent.setup();
     const mock = installFetch([

@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { NoticeProvider } from './components/Notices';
 import { RequirePlatformAdmin, RequireRole } from './components/RoleGate';
 import { Loading } from './components/ui';
+import { aiLegacyTarget } from './lib/aiRoutes';
 import { legacyTarget } from './lib/legacyRoutes';
 import { ChangePasswordPage } from './pages/auth/ChangePasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
@@ -32,6 +33,16 @@ const CaseDetailPage = page(() => import('./pages/cases/CasesPage'), 'CaseDetail
 const CaseEvidencePage = page(() => import('./pages/cases/CaseEvidencePage'), 'CaseEvidencePage');
 const DashboardPage = page(() => import('./pages/DashboardPage'), 'DashboardPage');
 const ContainersPage = page(() => import('./pages/containers/ContainersPage'), 'ContainersPage');
+const OverviewPage = page(() => import('./pages/ai/OverviewPage'), 'OverviewPage');
+const InventoryPage = page(() => import('./pages/ai/InventoryPage'), 'InventoryPage');
+const ApprovalsResponsePage = page(() => import('./pages/ai/ApprovalsResponsePage'), 'ApprovalsResponsePage');
+const AiPoliciesPage = page(() => import('./pages/ai/AiPoliciesPage'), 'AiPoliciesPage');
+const ContainmentPage = page(() => import('./pages/ai/ContainmentPage'), 'ContainmentPage');
+const IdentityDetailPage = page(() => import('./pages/ai/IdentityDetailPage'), 'IdentityDetailPage');
+const ConversationsPage = page(() => import('./pages/ai/ConversationsPage'), 'ConversationsPage');
+const ConversationSessionPage = page(() => import('./pages/ai/ConversationSessionPage'), 'ConversationSessionPage');
+const ResponseNewPage = page(() => import('./pages/ai/ResponseNewPage'), 'ResponseNewPage');
+const ResponseOrderPage = page(() => import('./pages/ai/ResponseOrderPage'), 'ResponseOrderPage');
 const DeviceDetailPage = page(() => import('./pages/devices/DeviceDetailPage'), 'DeviceDetailPage');
 const DevicesPage = page(() => import('./pages/devices/DevicesPage'), 'DevicesPage');
 const FleetUpdatesPage = page(() => import('./pages/devices/FleetUpdatesPage'), 'FleetUpdatesPage');
@@ -76,6 +87,13 @@ function LegacyRedirect({ fallback }: { fallback: ReactNode }) {
   const auth = useAuth();
   const target = legacyTarget(location.pathname, location.search, location.hash, { admin: auth.can('admin') });
   return target ? <Navigate to={target} replace /> : fallback;
+}
+
+/** An AI address from before the five destinations goes to where its tab is now, with its filters (lib/aiRoutes.ts). */
+function AiEntry({ fallback }: { fallback: ReactNode }) {
+  const { pathname, search, hash, state } = useLocation();
+  const target = aiLegacyTarget(pathname, search, hash);
+  return target ? <Navigate to={target} state={state} replace /> : fallback;
 }
 
 /** Params only the structured event search ("Busca de eventos", `/investigation`) understands. */
@@ -165,6 +183,21 @@ export function AppRoutes() {
         <Route path="updates" element={<FleetUpdatesPage />} />
         {/* The fleet's containers and images (Linux agents); a host's own containers stay in its tab. */}
         <Route path="containers" element={<ContainersPage />} />
+        {/* Governança de IA (agente PR #268): inventário de ativos de IA e contenção da instância de agente. */}
+        <Route path="ai" element={<RequireRole min="analyst"><AiEntry fallback={<OverviewPage />} /></RequireRole>} />
+        <Route path="ai/inventario" element={<RequireRole min="analyst"><InventoryPage /></RequireRole>} />
+        <Route path="ai/politicas" element={<RequireRole min="analyst"><AiPoliciesPage /></RequireRole>} />
+        <Route path="ai/containments/:id" element={<RequireRole min="analyst"><ContainmentPage /></RequireRole>} />
+        <Route path="ai/identities/:kind/:id" element={<RequireRole min="analyst"><IdentityDetailPage /></RequireRole>} />
+        {/* Governança ativa de IA (fase 3A): aprovações, registro das chamadas, cobertura, trava e política v2. */}
+        <Route path="ai/ativa" element={<RequireRole min="analyst"><AiEntry fallback={<NotFoundPage />} /></RequireRole>} />
+        <Route path="ai/navegador" element={<RequireRole min="analyst"><AiEntry fallback={<NotFoundPage />} /></RequireRole>} />
+        <Route path="ai/conversas" element={<RequireRole min="analyst"><AiEntry fallback={<ConversationsPage />} /></RequireRole>} />
+        <Route path="ai/conversas/:key" element={<RequireRole min="analyst"><ConversationSessionPage /></RequireRole>} />
+        <Route path="ai/resposta" element={<RequireRole min="analyst"><ApprovalsResponsePage /></RequireRole>} />
+        <Route path="ai/resposta/nova" element={<RequireRole min="analyst"><ResponseNewPage /></RequireRole>} />
+        <Route path="ai/resposta/:id" element={<RequireRole min="analyst"><ResponseOrderPage /></RequireRole>} />
+        <Route path="ai/confianca" element={<RequireRole min="analyst"><AiEntry fallback={<NotFoundPage />} /></RequireRole>} />
         <Route path="devices/:id" element={<DeviceDetailPage />} />
         {/* Live Response starts from the device it acts on: no screen apart. */}
         <Route

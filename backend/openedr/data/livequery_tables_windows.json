@@ -561,6 +561,342 @@
       "needs": [],
       "privilege": "local_system",
       "notes": "Exige subject = ou subject IN. Sem limite seq > ou seq >= devolve os 1000 registros mais recentes do assunto; com ele, até 1000 registros depois do limite. Só aparece o que ainda está retido no diário (registros já enviados e confirmados podem ter sido apagados). time em segundos Unix."
+    },
+    {
+      "name": "applications",
+      "group": "windows",
+      "description": "Aplicativos reconhecidos pelo catálogo do controle de aplicativos (fase 2W): Uninstall da máquina e de cada perfil (MSI pelo WindowsInstaller), pacotes AppX/MSIX, pastas do winget e extensões de IA de editores. Mesmas colunas do Linux; no fim user_sid, signer e signer_valid (Authenticode embutido ou de catálogo, cadeia validada, sem rede) e hint (nome e editor do registro ou VERSIONINFO sem assinante válido: só indício).",
+      "columns": [
+        {
+          "name": "app_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "vendor",
+          "type": "TEXT"
+        },
+        {
+          "name": "category",
+          "type": "TEXT"
+        },
+        {
+          "name": "category_group",
+          "type": "TEXT"
+        },
+        {
+          "name": "risk",
+          "type": "TEXT"
+        },
+        {
+          "name": "ai",
+          "type": "INTEGER"
+        },
+        {
+          "name": "confidence",
+          "type": "TEXT"
+        },
+        {
+          "name": "classified_by",
+          "type": "TEXT"
+        },
+        {
+          "name": "evidence",
+          "type": "TEXT"
+        },
+        {
+          "name": "found_by",
+          "type": "TEXT"
+        },
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "package",
+          "type": "TEXT"
+        },
+        {
+          "name": "package_manager",
+          "type": "TEXT"
+        },
+        {
+          "name": "version",
+          "type": "TEXT"
+        },
+        {
+          "name": "desktop_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "scope",
+          "type": "TEXT"
+        },
+        {
+          "name": "uid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "catalog_rev",
+          "type": "TEXT"
+        },
+        {
+          "name": "user_sid",
+          "type": "TEXT"
+        },
+        {
+          "name": "signer",
+          "type": "TEXT"
+        },
+        {
+          "name": "signer_valid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "hint",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/ai_inventory.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Implementado sem prova em Windows real nem em frota (implemented_unverified); campos inacessíveis são NULL."
+    },
+    {
+      "name": "ai_mcp_servers",
+      "group": "windows",
+      "description": "Servidores MCP configurados em cada perfil interativo do ProfileList e na configuração gerenciada em %ProgramFiles% (fase 2W). Mesmas colunas do Linux mais user_sid; segredos redigidos pelo parser do núcleo.",
+      "columns": [
+        {
+          "name": "client",
+          "type": "TEXT"
+        },
+        {
+          "name": "name",
+          "type": "TEXT"
+        },
+        {
+          "name": "transport",
+          "type": "TEXT"
+        },
+        {
+          "name": "command",
+          "type": "TEXT"
+        },
+        {
+          "name": "args",
+          "type": "TEXT"
+        },
+        {
+          "name": "url",
+          "type": "TEXT"
+        },
+        {
+          "name": "env_keys",
+          "type": "TEXT"
+        },
+        {
+          "name": "disabled",
+          "type": "INTEGER"
+        },
+        {
+          "name": "flags",
+          "type": "TEXT"
+        },
+        {
+          "name": "scope",
+          "type": "TEXT"
+        },
+        {
+          "name": "config_path",
+          "type": "TEXT"
+        },
+        {
+          "name": "managed",
+          "type": "TEXT"
+        },
+        {
+          "name": "uid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "user",
+          "type": "TEXT"
+        },
+        {
+          "name": "discovered_by",
+          "type": "TEXT"
+        },
+        {
+          "name": "source",
+          "type": "TEXT"
+        },
+        {
+          "name": "user_sid",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/ai_inventory.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Implementado sem prova em Windows real nem em frota (implemented_unverified); campos inacessíveis são NULL."
+    },
+    {
+      "name": "ai_instructions",
+      "group": "windows",
+      "description": "Instruções, comandos, agentes e skills de agentes de IA em cada perfil interativo (fase 2W). Mesmas colunas do Linux mais user_sid; projetos ainda não varridos no Windows.",
+      "columns": [
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT"
+        },
+        {
+          "name": "client",
+          "type": "TEXT"
+        },
+        {
+          "name": "scope",
+          "type": "TEXT"
+        },
+        {
+          "name": "size",
+          "type": "INTEGER"
+        },
+        {
+          "name": "mtime",
+          "type": "INTEGER"
+        },
+        {
+          "name": "sha256",
+          "type": "TEXT"
+        },
+        {
+          "name": "risk",
+          "type": "TEXT"
+        },
+        {
+          "name": "reasons",
+          "type": "TEXT"
+        },
+        {
+          "name": "evidence",
+          "type": "TEXT"
+        },
+        {
+          "name": "truncated",
+          "type": "INTEGER"
+        },
+        {
+          "name": "discovered_by",
+          "type": "TEXT"
+        },
+        {
+          "name": "uid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "user",
+          "type": "TEXT"
+        },
+        {
+          "name": "source",
+          "type": "TEXT"
+        },
+        {
+          "name": "user_sid",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/ai_inventory.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Implementado sem prova em Windows real nem em frota (implemented_unverified); campos inacessíveis são NULL."
+    },
+    {
+      "name": "ai_model_files",
+      "group": "windows",
+      "description": "Arquivos de modelo nas raízes de cada perfil interativo (fase 2W), com o risco de carga do núcleo. Mesmas colunas do Linux mais user_sid.",
+      "columns": [
+        {
+          "name": "path",
+          "type": "TEXT"
+        },
+        {
+          "name": "runtime",
+          "type": "TEXT"
+        },
+        {
+          "name": "model",
+          "type": "TEXT"
+        },
+        {
+          "name": "format",
+          "type": "TEXT"
+        },
+        {
+          "name": "size",
+          "type": "INTEGER"
+        },
+        {
+          "name": "unsafe_to_load",
+          "type": "INTEGER"
+        },
+        {
+          "name": "mtime",
+          "type": "INTEGER"
+        },
+        {
+          "name": "uid",
+          "type": "INTEGER"
+        },
+        {
+          "name": "user",
+          "type": "TEXT"
+        },
+        {
+          "name": "load_risk",
+          "type": "TEXT"
+        },
+        {
+          "name": "load_risk_reasons",
+          "type": "TEXT"
+        },
+        {
+          "name": "load_risk_details",
+          "type": "TEXT"
+        },
+        {
+          "name": "source",
+          "type": "TEXT"
+        },
+        {
+          "name": "user_sid",
+          "type": "TEXT"
+        }
+      ],
+      "hidden_columns": [],
+      "required_any": [],
+      "pushdown": [],
+      "source": "crates/windows/22_live_query/ai_inventory.rs",
+      "needs": [],
+      "privilege": "local_system",
+      "notes": "Implementado sem prova em Windows real nem em frota (implemented_unverified); campos inacessíveis são NULL."
     }
   ],
   "agent_commit": "windows-unreleased",

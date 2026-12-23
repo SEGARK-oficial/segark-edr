@@ -1,0 +1,252 @@
+{
+  "type": "object",
+  "properties": {
+    "orgId": {
+      "type": "string",
+      "description": "Identificador opaco da organização"
+    },
+    "deviceRef": {
+      "type": "string",
+      "description": "Referência do dispositivo (variável do MDM)"
+    },
+    "report": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        },
+        "heartbeatS": {
+          "type": "integer"
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string"
+        },
+        "rev": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "corporateDomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "apps": {
+          "type": "object",
+          "properties": {
+            "custom": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "hosts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "accountSelector": {
+                    "type": "string"
+                  },
+                  "composerSelector": {
+                    "type": "string"
+                  },
+                  "sendSelector": {
+                    "type": "string"
+                  },
+                  "responseSelector": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "blocked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "classifiers": {
+          "type": "object",
+          "properties": {
+            "builtin": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "custom": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "pattern": {
+                    "type": "string"
+                  },
+                  "flags": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "keywords": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "terms": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "decision": {
+                "type": "string"
+              },
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "account": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "direction": {
+                "type": "string"
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "classifiers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "defaults": {
+          "type": "object",
+          "properties": {
+            "detected": {
+              "type": "string"
+            },
+            "clean": {
+              "type": "string"
+            }
+          }
+        },
+        "unsupported": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "type": "string"
+            },
+            "size": {
+              "type": "string"
+            },
+            "language": {
+              "type": "string"
+            },
+            "stream": {
+              "type": "string"
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "maxTextBytes": {
+              "type": "integer"
+            },
+            "maxFileBytes": {
+              "type": "integer"
+            }
+          }
+        },
+        "conversationCapture": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string"
+            },
+            "maxContentBytes": {
+              "type": "integer"
+            },
+            "rev": {
+              "type": "string"
+            },
+            "accounts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

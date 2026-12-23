@@ -20,7 +20,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { usePolling } from '../../hooks/usePolling';
 import { actionLabel, ACTION_STATE_LABEL, SEVERITY_LABEL } from '../../lib/labels';
-import { actionHref, RESPONSE_PATH } from '../../lib/routes';
+import { actionHref, conversationHref, RESPONSE_PATH } from '../../lib/routes';
 import { DeviceQuickActions } from '../devices/DeviceOverview';
 import { CaseDetections } from './CaseDetections';
 import { CaseNotes } from './CaseNotes';
@@ -153,6 +153,13 @@ function describeEvent(event: CaseEvent): { title: string; text?: string; icon: 
     case 'note': return { title: 'Nota adicionada', text: 'Ver notas da investigação', icon: 'audit', to: '?tab=notes' };
     case 'closed': return { title: 'Caso encerrado', text: d.resolution, icon: 'success' };
     case 'reopened': return { title: 'Caso reaberto', icon: 'refresh' };
+    // backend routes_ai_conversations.to_case: metadados e hashes da sessão de IA; o conteúdo fica na sessão (permissão)
+    case 'ai_session': return {
+      title: 'Sessão de IA juntada',
+      text: [d.client, d.user, d.hostname].filter(Boolean).join(' · ') || undefined,
+      icon: 'audit',
+      to: d.session_key ? conversationHref(String(d.session_key)) : undefined,
+    };
     default: return { title: event.kind, icon: 'audit' };
   }
 }

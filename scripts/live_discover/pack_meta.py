@@ -1,6 +1,6 @@
 # ruff: noqa: E501 - pt-BR console text kept on one line each
 """pt-BR titles (and descriptions where the agent's pack text is in English) of the agent's
-110 default-pack queries. The SQL, MITRE, cost and privilege stay the agent's."""
+114 default-pack queries. The SQL, MITRE, cost and privilege stay the agent's."""
 
 CATEGORY_OF_PACK = {
     "persistence": "persistence",
@@ -127,6 +127,14 @@ PACK_META: dict[str, dict] = {
     "linux/inv_usb_and_pci_devices": {"title": "Dispositivos USB e PCI"},
     "linux/inv_critical_binary_hashes": {"title": "Hash de binários críticos"},
     "linux/inv_recently_installed_packages": {"title": "Pacotes instalados nos últimos 7 dias"},
+    # --- governança de IA (agente feat/governanca-ia-3a): descrições do pacote já em pt-BR. As duas consultas que
+    # leem com ``consumer = 'pack'`` têm versão própria da console (WINDOWED): rodar a do pacote consumiria o cursor do
+    # pacote agendado.
+    "linux/inv_ai_asset_changes": {"title": "Mudanças nos ativos de IA (MCP, instruções, modelos)"},
+    "linux/exec_ai_tool_calls": {"title": "Chamadas de ferramenta de IA decididas pela governança"},
+    "linux/net_ai_attribution": {"title": "Destinos de rede das instâncias de IA"},
+    "linux/inv_ai_governance_coverage": {"title": "Cobertura da governança de IA (mediado ou sem mediação)"},
+    "linux/inv_ai_inventory_health": {"title": "Fontes incompletas do inventário de IA"},
     # --- compliance
     "linux/comp_sshd_auth_policy": {"title": "sshd: política de autenticação"},
     "linux/comp_sshd_dangerous_options": {"title": "sshd: opções perigosas"},
@@ -163,6 +171,40 @@ WINDOW_HOURS = {
     "description": "Quantas horas para trás olhar no histórico do agente (os eventos mais novos primeiro).",
 }
 WINDOWED: dict[str, dict] = {
+    # Sem ``WHERE consumer = '...'``: prévia das últimas linhas, não grava (committed = 0) nem consome o cursor do pacote.
+    "linux/exec_ai_tool_calls": {
+        "sql": """
+SELECT seq, call_id, at, channel, client, client_version, session, instance, uid, server, server_version, tool,
+       tool_identity, action, decision, effective, reason, rule_id, policy_rev, pending_id, approval_id,
+       forward_state, result, contingency, arg_keys, arg_bytes, latency_ms
+FROM ai_tool_calls
+WHERE at >= unixepoch() - $$hours$$ * 3600
+ORDER BY seq DESC
+LIMIT 300
+""",
+        "variables": [{**WINDOW_HOURS, "default": "24"}],
+        "description": (
+            "Chamadas de ferramenta decididas pelo broker da governança ativa (gancho e gateway MCP) na janela "
+            "escolhida, as mais novas primeiro, até 300: decisão, motivo, regra, aprovação de uso único e desfecho do "
+            "encaminhamento. Só identificadores opacos e nomes de chaves, nunca argumentos. Prévia: não consome o "
+            "registro do pacote agendado."
+        ),
+    },
+    "linux/inv_ai_asset_changes": {
+        "sql": """
+SELECT scan_id, change, asset_id, asset_type, client, name, path, scope, uid, user, risk, fingerprint,
+       previous_fingerprint, first_seen, last_seen, source, source_status
+FROM ai_asset_changes
+WHERE last_seen >= unixepoch() - $$hours$$ * 3600
+LIMIT 500
+""",
+        "variables": [{**WINDOW_HOURS, "default": "168"}],
+        "description": (
+            "Ativos de IA (servidores MCP, instruções e skills, modelos) adicionados, mudados ou removidos na janela "
+            "escolhida, já reconciliados no agente; remoção só após duas varreduras completas da fonte. Prévia: não "
+            "consome as mudanças do pacote agendado."
+        ),
+    },
     "linux/exec_process_start_events": {
         "sql": """
 SELECT ev.time, ev.pid, ev.parent, ev.process_guid, ev.parent_guid, ev.path, par.path AS parent_path,

@@ -444,7 +444,7 @@ export function RansomwareCard({ alert, onActed }: { alert: AlertDetail; onActed
             </Link>
           </div>
         ) : (
-          <p className="muted small">{roleHint('responder')} para refazer o rollback ou liberar a detecção.</p>
+          <p className="muted small">{roleHint('responder', 'para refazer o rollback ou liberar a detecção')}</p>
         )}
       </div>
     </Card>

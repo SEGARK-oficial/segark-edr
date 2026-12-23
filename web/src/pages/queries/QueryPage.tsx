@@ -235,7 +235,7 @@ function Workspace({ query, categories, onSaved }: { query: HuntQuery | null; ca
   valuesRef.current = values;
   const varsRef = useRef(variables);
   varsRef.current = variables;
-  const { validation, setValidation, issues } = useSqlValidation(draft.sql, !live, () => toRunVariables(varsRef.current, valuesRef.current));
+  const { validation, reportIssue, issues } = useSqlValidation(draft.sql, !live, () => toRunVariables(varsRef.current, valuesRef.current));
   useEffect(() => {
     if (validation.state === 'ok') setFound(validation.found && validation.found.length > 0 ? validation.found : null);
   }, [validation]);
@@ -371,7 +371,7 @@ function Workspace({ query, categories, onSaved }: { query: HuntQuery | null; ca
       setRunError(err);
       const issue = sqlIssueFrom(err);
       if (issue) {
-        setValidation({ state: 'error', issue });
+        reportIssue(issue);
         if (!design) setParam((x) => x.set('tab', 'sql'), false);
       }
     } finally {

@@ -12,7 +12,9 @@ import { roleHint } from '../../components/RoleGate';
 import { Badge, Card, Field, KeyValue, Loadable, Mono, SeverityBadge, Time } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { formatBytes, formatNumber } from '../../lib/format';
-import { confidenceText } from '../../lib/labels';
+import { AiInstanceLineage } from '../ai/AiInstanceLineage';
+import { BEHAVIOR_STEP_LABEL, confidenceText } from '../../lib/labels';
+import { ContainInstanceButton } from '../ai/ContainInstance';
 import { mitreCanonical, mitreName, mitreTitle, tacticName } from '../../lib/mitre';
 
 /**
@@ -32,36 +34,7 @@ const SCOPE_LABEL: Record<string, string> = {
   session: 'sessão',
   user: 'usuário',
   host: 'host',
-};
-const KIND_LABEL: Record<string, string> = {
-  process_start: 'Processo iniciado',
-  process_exit: 'Processo encerrado',
-  image_load: 'Biblioteca carregada',
-  driver_load: 'Driver/módulo carregado',
-  file_create: 'Arquivo criado',
-  file_write: 'Arquivo escrito',
-  file_read: 'Arquivo lido',
-  file_rename: 'Arquivo renomeado',
-  file_delete: 'Arquivo apagado',
-  file_chmod: 'Permissão alterada',
-  net_connect: 'Conexão de rede',
-  net_listen: 'Porta aberta',
-  net_accept: 'Conexão aceita',
-  dns_query: 'Consulta DNS',
-  registry_create: 'Chave criada',
-  registry_set: 'Valor gravado',
-  registry_delete: 'Chave apagada',
-  process_access: 'Acesso a processo',
-  memory_write: 'Escrita na memória de outro processo',
-  remote_thread: 'Thread remota',
-  fd_redirect: 'Descritor redirecionado',
-  auth: 'Autenticação',
-  script: 'Script',
-  signal: 'Sinal de outro motor',
-  process_fork: 'Processo criado por fork',
-  os_event: 'Evento do sistema',
-  mount: 'Montagem',
-  file_setattr: 'Dono ou data de arquivo alterados',
+  mark_origin: 'instância do agente de IA',
 };
 const DAYS = [1, 7, 30, 90];
 
@@ -213,7 +186,7 @@ export function ChainSteps({ chain, rejected }: { chain: BehaviorChain | null; r
       <ol aria-label="Cadeia passo a passo">
         {chain.steps.map((s, i) => (
           <li key={s.n}>
-            <strong>{KIND_LABEL[s.kind] ?? s.kind}</strong> <span className="muted small">({s.step})</span>{' '}
+            <strong>{BEHAVIOR_STEP_LABEL[s.kind] ?? s.kind}</strong> <span className="muted small">({s.step})</span>{' '}
             <span className="muted small">{s.ts}</span>
             {i > 0 && first !== null && stepMillis(s.ts) !== null ? (
               <span className="muted small" title="Tempo desde o primeiro passo">
@@ -256,6 +229,12 @@ function ObservationRow({ o }: { o: BehaviorObservation }) {
         {o.rule_version ? <span className="muted small"> v{o.rule_version}</span> : null}
         <div>{o.rule_title}</div>
         {o.path ? <div className="cell-sub mono">{o.path}</div> : null}
+        {o.ai_instance ? (
+          <div className="ai-obs-instance">
+            <span className="cell-sub">Instância de agente de IA · PID {o.ai_instance.split(':')[1]}</span>
+            <ContainInstanceButton small deviceId={o.device_id} detectionId={o.detection_id} instance={o.ai_instance} ruleTitle={o.rule_title} />
+          </div>
+        ) : null}
       </td>
       <td>
         <SeverityBadge severity={severityOf(o.severity)} />
@@ -281,6 +260,9 @@ function ObservationRow({ o }: { o: BehaviorObservation }) {
             {o.scope ? ` · por ${SCOPE_LABEL[o.scope] ?? o.scope}` : ''}
           </summary>
           <ChainSteps chain={o.chain} rejected={o.chain_rejected} />
+          {o.ai_instance ? (
+            <AiInstanceLineage instance={o.ai_instance} chain={o.chain} processGuid={o.process_guid} ruleId={o.rule_id} confidence={o.confidence} />
+          ) : null}
           <div className="cell-sub mono">{o.detection_id}</div>
         </details>
       </td>

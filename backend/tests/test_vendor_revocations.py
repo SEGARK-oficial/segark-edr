@@ -2,7 +2,11 @@
 
 import hashlib
 import json
+import os
+import subprocess
+import time
 import uuid
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import select, text
@@ -24,9 +28,12 @@ AUTHZ_PUBLIC = revocation_authz.public_key_hex(AUTHZ_SEED)
 
 @pytest.fixture(autouse=True)
 def authz_key(monkeypatch):
-    """The API's revocation authorization key (OPENEDR_REVOCATION_AUTHZ_KEY)."""
+    """The API's revocation authorization key (OPENEDR_REVOCATION_AUTHZ_KEY). The fresh settings keep the suite
+    license's public key (conftest ``_licensed``): without it every enrollment is refused when the file runs alone."""
+    license_keys = get_settings().license_public_keys
     monkeypatch.setenv("OPENEDR_REVOCATION_AUTHZ_KEY", AUTHZ_SEED)
     get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "license_public_keys", license_keys)
     yield
     get_settings.cache_clear()
 
@@ -381,17 +388,26 @@ def test_downgrade_below_0029_refuses_to_discard_authorizations(scratch):  # noq
 
 
 from tests.test_policy_migration import scratch  # noqa: E402, F401
-from tests.test_windows_agent import _signer_once, needs_signer, real_signer  # noqa: E402, F401
+from tests.test_windows_agent import needs_signer, real_signer  # noqa: E402, F401
 
 
-def _sign_until_settled(env: dict[str, str], device_id: uuid.UUID, passes: int = 30) -> None:
+def _sign_until_settled(env: dict[str, str], device_id: uuid.UUID, timeout_s: float = 60.0) -> None:
     """Runs the signer until this device's manifest leaves `pending`: one pass handles at most 100 manifests, and
-    the full suite leaves many other tenants' manifests pending."""
-    for _ in range(passes):
-        _signer_once(env)
-        with session_scope() as db:
-            if db.get(DevicePolicy, device_id).status != "pending":
-                return
+    the full suite leaves many other tenants' manifests pending. One long-lived process, as in production: it
+    remembers the manifests it deferred (revoked devices), while each `--once` would pick the same 100 again."""
+    signer = subprocess.Popen(
+        [os.environ["OPENEDR_SIGNER_BIN"], "run"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    try:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            with session_scope() as db:
+                if db.get(DevicePolicy, device_id).status != "pending":
+                    return
+            time.sleep(0.2)
+    finally:
+        signer.terminate()
+        signer.wait(30)
 
 
 @pytest.fixture
@@ -401,6 +417,33 @@ def keyrings_tmp(monkeypatch, tmp_path):
     keyrings.mkdir()
     monkeypatch.setattr(get_settings(), "keyrings_dir", str(keyrings))
     return keyrings
+
+
+@needs_signer
+def test_revoked_devices_ahead_in_the_queue_do_not_hold_the_signer(api, gw, keyrings_tmp, real_signer):  # noqa: F811
+    """More pending manifests of revoked devices than one pass handles, all older than the live one."""
+    env, _ = real_signer
+    tenant = make_tenant()
+    live = device(gw, tenant, "windows", "vendor_revocations")
+    with session_scope() as db:
+        old = db.get(DevicePolicy, live)
+        for n in range(120):
+            gone = Device(tenant_id=tenant, hostname=f"revoked-{n}", os="windows", state="revoked")
+            db.add(gone)
+            db.flush()
+            db.add(
+                DevicePolicy(
+                    device_id=gone.id,
+                    tenant_id=tenant,
+                    status="pending",
+                    chunks=old.chunks,
+                    desired_hash=old.desired_hash,
+                    requested_at=old.requested_at - timedelta(days=1),
+                )
+            )
+    _sign_until_settled(env, live)
+    with session_scope() as db:
+        assert (db.get(DevicePolicy, live).status, db.get(DevicePolicy, live).error) == ("signed", None)
 
 
 @needs_signer
