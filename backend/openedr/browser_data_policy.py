@@ -67,7 +67,7 @@ _FLAGS = frozenset("imsu")
 # Quantificador aninhado: um grupo que contém um quantificador e é ele mesmo quantificado — ``(a+)+``, ``(a*)*``,
 # ``(\w{2,})+`` —, a forma do retrocesso catastrófico. A extensão roda o padrão no texto da página sem limite de
 # tempo (a RegExp do JavaScript não é interrompível): a política com essa forma é recusada inteira.
-_NESTED = re.compile(r"\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,?\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,?\d*\})")
+_QUANTIFIER = re.compile(r"[+*]|\{\d+(?:,\d*)?\}")
 
 
 class PolicyError(ValueError):
@@ -161,7 +161,24 @@ def valid_host(host: str) -> bool:
 
 
 def nested_quantifier(pattern: str) -> bool:
-    return _NESTED.search(pattern) is not None
+    """Uma leitura só, da esquerda para a direita: a própria conferência não pode ter retrocesso."""
+    in_group = quantified = False
+    i = 0
+    while i < len(pattern):
+        c = pattern[i]
+        if in_group and c == "\\":
+            i += 2  # o caractere escapado não abre, não fecha e não quantifica
+            continue
+        if c == "(":
+            in_group, quantified = True, False
+        elif c == ")":
+            if in_group and quantified and _QUANTIFIER.match(pattern, i + 1):
+                return True
+            in_group = False
+        elif in_group and not quantified:
+            quantified = _QUANTIFIER.match(pattern, i) is not None
+        i += 1
+    return False
 
 
 def _pattern(value: Any, path: str, flags: str) -> str:

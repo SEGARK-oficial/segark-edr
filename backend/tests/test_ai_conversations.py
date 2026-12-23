@@ -262,6 +262,10 @@ def _signer_fixture(name: str) -> str:
     return m.group(1)
 
 
+@pytest.mark.skipif(
+    not (Path(__file__).resolve().parents[2] / "signer" / "tests" / "policy.rs").is_file(),
+    reason="signer source not in this tree (public source)",
+)
 def test_signed_policy_with_the_section_is_the_one_the_signer_proves(gw):
     """Ida e volta: o chunk que o compilador entrega a quem anuncia ``aiConversationCapture="1"`` é, byte a byte, o
     ``APP_CONTROL_V2_CONVERSAS`` que ``signer/tests/policy.rs`` assina, verifica com o código do agente e relê com o
