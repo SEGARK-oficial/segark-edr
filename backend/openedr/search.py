@@ -230,6 +230,37 @@ _AV = (
     ("behavior_last_ts", "String"),
     ("behavior_pack", "String"),
     ("behavior_chain_rejected", "String"),
+    ("behavior_ai_instance", "String"),
+    # Controle de aplicativos (ClickHouse 0021; contrato do agente controle-aplicativos.md §5): kind app_control.
+    ("app_event", "String"),
+    ("app_id", "String"),
+    ("app_name", "String"),
+    ("app_vendor", "String"),
+    ("app_category", "String"),
+    ("app_group", "String"),
+    ("app_risk", "String"),
+    ("app_confidence", "String"),
+    ("app_source", "String"),
+    ("app_evidence", "String"),
+    ("app_action", "String"),
+    ("app_decision_source", "String"),
+    ("app_rule_id", "String"),
+    ("app_protected", "String"),
+    ("app_mode", "String"),
+    ("app_policy_rev", "String"),
+    ("app_uid", "String"),
+    ("app_package", "String"),
+    ("app_publisher", "String"),
+    ("app_trusted_base", "String"),
+    # Confiança no exec (ClickHouse 0022; contrato do agente confianca-exec.md §7.1): evento contained e a classe de
+    # aplicação (prevention, containment, observation).
+    ("app_profile", "String"),
+    ("app_provenance", "String"),
+    ("app_subject", "String"),
+    ("app_interpreter", "String"),
+    ("app_enforcement", "String"),
+    ("app_previous", "String"),
+    ("app_hash_state", "String"),
 )
 
 _CONTAINER = (
@@ -291,6 +322,113 @@ _DEVICE_CONTROL = (
     ("producer", "String"),
 )
 
+# Navegador, rede e dados, fase 4A (contrato do agente navegador-rede-dados.md §7 e §8.2, ClickHouse 0024): as
+# decisões da extensão gerenciada (só metadados, nunca conteúdo) e a atribuição de rede do agente (bytes e nomes).
+_BROWSER_DATA_EVENTS = (
+    *(
+        (name, "String")
+        for name in (
+            "install_id",
+            "device_ref",
+            "browser",
+            "browser_version",
+            "extension_version",
+            "policy_rev",
+            "mode",
+            "app_id",
+            "app_category",
+            "host",
+            "account_kind",
+            "account_domain",
+            "direction",
+            "action",
+            "decision",
+            "effective",
+            "rule_id",
+            "reason",
+            "detections",
+            "file_ext",
+            "file_mime",
+            "unsupported",
+            "event_uuid",
+        )
+    ),
+    ("managed", "UInt8"),
+    ("bytes", "UInt64"),
+    ("file_bytes", "UInt64"),
+)
+_AI_NETWORK = (
+    ("window_start", "UInt64"),
+    ("window_s", "UInt32"),
+    *(
+        (name, "String")
+        for name in (
+            "instance",
+            "instance_app",
+            "instance_category",
+            "instance_source",
+            "process_guid",
+            "executable",
+            "uid",
+            "direction",
+            "protocol",
+            "remote_address",
+            "remote_scope",
+            "domain",
+            "domain_source",
+            "domain_confidence",
+            "domain_candidates",
+            "destination_app",
+            "destination_category",
+            "attribution",
+            "attribution_confidence",
+            "limits",
+        )
+    ),
+    ("pid", "UInt64"),
+    ("remote_port", "UInt32"),
+    ("connections", "UInt64"),
+    ("bytes_sent", "UInt64"),
+    ("bytes_received", "UInt64"),
+)
+# Governança ativa de IA, fase 3A (contrato do agente governanca-ativa.md §11, ClickHouse 0020): o registro das
+# chamadas de ferramenta (nunca argumentos; arg_keys são só os nomes das chaves).
+_AI_TOOL_CALLS = (
+    ("consumer", "String"),
+    ("seq", "UInt64"),
+    ("call_id", "String"),
+    ("at", "UInt64"),
+    ("channel", "String"),
+    ("client", "String"),
+    ("client_version", "String"),
+    ("session", "String"),
+    ("instance", "String"),
+    ("uid", "String"),
+    ("server", "String"),
+    ("server_version", "String"),
+    ("tool", "String"),
+    ("tool_identity", "String"),
+    ("action", "String"),
+    ("params_hash", "String"),
+    ("resource_hash", "String"),
+    ("decision", "String"),
+    ("effective", "String"),
+    ("reason", "String"),
+    ("rule_id", "String"),
+    ("policy_rev", "String"),
+    ("pending_id", "String"),
+    ("approval_id", "String"),
+    ("binding_hash", "String"),
+    ("forward_state", "String"),
+    ("result", "String"),
+    ("contingency", "UInt8"),
+    ("unknown_fields", "String"),
+    ("arg_keys", "String"),
+    ("arg_bytes", "UInt64"),
+    ("latency_ms", "UInt64"),
+    ("changed_fields", "String"),
+)
+
 # Windows Server FIM (agent crate 24, ClickHouse 0007).
 _FIM = (
     ("record_id", "String"),
@@ -341,6 +479,9 @@ TYPED: dict[str, Table] = {
     "av_scans": Table("ev_av", _AV, feed_column=True),
     "fim_events": Table("ev_fim", _FIM),
     "device_control": Table("ev_device_control", _DEVICE_CONTROL),
+    "exec_ai_tool_calls": Table("ev_ai_tool_calls", _AI_TOOL_CALLS),
+    "browser_data_events": Table("ev_browser_data_events", _BROWSER_DATA_EVENTS),
+    "net_ai_attribution": Table("ev_ai_network", _AI_NETWORK),
 }
 # Tables that carry a `pid` column, for the "related events" pivot.
 PID_TABLES = (

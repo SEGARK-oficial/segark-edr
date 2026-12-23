@@ -3863,6 +3863,191 @@
    }
   },
   {
+   "id": "agent:linux/inv_ai_asset_changes",
+   "source": "agent_pack",
+   "engine": "endpoint",
+   "pack_id": "linux/inv_ai_asset_changes",
+   "title": "Mudanças nos ativos de IA (MCP, instruções, modelos)",
+   "description": "Ativos de IA (servidores MCP, instruções e skills, modelos) adicionados, mudados ou removidos na janela escolhida, já reconciliados no agente; remoção só após duas varreduras completas da fonte. Prévia: não consome as mudanças do pacote agendado.",
+   "category": "inventory",
+   "mitre": [
+    "T1518"
+   ],
+   "cost": "medium",
+   "privilege": "root_optional",
+   "sql": "SELECT scan_id, change, asset_id, asset_type, client, name, path, scope, uid, user, risk, fingerprint,\n       previous_fingerprint, first_seen, last_seen, source, source_status\nFROM ai_asset_changes\nWHERE last_seen >= unixepoch() - $$hours$$ * 3600\nLIMIT 500\n",
+   "variables": [
+    {
+     "name": "hours",
+     "label": "Janela (horas)",
+     "type": "integer",
+     "required": true,
+     "default": "168",
+     "description": "Quantas horas para trás olhar no histórico do agente (os eventos mais novos primeiro)."
+    }
+   ],
+   "references": [
+    "Agente (pacote padrão): linux/inv_ai_asset_changes",
+    "Versão da console com janela de tempo e limite (o pacote lê o EventStore inteiro)"
+   ],
+   "false_positives": null,
+   "notes": null,
+   "tables": [
+    "ai_asset_changes"
+   ],
+   "needs": [],
+   "validation": {
+    "status": "not_run",
+    "rows": null,
+    "bytes": null,
+    "message": null,
+    "checked_at": null,
+    "environment": null
+   }
+  },
+  {
+   "id": "agent:linux/exec_ai_tool_calls",
+   "source": "agent_pack",
+   "engine": "endpoint",
+   "pack_id": "linux/exec_ai_tool_calls",
+   "title": "Chamadas de ferramenta de IA decididas pela governança",
+   "description": "Chamadas de ferramenta decididas pelo broker da governança ativa (gancho e gateway MCP) na janela escolhida, as mais novas primeiro, até 300: decisão, motivo, regra, aprovação de uso único e desfecho do encaminhamento. Só identificadores opacos e nomes de chaves, nunca argumentos. Prévia: não consome o registro do pacote agendado.",
+   "category": "execution",
+   "mitre": [
+    "T1059"
+   ],
+   "cost": "low",
+   "privilege": "none",
+   "sql": "SELECT seq, call_id, at, channel, client, client_version, session, instance, uid, server, server_version, tool,\n       tool_identity, action, decision, effective, reason, rule_id, policy_rev, pending_id, approval_id,\n       forward_state, result, contingency, arg_keys, arg_bytes, latency_ms\nFROM ai_tool_calls\nWHERE at >= unixepoch() - $$hours$$ * 3600\nORDER BY seq DESC\nLIMIT 300\n",
+   "variables": [
+    {
+     "name": "hours",
+     "label": "Janela (horas)",
+     "type": "integer",
+     "required": true,
+     "default": "24",
+     "description": "Quantas horas para trás olhar no histórico do agente (os eventos mais novos primeiro)."
+    }
+   ],
+   "references": [
+    "Agente (pacote padrão): linux/exec_ai_tool_calls",
+    "Versão da console com janela de tempo e limite (o pacote lê o EventStore inteiro)"
+   ],
+   "false_positives": null,
+   "notes": null,
+   "tables": [
+    "ai_tool_calls"
+   ],
+   "needs": [],
+   "validation": {
+    "status": "not_run",
+    "rows": null,
+    "bytes": null,
+    "message": null,
+    "checked_at": null,
+    "environment": null
+   }
+  },
+  {
+   "id": "agent:linux/net_ai_attribution",
+   "source": "agent_pack",
+   "engine": "endpoint",
+   "pack_id": "linux/net_ai_attribution",
+   "title": "Destinos de rede das instâncias de IA",
+   "description": "Atribuição de rede de IA sem decifrar (fase 4A): processo, socket, destino, nome (SNI do mesmo socket ou DNS do mesmo processo na janela) e instância de IA, com origem e confiança de cada vínculo e bytes por janela; bytes não identificam conteúdo (contrato navegador-rede-dados §8).",
+   "category": "network",
+   "mitre": [
+    "T1071"
+   ],
+   "cost": "low",
+   "privilege": "root_optional",
+   "sql": "SELECT window_start, window_s, instance, instance_app, instance_category, instance_source, process_guid, pid,\n       executable, uid, direction, protocol, remote_address, remote_port, remote_scope, domain, domain_source,\n       domain_confidence, domain_candidates, destination_app, destination_category, connections, bytes_sent,\n       bytes_received, attribution, attribution_confidence, limits\nFROM ai_network_attribution\nWHERE scope = 'ai'\n",
+   "variables": [],
+   "references": [
+    "Agente (pacote padrão): linux/net_ai_attribution"
+   ],
+   "false_positives": null,
+   "notes": null,
+   "tables": [
+    "ai_network_attribution"
+   ],
+   "needs": [],
+   "validation": {
+    "status": "not_run",
+    "rows": null,
+    "bytes": null,
+    "message": null,
+    "checked_at": null,
+    "environment": null
+   }
+  },
+  {
+   "id": "agent:linux/inv_ai_governance_coverage",
+   "source": "agent_pack",
+   "engine": "endpoint",
+   "pack_id": "linux/inv_ai_governance_coverage",
+   "title": "Cobertura da governança de IA (mediado ou sem mediação)",
+   "description": "Cobertura da governança ativa de IA: cada servidor MCP como mediado (pelo gateway) ou sem mediação, inclusive a mesma conexão fora do gateway, e cada cliente com ou sem o gancho gerenciado; rota sem mediação nunca conta como bloqueio (contrato governanca-ativa §10).",
+   "category": "inventory",
+   "mitre": [
+    "T1518"
+   ],
+   "cost": "medium",
+   "privilege": "root_optional",
+   "sql": "SELECT kind, client, name, transport, scope, config_path, uid, user, route, server_id, observed\nFROM ai_governance_coverage\n",
+   "variables": [],
+   "references": [
+    "Agente (pacote padrão): linux/inv_ai_governance_coverage"
+   ],
+   "false_positives": null,
+   "notes": null,
+   "tables": [
+    "ai_governance_coverage"
+   ],
+   "needs": [],
+   "validation": {
+    "status": "not_run",
+    "rows": null,
+    "bytes": null,
+    "message": null,
+    "checked_at": null,
+    "environment": null
+   }
+  },
+  {
+   "id": "agent:linux/inv_ai_inventory_health",
+   "source": "agent_pack",
+   "engine": "endpoint",
+   "pack_id": "linux/inv_ai_inventory_health",
+   "title": "Fontes incompletas do inventário de IA",
+   "description": "Fontes do inventário de IA incompletas (teto atingido, ilegível, formato não reconhecido): aparecem quando pioram e saem quando se recuperam.",
+   "category": "inventory",
+   "mitre": [
+    "T1518"
+   ],
+   "cost": "medium",
+   "privilege": "root_optional",
+   "sql": "SELECT source, status, parent\nFROM ai_inventory_health\nWHERE complete = 0\n",
+   "variables": [],
+   "references": [
+    "Agente (pacote padrão): linux/inv_ai_inventory_health"
+   ],
+   "false_positives": null,
+   "notes": null,
+   "tables": [
+    "ai_inventory_health"
+   ],
+   "needs": [],
+   "validation": {
+    "status": "not_run",
+    "rows": null,
+    "bytes": null,
+    "message": null,
+    "checked_at": null,
+    "environment": null
+   }
+  },
+  {
    "id": "hunt:ioc_cmdline_contains",
    "source": "curated",
    "engine": "endpoint",

@@ -207,6 +207,12 @@ def cmd_purge_tenant(args: argparse.Namespace) -> int:
                 settings={"mutations_sync": 1},
             )
             counts[f"clickhouse.{table}"] = -1  # mutations report no row count
+        admin.command(  # o conteúdo das conversas com IA (banco próprio, datalake 0025)
+            f"ALTER TABLE {clickhouse.conversations_table()} DELETE WHERE tenant_id = {{t:String}}",
+            parameters={"t": str(tenant_id)},
+            settings={"mutations_sync": 1},
+        )
+        counts["clickhouse.ai_conversation_events"] = -1
         clickhouse.drop_tenant_reader(admin, tenant_id)
         tenant.purged_at = utc_now()
         record(

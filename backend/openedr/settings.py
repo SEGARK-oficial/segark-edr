@@ -133,6 +133,14 @@ class Settings(BaseSettings):
     # Casos automáticos (openedr/auto_cases.py): a ingestão agrupa os alertas correlacionados em casos. Off só na
     # suíte de testes (tests/test.env), que liga onde exercita a correlação.
     auto_cases_enabled: bool = True
+    # Conectores de identidade e agentes de IA (openedr/ai_identity/sync.py, docs/features/identidade-agentes-ia.md): a
+    # manutenção da API sincroniza os que venceram o intervalo. Off só na suíte de testes, que sincroniza à mão.
+    ai_connector_sync_enabled: bool = True
+    # Resposta coordenada de IA, fase 3C (openedr/ai_response.py, docs/features/resposta-coordenada-ia.md): a camada
+    # "Identidade e SaaS" (suspender a identidade dedicada, revogar uma concessão) só executa com esta opção ligada, e
+    # só com conector SIMULADO; o provedor real (Microsoft Graph) fica desligado até a prova em tenant de homologação.
+    # Desligada, a credencial ``response`` e a camada continuam recusadas (``409 response_not_enabled``).
+    ai_identity_response_enabled: bool = False
     silence_server_after_s: int = Field(600, ge=120, le=604800)
     silence_workstation_after_s: int = Field(3600, ge=120, le=604800)
     silence_workstation_severity: str = Field("medium", pattern="^(critical|high|medium|low)$")
@@ -255,6 +263,26 @@ class Settings(BaseSettings):
     enroll_retry_window_s: int = Field(600, ge=30, le=3600)
     # Where an installation without a license is sent to get the free one (50 endpoints) after signing up.
     license_signup_url: str = "https://www.segark.com/pt-br/signup"
+
+    # --- investigação de conversas com IA (openedr/ai_conversations.py, docs/features/investigacao-conversas-ia.md) ---
+    # governance.conversation_capture só vai ao agente que a anuncia (aiConversationCapture="1") e quando o assinador
+    # valida o app_control com o parser do agente que a conhece (signer/vendor, revendorizado do agente das conversas).
+    # Ligado: o vendor atual conhece a seção. Desligar é um interruptor de emergência: a seção deixa de ir e o agente
+    # que a anuncia volta ao padrão dele (full), sem as reduções da política.
+    conversation_capture_signed: bool = True
+    # O laço do gateway que executa a exclusão por titular e a redução da retenção no armazenamento de conteúdo.
+    conversation_jobs_enabled: bool = True
+    conversation_jobs_interval_s: int = Field(60, ge=5, le=3600)
+    # --- extensão de navegador gerenciada (governança de IA, fase 4A; openedr/browser_data.py) ------
+    # Id fixo pelo `key` do manifesto (extensions/navegador-ia/manifest.json); a versão de loja tem o id da loja.
+    browser_extension_id: str = Field("mknglbhhkjgmpiimamcjljnhpdcjpgho", pattern=r"^[a-p]{32}$")
+    # Outros ids aceitos na ingestão (CORS), além do de cima: a variante de laboratório, uma versão de loja.
+    browser_extension_allowed_ids: list[str] = Field(default_factory=list)
+    browser_extension_update_url: str = "https://clients2.google.com/service/update2/crx"
+    browser_extension_edge_update_url: str = "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
+    # O `report.url` dos artefatos: a origem pública do gateway, que recebe /api/ext/browser/events. Sem ela,
+    # `public_gateway_url`; sem as duas, a origem do pedido (só serve no laboratório).
+    browser_events_url: str | None = None
 
     # --- site bundle (what agents need to reach this platform) ---------------------------
     public_gateway_url: str | None = None  # e.g. https://edr.example.com:9080

@@ -36,7 +36,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['tests/e2e/**/*.ts', 'scripts/**/*.mjs', '*.config.ts', '*.config.js'],
+    files: ['tests/e2e/**/*.ts', 'tests/e2e-mock/**/*.ts', 'scripts/**/*.mjs', '*.config.ts', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
 );

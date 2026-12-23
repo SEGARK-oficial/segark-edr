@@ -140,23 +140,48 @@ def _audits(action: str, tenant) -> list[AuditEvent]:
 # ------------------------------------------------------------------------------ library and schema
 
 
-def test_schema_is_the_agents_78_tables(api, ctx):
+def test_schema_is_the_agents_91_tables(api, ctx):
+    # 89 + exec_trust_learned (fase 4B) + ai_network_attribution (fase 4A): as duas frentes contavam 90 cada uma
     schema = api.get("/api/live-discover/schema", headers=auth(ctx["viewer"])).json()
     names = [t["name"] for t in schema["tables"]]
-    assert len(names) == 78 and len(set(names)) == 78
+    assert len(names) == 91 and len(set(names)) == 91
     by_name = {t["name"]: t for t in schema["tables"]}
     assert by_name["file"]["required_any"] == ["path", "directory"]
     assert by_name["pragma_table_info"]["hidden_columns"][0]["name"] == "arg"
     assert by_name["process_events"]["needs"] == ["sensor"]
     assert "regex_match" in schema["functions"] and "load_extension" not in schema["functions"]
     assert {c["name"] for c in by_name["processes"]["columns"]} >= {"pid", "name", "cmdline", "path_deleted"}
+    # governança de IA (agente PR #268): o inventário contínuo e os desfechos de execução
+    changes = {c["name"] for c in by_name["ai_asset_changes"]["columns"]}
+    assert changes >= {"change", "fingerprint", "previous_fingerprint"}
+    assert {c["name"] for c in by_name["ai_inventory_health"]["columns"]} >= {"source", "status", "complete"}
+    assert {c["name"] for c in by_name["app_executions"]["columns"]} >= {"denied_count", "allowed_count", "running"}
+    assert by_name["ai_assets"]["group"] == "ai" and by_name["ai_assets"]["privilege"] == "root_optional"
+    # governança ativa (fase 3A): o registro das chamadas por consumidor, o estado e a cobertura
+    calls = by_name["ai_tool_calls"]
+    assert calls["pushdown"] == ["consumer"] and {"forward_state", "binding_hash", "arg_keys"} <= {
+        c["name"] for c in calls["columns"]
+    }
+    assert "args" not in {c["name"] for c in calls["columns"]}  # nunca argumentos
+    assert {c["name"] for c in by_name["ai_governance_coverage"]["columns"]} >= {"route", "server_id", "observed"}
+    assert by_name["ai_governance_status"]["group"] == "ai"
+    # confiança no exec (fase 4B, contrato confianca-exec.md §4.3): o conjunto aprendido e a proposta de cada sujeito
+    learned = {c["name"] for c in by_name["exec_trust_learned"]["columns"]}
+    assert learned >= {"key", "kind", "provenance", "proposed", "proposed_match", "would_block_count", "profile_rev"}
+    # navegador, rede e dados (fase 4A, contrato navegador-rede-dados.md §8): a atribuição de rede sem decifrar
+    net = {c["name"] for c in by_name["ai_network_attribution"]["columns"]}
+    assert net >= {"instance", "domain", "domain_source", "attribution_confidence", "limits"}
+    # cadeia de suprimentos (fase 5, contrato cadeia-suprimentos-ia.md): os aspectos mudados, a procedência e os campos
+    # mudados da ferramenta MCP, que a reavaliação na mudança lê
+    assert changes >= {"changed_aspects", "sha256", "identity", "signals", "analysis", "analyzer", "provenance"}
+    assert "changed_fields" in {c["name"] for c in calls["columns"]}
 
 
 def test_library_holds_the_agent_pack_and_curated_hunts(api, ctx):
     lib = api.get("/api/live-discover/library", headers=auth(ctx["viewer"])).json()
     queries = lib["queries"]
     categories = {c["id"] for c in lib["categories"]}
-    assert sum(q["source"] == "agent_pack" for q in queries) == 110
+    assert sum(q["source"] == "agent_pack" for q in queries) == 115
     assert sum(q["source"] == "curated" for q in queries) >= 40
     assert len({q["id"] for q in queries}) == len(queries)
     for q in queries:
@@ -279,12 +304,12 @@ WINDOWS_FUNCTIONS = [
 ]  # fmt: skip
 
 
-def test_windows_schema_is_the_agents_13_tables(api, ctx):
+def test_windows_schema_is_the_agents_17_tables(api, ctx):
     """The Windows Live Query contract (crates/windows/22_live_query): tables, columns, mandatory constraints
     and the engine's function allowlist; the scheduled-query mirror (pack.WINDOWS_TABLES) uses the same names."""
     schema = api.get("/api/live-discover/schema?os=windows", headers=auth(ctx["viewer"])).json()
     by_name = {t["name"]: t for t in schema["tables"]}
-    assert len(by_name) == len(schema["tables"]) == 13
+    assert len(by_name) == len(schema["tables"]) == 17  # 13 + the AI inventory of phase 2W
     assert set(by_name) == pack.WINDOWS_TABLES
     assert schema["functions"] == WINDOWS_FUNCTIONS and schema["agent_commit"] == "windows-unreleased"
     columns = {name: [(c["name"], c["type"]) for c in t["columns"]] for name, t in by_name.items()}

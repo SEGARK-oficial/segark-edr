@@ -11,6 +11,7 @@ import { useAsync } from '../hooks/useAsync';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { usePolling, useUpdatedAt } from '../hooks/usePolling';
 import './dashboard.css';
+import { aiHref } from '../lib/aiRoutes';
 import { formatNumber, shortId } from '../lib/format';
 import { mitreCanonical, mitreName } from '../lib/mitre';
 import { DEVICE_STATE_LABEL, FEED_LABEL, SEVERITIES, SEVERITY_LABEL, label } from '../lib/labels';
@@ -61,12 +62,23 @@ function Widgets({ d, days }: { d: DashboardData; days: (typeof DAYS)[number] })
 
   // What waits for someone, in the order a shift lead works it. Zero is "em dia", not a tile.
   type Pending = { key: string; title: string; value: number; to: string; hint: string; tone?: 'danger' | 'warning' };
+  // IA: só para quem abre a área, e só o que foi medido (ausente ou null não vira "em dia")
+  const ai = auth.can('analyst') ? d.ai : null;
   const candidates: (Pending | null)[] = [
     d.operations
       ? { key: 'unassigned', title: 'Críticas sem responsável', value: d.alerts.critical_unassigned ?? 0, to: `/alerts?${OPEN}&severity=critical&unassigned=1`, hint: 'Atribua antes de investigar', tone: 'danger' }
       : null,
     { key: 'urgent', title: 'Críticas e altas abertas', value: urgent, to: `/alerts?${OPEN}&severity=critical,high`, hint: 'Comece a triagem por aqui', tone: 'danger' },
+    ai?.approvals != null
+      ? { key: 'ai-approvals', title: 'Chamadas de IA retidas', value: ai.approvals, to: aiHref('aprovacoes'), hint: 'O agente de IA espera uma decisão', tone: 'danger' }
+      : null,
+    ai?.containments_to_authorize != null
+      ? { key: 'ai-contain', title: 'Contenções de IA a autorizar', value: ai.containments_to_authorize, to: aiHref('contencoes', { state: 'awaiting_approval' }), hint: 'Falta outro operador autorizar', tone: 'danger' }
+      : null,
     { key: 'bad', title: 'Dispositivos em estado ruim', value: health.bad ?? 0, to: '/devices?health=bad&state=active', hint: 'Proteção ou telemetria comprometida', tone: 'warning' },
+    ai?.agents_high_risk != null
+      ? { key: 'ai-risk', title: 'Agentes de IA de alto risco', value: ai.agents_high_risk, to: aiHref(), hint: 'Veja o motivo de cada um', tone: 'warning' }
+      : null,
     d.operations ? { key: 'actions', title: 'Ações de resposta pendentes', value: d.operations.pending_actions, to: '/response?queue=pending', hint: 'Aguardando o agente ou aprovação' } : null,
     d.operations && auth.can('analyst') && d.operations.open_cases != null
       ? { key: 'cases', title: 'Casos em investigação', value: d.operations.open_cases, to: '/cases', hint: 'Abertos na organização' }

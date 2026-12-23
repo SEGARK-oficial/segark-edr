@@ -65,6 +65,7 @@ _VIEW_COLUMNS = (
     "parent_guid",
     "behavior_chain",
     "behavior_chain_rejected",
+    "behavior_ai_instance",
 )
 
 

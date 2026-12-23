@@ -81,6 +81,7 @@ def _schema() -> Iterator[None]:
     admin = clickhouse._new_client(None)
     admin.command(f"DROP DATABASE IF EXISTS {get_settings().clickhouse_database}")
     admin.command(f"DROP DATABASE IF EXISTS {get_settings().clickhouse_database}_hunt")  # hunting views (0017)
+    admin.command(f"DROP DATABASE IF EXISTS {get_settings().clickhouse_database}_conversas")  # conversas com IA (0025)
     admin.close()
     clickhouse.reset_client()
     clickhouse.migrate()

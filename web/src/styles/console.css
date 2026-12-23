@@ -472,7 +472,10 @@
   text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
 }
 
+/* The second line of a cell. Always its own line, also when it is a <span> (a cell whose content must be phrasing):
+   inline, "3" and "1 fraca" would read "31 fraca". */
 .cell-sub {
+  display: block;
   font-size: var(--fs-xs);
   color: var(--text-muted);
   margin-top: 0.1rem;
@@ -632,13 +635,14 @@
     height: 100vh;
     transform: translateX(-100%);
     transition: transform 0.18s ease-out;
-    box-shadow: var(--shadow-lg);
   }
   .sidebar ul {
     display: block;
   }
+  /* only the open drawer casts a shadow: closed, it sits just off the left edge and the shadow would fall on the page */
   .nav-open .sidebar {
     transform: none;
+    box-shadow: var(--shadow-lg);
   }
   .nav-open .nav-scrim {
     display: block;

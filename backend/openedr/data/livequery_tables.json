@@ -1,6 +1,6 @@
 {
  "format": "openedr-livequery-tables/1",
- "agent_commit": "757f207c",
+ "agent_commit": "c0c0287",
  "generated_by": "scripts/live_discover/gen_tables.py",
  "source": "10_remote_actions_and_telemetry_pipeline/tables/registry.rs, tables/*.rs, sql_engine.rs",
  "functions": [
@@ -95,7 +95,8 @@
   "sqlite_version",
   "regex_match",
   "regex_split",
-  "split"
+  "split",
+  "ip_in_cidr"
  ],
  "table_functions": [
   "json_each",
@@ -142,6 +143,10 @@
   {
    "id": "apps",
    "label": "Aplicações"
+  },
+  {
+   "id": "ai",
+   "label": "Governança de IA"
   },
   {
    "id": "events",
@@ -881,12 +886,40 @@
     {
      "name": "encryption_status",
      "type": "TEXT"
+    },
+    {
+     "name": "luks_version",
+     "type": "INTEGER"
+    },
+    {
+     "name": "luks_open",
+     "type": "INTEGER"
+    },
+    {
+     "name": "keyslots",
+     "type": "INTEGER"
+    },
+    {
+     "name": "tokens",
+     "type": "TEXT"
+    },
+    {
+     "name": "cipher",
+     "type": "TEXT"
+    },
+    {
+     "name": "is_root",
+     "type": "INTEGER"
+    },
+    {
+     "name": "header_source",
+     "type": "TEXT"
     }
    ],
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/disk.rs:44",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/disk.rs:168",
    "needs": [],
    "privilege": "root_optional",
    "notes": null
@@ -966,7 +999,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:102",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:113",
    "needs": [],
    "privilege": "none",
    "notes": null
@@ -1004,7 +1037,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:182",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:186",
    "needs": [],
    "privilege": "none",
    "notes": null
@@ -1046,7 +1079,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:240",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:244",
    "needs": [],
    "privilege": "none",
    "notes": "Precisa de leitura de /var/log/wtmp (grupo adm/utmp em algumas distribuições)."
@@ -1084,7 +1117,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:350",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:422",
    "needs": [],
    "privilege": "root_optional",
    "notes": "agentd roda com ProtectHome=true: em produção as contas com home em /home e /root provavelmente aparecem vazias."
@@ -1110,7 +1143,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:390",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/users.rs:462",
    "needs": [],
    "privilege": "root_optional",
    "notes": "Afetada por ProtectHome=true como authorized_keys."
@@ -1516,7 +1549,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/packages.rs:288",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/packages.rs:314",
    "needs": [],
    "privilege": "none",
    "notes": "Indisponível em hosts sem banco RPM."
@@ -1807,7 +1840,7 @@
     "directory"
    ],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:157",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:164",
    "needs": [],
    "privilege": "none",
    "notes": "Exige path = '...' ou directory = '...' (sem varredura livre). Só sob /bin /sbin /usr /lib /lib64 /opt /etc /boot /var/lib/dpkg /var/lib/rpm /var/spool/cron /tmp /dev/shm /var/tmp; nomes sensíveis (shadow, sudoers, id_*, *.pem, *.key, *_history, .netrc...) são sempre recusados. Listagem: até 5.000 entradas."
@@ -1844,7 +1877,7 @@
     "directory"
    ],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:444",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:567",
    "needs": [],
    "privilege": "none",
    "notes": "Exige path = '...' ou directory = '...'; mesma allowlist de file; até 1 GiB lido por chamada."
@@ -1879,7 +1912,7 @@
     "path",
     "pattern"
    ],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:388",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/files.rs:511",
    "needs": [],
    "privilege": "none",
    "notes": "Exige path = '...'; pattern = '...' filtra no agente. Mesma allowlist de file; até 4 MiB e 10.000 linhas."
@@ -1951,6 +1984,1241 @@
    "notes": "Lê os homes: afetada por ProtectHome=true."
   },
   {
+   "name": "applications",
+   "group": "apps",
+   "description": "Aplicativos instalados, classificados pelo catálogo do agente (categoria, risco, se é IA).",
+   "columns": [
+    {
+     "name": "app_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "vendor",
+     "type": "TEXT"
+    },
+    {
+     "name": "category",
+     "type": "TEXT"
+    },
+    {
+     "name": "category_group",
+     "type": "TEXT"
+    },
+    {
+     "name": "risk",
+     "type": "TEXT"
+    },
+    {
+     "name": "ai",
+     "type": "INTEGER"
+    },
+    {
+     "name": "confidence",
+     "type": "TEXT"
+    },
+    {
+     "name": "classified_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "evidence",
+     "type": "TEXT"
+    },
+    {
+     "name": "found_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "package",
+     "type": "TEXT"
+    },
+    {
+     "name": "package_manager",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "desktop_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "catalog_rev",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_apps.rs:328",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Fontes: entradas .desktop, pacotes dpkg/rpm conhecidos e executáveis do catálogo em PATH e diretórios de usuário. Sem root, só os homes legíveis pelo agente."
+  },
+  {
+   "name": "app_executions",
+   "group": "apps",
+   "description": "Aplicativos executados vistos pelo on-access: tentativa, negado, liberado, iniciado e em uso.",
+   "columns": [
+    {
+     "name": "app_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "vendor",
+     "type": "TEXT"
+    },
+    {
+     "name": "category",
+     "type": "TEXT"
+    },
+    {
+     "name": "category_group",
+     "type": "TEXT"
+    },
+    {
+     "name": "risk",
+     "type": "TEXT"
+    },
+    {
+     "name": "ai",
+     "type": "INTEGER"
+    },
+    {
+     "name": "confidence",
+     "type": "TEXT"
+    },
+    {
+     "name": "classified_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "package",
+     "type": "TEXT"
+    },
+    {
+     "name": "version",
+     "type": "TEXT"
+    },
+    {
+     "name": "publisher",
+     "type": "TEXT"
+    },
+    {
+     "name": "first_seen",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_seen",
+     "type": "BIGINT"
+    },
+    {
+     "name": "exec_count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uids",
+     "type": "TEXT"
+    },
+    {
+     "name": "last_action",
+     "type": "TEXT"
+    },
+    {
+     "name": "last_event",
+     "type": "TEXT"
+    },
+    {
+     "name": "inventory_updated",
+     "type": "BIGINT"
+    },
+    {
+     "name": "allowed_count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_allowed",
+     "type": "BIGINT"
+    },
+    {
+     "name": "denied_count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_denied",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_denied_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "started_recent",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_started",
+     "type": "BIGINT"
+    },
+    {
+     "name": "running",
+     "type": "BIGINT"
+    },
+    {
+     "name": "start_source",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_apps.rs:495",
+   "needs": [],
+   "privilege": "none",
+   "notes": "exec_count conta a tentativa antes da decisão (inclui o negado); allowed_count/denied_count são o veredito final; started_recent vem do process_events (NULL com start_source = unavailable, nunca zero); running é o /proc no momento da consulta. Sem arquivo de inventário, vazia; arquivo corrompido, erro."
+  },
+  {
+   "name": "exec_trust_learned",
+   "group": "ai",
+   "description": "Confiança no exec (fase 4B): o conjunto aprendido no perfil learning (e o que o strict permite), com a regra proposta para cada sujeito; o agente nunca aplica a proposta.",
+   "columns": [
+    {
+     "name": "key",
+     "type": "TEXT"
+    },
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "interpreter",
+     "type": "TEXT"
+    },
+    {
+     "name": "app_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "category",
+     "type": "TEXT"
+    },
+    {
+     "name": "provenance",
+     "type": "TEXT"
+    },
+    {
+     "name": "uids",
+     "type": "TEXT"
+    },
+    {
+     "name": "first_seen",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_seen",
+     "type": "BIGINT"
+    },
+    {
+     "name": "exec_count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "would_block_count",
+     "type": "BIGINT"
+    },
+    {
+     "name": "proposed",
+     "type": "TEXT"
+    },
+    {
+     "name": "proposed_match",
+     "type": "TEXT"
+    },
+    {
+     "name": "proposed_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "weak",
+     "type": "INTEGER"
+    },
+    {
+     "name": "profile_rev",
+     "type": "TEXT"
+    },
+    {
+     "name": "learned_since",
+     "type": "BIGINT"
+    },
+    {
+     "name": "updated",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_apps.rs:642",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "proposed: none (já confiável pela procedência), sha256, script_sha256, path (sem hash: regra fraca) ou inline (sem regra possível). Vazia fora dos perfis learning e strict. Só em agentes que anunciam appControlPolicyVersions com 3."
+  },
+  {
+   "name": "ai_mcp_servers",
+   "group": "ai",
+   "description": "Servidores MCP configurados nos clientes de IA (sistema, home de cada usuário e projetos).",
+   "columns": [
+    {
+     "name": "client",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "transport",
+     "type": "TEXT"
+    },
+    {
+     "name": "command",
+     "type": "TEXT"
+    },
+    {
+     "name": "args",
+     "type": "TEXT"
+    },
+    {
+     "name": "url",
+     "type": "TEXT"
+    },
+    {
+     "name": "env_keys",
+     "type": "TEXT"
+    },
+    {
+     "name": "disabled",
+     "type": "INTEGER"
+    },
+    {
+     "name": "flags",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "config_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "managed",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    },
+    {
+     "name": "discovered_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_apps.rs:787",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Nunca traz valores de segredo: env_keys só com os nomes, args redigidos, URL por lista permitida. flags: fetch_on_run, remote, plaintext_http, inline_secret, shell, project_untrusted. source diz a varredura que achou a linha."
+  },
+  {
+   "name": "ai_model_files",
+   "group": "ai",
+   "description": "Modelos de IA locais (Ollama, Hugging Face, LM Studio, GPT4All, PyTorch Hub, Downloads) e o risco de carga.",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "runtime",
+     "type": "TEXT"
+    },
+    {
+     "name": "model",
+     "type": "TEXT"
+    },
+    {
+     "name": "format",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "unsafe_to_load",
+     "type": "INTEGER"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    },
+    {
+     "name": "load_risk",
+     "type": "TEXT"
+    },
+    {
+     "name": "load_risk_reasons",
+     "type": "TEXT"
+    },
+    {
+     "name": "load_risk_details",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "analysis",
+     "type": "TEXT"
+    },
+    {
+     "name": "analyzer",
+     "type": "TEXT"
+    },
+    {
+     "name": "identity",
+     "type": "TEXT"
+    },
+    {
+     "name": "provenance",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_apps.rs:1163",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "format vem do cabeçalho, não da extensão. load_risk (none, medium, high) e load_risk_reasons: pickle, llamafile, template GGUF, operador ONNX, código remoto. Varredura de disco: custo alto."
+  },
+  {
+   "name": "ai_instructions",
+   "group": "ai",
+   "description": "Instruções, regras e skills de agentes de IA (usuário e projeto) com os sinais de risco.",
+   "columns": [
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "client",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "size",
+     "type": "BIGINT"
+    },
+    {
+     "name": "mtime",
+     "type": "BIGINT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "risk",
+     "type": "TEXT"
+    },
+    {
+     "name": "reasons",
+     "type": "TEXT"
+    },
+    {
+     "name": "evidence",
+     "type": "TEXT"
+    },
+    {
+     "name": "truncated",
+     "type": "INTEGER"
+    },
+    {
+     "name": "discovered_by",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "repository",
+     "type": "TEXT"
+    },
+    {
+     "name": "revision",
+     "type": "TEXT"
+    },
+    {
+     "name": "analyzer",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_projects.rs:502",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Nunca traz o conteúdo do arquivo: só caminho, tipo, SHA-256, risco, motivos e evidência motivo@L<linha>."
+  },
+  {
+   "name": "ai_assets",
+   "group": "ai",
+   "description": "Retrato unificado dos ativos de IA (servidor MCP, instrução, modelo) com id estável e impressão digital.",
+   "columns": [
+    {
+     "name": "asset_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "asset_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "fingerprint",
+     "type": "TEXT"
+    },
+    {
+     "name": "client",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    },
+    {
+     "name": "risk",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "source_status",
+     "type": "TEXT"
+    },
+    {
+     "name": "scan_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "identity",
+     "type": "TEXT"
+    },
+    {
+     "name": "signals",
+     "type": "TEXT"
+    },
+    {
+     "name": "analysis",
+     "type": "TEXT"
+    },
+    {
+     "name": "analyzer",
+     "type": "TEXT"
+    },
+    {
+     "name": "provenance",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_inventory.rs:261",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "source_status diz se a fonte da linha foi lida por inteiro (complete, truncated, unreadable, parse_error)."
+  },
+  {
+   "name": "ai_inventory_health",
+   "group": "ai",
+   "description": "Saúde de cada fonte da varredura de IA: completa, truncada, ilegível ou com formato não reconhecido.",
+   "columns": [
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "assets",
+     "type": "BIGINT"
+    },
+    {
+     "name": "parent",
+     "type": "TEXT"
+    },
+    {
+     "name": "complete",
+     "type": "INTEGER"
+    },
+    {
+     "name": "scan_id",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_inventory.rs:305",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Fonte incompleta não gera remoção. Sem root, o home 0700 de outro usuário sai unreadable."
+  },
+  {
+   "name": "ai_asset_changes",
+   "group": "ai",
+   "description": "Mudanças reconciliadas dos ativos de IA (added, changed, removed) com a impressão digital anterior.",
+   "columns": [
+    {
+     "name": "consumer",
+     "type": "TEXT"
+    },
+    {
+     "name": "scan_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "change",
+     "type": "TEXT"
+    },
+    {
+     "name": "asset_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "asset_type",
+     "type": "TEXT"
+    },
+    {
+     "name": "client",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    },
+    {
+     "name": "risk",
+     "type": "TEXT"
+    },
+    {
+     "name": "fingerprint",
+     "type": "TEXT"
+    },
+    {
+     "name": "previous_fingerprint",
+     "type": "TEXT"
+    },
+    {
+     "name": "first_seen",
+     "type": "BIGINT"
+    },
+    {
+     "name": "last_seen",
+     "type": "BIGINT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "source_status",
+     "type": "TEXT"
+    },
+    {
+     "name": "committed",
+     "type": "INTEGER"
+    },
+    {
+     "name": "changed_aspects",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "identity",
+     "type": "TEXT"
+    },
+    {
+     "name": "signals",
+     "type": "TEXT"
+    },
+    {
+     "name": "analysis",
+     "type": "TEXT"
+    },
+    {
+     "name": "analyzer",
+     "type": "TEXT"
+    },
+    {
+     "name": "provenance",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "consumer"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_inventory.rs:413",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Sem WHERE consumer = '...', é uma prévia contra o estado do pacote e não grava (committed = 0). Com consumer, grava o estado daquele consumidor: não use consumer = 'pack' na console, que consumiria as mudanças do pacote agendado. Remoção só após duas varreduras completas da fonte."
+  },
+  {
+   "name": "ai_tool_calls",
+   "group": "ai",
+   "description": "Registro das chamadas de ferramenta mediadas pela governança ativa (gancho e gateway MCP): decisão, razão, encaminhamento e resultado.",
+   "columns": [
+    {
+     "name": "consumer",
+     "type": "TEXT"
+    },
+    {
+     "name": "seq",
+     "type": "BIGINT"
+    },
+    {
+     "name": "call_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "at",
+     "type": "BIGINT"
+    },
+    {
+     "name": "channel",
+     "type": "TEXT"
+    },
+    {
+     "name": "client",
+     "type": "TEXT"
+    },
+    {
+     "name": "client_version",
+     "type": "TEXT"
+    },
+    {
+     "name": "session",
+     "type": "TEXT"
+    },
+    {
+     "name": "instance",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "server",
+     "type": "TEXT"
+    },
+    {
+     "name": "server_version",
+     "type": "TEXT"
+    },
+    {
+     "name": "tool",
+     "type": "TEXT"
+    },
+    {
+     "name": "tool_identity",
+     "type": "TEXT"
+    },
+    {
+     "name": "action",
+     "type": "TEXT"
+    },
+    {
+     "name": "params_hash",
+     "type": "TEXT"
+    },
+    {
+     "name": "resource_hash",
+     "type": "TEXT"
+    },
+    {
+     "name": "decision",
+     "type": "TEXT"
+    },
+    {
+     "name": "effective",
+     "type": "TEXT"
+    },
+    {
+     "name": "reason",
+     "type": "TEXT"
+    },
+    {
+     "name": "rule_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "policy_rev",
+     "type": "TEXT"
+    },
+    {
+     "name": "pending_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "approval_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "binding_hash",
+     "type": "TEXT"
+    },
+    {
+     "name": "forward_state",
+     "type": "TEXT"
+    },
+    {
+     "name": "result",
+     "type": "TEXT"
+    },
+    {
+     "name": "contingency",
+     "type": "INTEGER"
+    },
+    {
+     "name": "unknown_fields",
+     "type": "TEXT"
+    },
+    {
+     "name": "arg_keys",
+     "type": "TEXT"
+    },
+    {
+     "name": "arg_bytes",
+     "type": "BIGINT"
+    },
+    {
+     "name": "latency_ms",
+     "type": "BIGINT"
+    },
+    {
+     "name": "committed",
+     "type": "INTEGER"
+    },
+    {
+     "name": "changed_fields",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [
+    "consumer"
+   ],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_gov.rs:137",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Nunca traz argumentos: só identificadores opacos (call_id, pending_id, hashes) e os nomes das chaves (arg_keys). Sem WHERE consumer = '...', é uma prévia das últimas linhas e não grava (committed = 0); não use consumer = 'pack' na console, que consumiria o registro do pacote agendado. forward_state: refused, pending, released, forwarded, completed, failed, unknown, audited."
+  },
+  {
+   "name": "ai_governance_status",
+   "group": "ai",
+   "description": "Estado da governança ativa de IA: broker (batimento, revisão da política, modo, contadores) e configuração gerenciada dos clientes.",
+   "columns": [
+    {
+     "name": "component",
+     "type": "TEXT"
+    },
+    {
+     "name": "state",
+     "type": "TEXT"
+    },
+    {
+     "name": "policy_rev",
+     "type": "TEXT"
+    },
+    {
+     "name": "mode",
+     "type": "TEXT"
+    },
+    {
+     "name": "counters",
+     "type": "TEXT"
+    },
+    {
+     "name": "pending",
+     "type": "BIGINT"
+    },
+    {
+     "name": "locks",
+     "type": "BIGINT"
+    },
+    {
+     "name": "channels",
+     "type": "TEXT"
+    },
+    {
+     "name": "path",
+     "type": "TEXT"
+    },
+    {
+     "name": "hash",
+     "type": "TEXT"
+    },
+    {
+     "name": "restores",
+     "type": "BIGINT"
+    },
+    {
+     "name": "author_uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "message",
+     "type": "TEXT"
+    },
+    {
+     "name": "at",
+     "type": "BIGINT"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_gov.rs:225",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "state do broker: up, down (sem batimento há mais de 90 s) ou absent. Linhas managed_config:<cliente> com applied, drift, conflict, disabled ou error; applied diz que o arquivo está certo, não que o cliente o carregou."
+  },
+  {
+   "name": "ai_governance_coverage",
+   "group": "ai",
+   "description": "Cobertura da governança: cada servidor MCP com a rota mediada (pelo gateway) ou sem mediação, e cada cliente com ou sem o gancho gerenciado.",
+   "columns": [
+    {
+     "name": "kind",
+     "type": "TEXT"
+    },
+    {
+     "name": "client",
+     "type": "TEXT"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "transport",
+     "type": "TEXT"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "config_path",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "user",
+     "type": "TEXT"
+    },
+    {
+     "name": "route",
+     "type": "TEXT"
+    },
+    {
+     "name": "server_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "observed",
+     "type": "INTEGER"
+    }
+   ],
+   "hidden_columns": [],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_gov.rs:310",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "route: mediated, unmediated, hook_managed, hook_absent; observed = 1 quando houve chamada pelo gateway nas últimas 24 h. Sem mediação não é bloqueio: a mesma conexão fora do gateway é unmediated."
+  },
+  {
+   "name": "ai_network_attribution",
+   "group": "ai",
+   "description": "Destinos de rede das instâncias de IA por janela: processo → socket → destino → nome (SNI ou DNS), com a origem e a confiança de cada vínculo, bytes e limites.",
+   "columns": [
+    {
+     "name": "window_start",
+     "type": "BIGINT"
+    },
+    {
+     "name": "window_s",
+     "type": "INTEGER"
+    },
+    {
+     "name": "instance",
+     "type": "TEXT"
+    },
+    {
+     "name": "instance_app",
+     "type": "TEXT"
+    },
+    {
+     "name": "instance_category",
+     "type": "TEXT"
+    },
+    {
+     "name": "instance_source",
+     "type": "TEXT"
+    },
+    {
+     "name": "process_guid",
+     "type": "TEXT"
+    },
+    {
+     "name": "pid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "executable",
+     "type": "TEXT"
+    },
+    {
+     "name": "uid",
+     "type": "BIGINT"
+    },
+    {
+     "name": "direction",
+     "type": "TEXT"
+    },
+    {
+     "name": "protocol",
+     "type": "TEXT"
+    },
+    {
+     "name": "remote_address",
+     "type": "TEXT"
+    },
+    {
+     "name": "remote_port",
+     "type": "INTEGER"
+    },
+    {
+     "name": "remote_scope",
+     "type": "TEXT"
+    },
+    {
+     "name": "domain",
+     "type": "TEXT"
+    },
+    {
+     "name": "domain_source",
+     "type": "TEXT"
+    },
+    {
+     "name": "domain_confidence",
+     "type": "TEXT"
+    },
+    {
+     "name": "domain_candidates",
+     "type": "TEXT"
+    },
+    {
+     "name": "destination_app",
+     "type": "TEXT"
+    },
+    {
+     "name": "destination_category",
+     "type": "TEXT"
+    },
+    {
+     "name": "connections",
+     "type": "BIGINT"
+    },
+    {
+     "name": "bytes_sent",
+     "type": "BIGINT"
+    },
+    {
+     "name": "bytes_received",
+     "type": "BIGINT"
+    },
+    {
+     "name": "attribution",
+     "type": "TEXT"
+    },
+    {
+     "name": "attribution_confidence",
+     "type": "TEXT"
+    },
+    {
+     "name": "limits",
+     "type": "TEXT"
+    }
+   ],
+   "hidden_columns": [
+    {
+     "name": "window",
+     "type": "INTEGER"
+    },
+    {
+     "name": "scope",
+     "type": "TEXT"
+    }
+   ],
+   "required_any": [],
+   "pushdown": [],
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/ai_net.rs:479",
+   "needs": [],
+   "privilege": "root_optional",
+   "notes": "Nunca conteúdo: bytes não identificam o que foi enviado. Dicas: window (60–3600 s, padrão 300) e scope ('ai', o padrão: só instância de IA ou destino de app de IA do catálogo; 'all': tudo). domain_source: sni, dns_same_process, dns_ambiguous, none; attribution: instance, process_only, unattributed."
+  },
+  {
    "name": "python_packages",
    "group": "packages",
    "description": "Pacotes Python instalados (dist-info e egg-info dos site-packages do sistema e de cada usuário).",
@@ -1987,7 +3255,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:80",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:149",
    "needs": [],
    "privilege": "root_optional",
    "notes": "Sem root, os pacotes de ~/.local/lib de outros usuários não são lidos (afetada por ProtectHome=true)."
@@ -2033,7 +3301,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:141",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:212",
    "needs": [],
    "privilege": "none",
    "notes": null
@@ -2075,7 +3343,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:200",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/devtools.rs:272",
    "needs": [],
    "privilege": "root_optional",
    "notes": "Lê os homes: afetada por ProtectHome=true."
@@ -2129,7 +3397,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/docker.rs:59",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/docker.rs:112",
    "needs": [],
    "privilege": "root_optional",
    "notes": "Sem o socket, nenhuma linha (host sem Docker); sem permissão no socket, a tabela fica indisponível. Docker rootless e Podman não são lidos."
@@ -2159,7 +3427,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/docker.rs:98",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/docker.rs:149",
    "needs": [],
    "privilege": "root_optional",
    "notes": "Sem o socket, nenhuma linha (host sem Docker); sem permissão no socket, a tabela fica indisponível. Docker rootless e Podman não são lidos."
@@ -2228,12 +3496,32 @@
     {
      "name": "parent_guid",
      "type": "TEXT"
+    },
+    {
+     "name": "username",
+     "type": "TEXT"
+    },
+    {
+     "name": "groupname",
+     "type": "TEXT"
+    },
+    {
+     "name": "sha256",
+     "type": "TEXT"
+    },
+    {
+     "name": "cmdline_truncated",
+     "type": "TEXT"
+    },
+    {
+     "name": "argv0",
+     "type": "TEXT"
     }
    ],
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:75",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:90",
    "needs": [
     "sensor"
    ],
@@ -2285,7 +3573,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:88",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:103",
    "needs": [
     "log_sources"
    ],
@@ -2333,7 +3621,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:100",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:115",
    "needs": [
     "log_sources"
    ],
@@ -2384,12 +3672,16 @@
     {
      "name": "eid",
      "type": "TEXT"
+    },
+    {
+     "name": "process_guid",
+     "type": "TEXT"
     }
    ],
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:117",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:135",
    "needs": [
     "sensor"
    ],
@@ -2460,12 +3752,16 @@
     {
      "name": "eid",
      "type": "TEXT"
+    },
+    {
+     "name": "process_guid",
+     "type": "TEXT"
     }
    ],
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:136",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:157",
    "needs": [
     "sensor"
    ],
@@ -2516,12 +3812,16 @@
     {
      "name": "eid",
      "type": "TEXT"
+    },
+    {
+     "name": "process_guid",
+     "type": "TEXT"
     }
    ],
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:150",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:174",
    "needs": [
     "sensor"
    ],
@@ -2569,7 +3869,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:162",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:186",
    "needs": [
     "sensor"
    ],
@@ -2617,7 +3917,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:174",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:198",
    "needs": [
     "sensor"
    ],
@@ -2660,12 +3960,24 @@
     {
      "name": "eid",
      "type": "TEXT"
+    },
+    {
+     "name": "runtime",
+     "type": "TEXT"
+    },
+    {
+     "name": "pod",
+     "type": "TEXT"
+    },
+    {
+     "name": "namespace",
+     "type": "TEXT"
     }
    ],
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:186",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/events.rs:214",
    "needs": [
     "sensor"
    ],
@@ -2733,7 +4045,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:158",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:157",
    "needs": [],
    "privilege": "root_required",
    "notes": "Sem root responde indisponível."
@@ -2771,7 +4083,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:324",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:323",
    "needs": [],
    "privilege": "none",
    "notes": "effective = 1 na primeira ocorrência de cada diretiva (a que vale)."
@@ -2821,7 +4133,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:387",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:386",
    "needs": [],
    "privilege": "root_required",
    "notes": "Sem root responde indisponível."
@@ -2851,7 +4163,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:430",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:429",
    "needs": [],
    "privilege": "none",
    "notes": null
@@ -2877,7 +4189,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:468",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:467",
    "needs": [],
    "privilege": "root_optional",
    "notes": null
@@ -2903,7 +4215,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:505",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:504",
    "needs": [],
    "privilege": "root_optional",
    "notes": "securityfs exige root."
@@ -2965,7 +4277,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:674",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:673",
    "needs": [],
    "privilege": "root_optional",
    "notes": "Só os primeiros 512 bytes são lidos para classificar; nada do conteúdo sai. Afetada por ProtectHome=true."
@@ -3035,7 +4347,7 @@
    "hidden_columns": [],
    "required_any": [],
    "pushdown": [],
-   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:788",
+   "source": "10_remote_actions_and_telemetry_pipeline/tables/security.rs:787",
    "needs": [],
    "privilege": "none",
    "notes": null

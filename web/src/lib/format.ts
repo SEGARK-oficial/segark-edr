@@ -30,6 +30,23 @@ export function formatUtc(date: Date): string {
   return `${date.toISOString().replace('T', ' ').replace(/\.\d+Z$/, '').replace(/Z$/, '')} UTC`;
 }
 
+/** How long ago, in one unit: "12 min", "3 h", "4 dias". */
+export function ageText(value: string, now = Date.now()): string {
+  const min = Math.max(0, Math.floor((now - Date.parse(value)) / 60_000));
+  if (min < 60) return min < 1 ? 'menos de 1 min' : `${min} min`;
+  if (min < 48 * 60) return `${Math.floor(min / 60)} h`;
+  return `${Math.floor(min / 1440)} dias`;
+}
+
+/** How long is left, in one unit and rounded down: "6 min", "menos de 1 min", "1 h"; null once it is over. */
+export function remainingText(value: string, now = Date.now()): string | null {
+  const ms = Date.parse(value) - now;
+  if (!(ms > 0)) return null;
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return 'menos de 1 min';
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`;
+}
+
 export function formatNumber(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : NUMBER.format(value);
 }

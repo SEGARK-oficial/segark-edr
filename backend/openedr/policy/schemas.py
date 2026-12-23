@@ -674,7 +674,8 @@ VALIDATORS: dict[str, type[BaseModel]] = {
     "device_control": device_control.DeviceControl,
     "firewall_rules": firewall.FirewallRules,
     "disk_encryption": disk_encryption.DiskEncryption,
-    # Bloqueio de rede por IOC (contrato do agente bloqueio-rede.md §1): o último tipo da ordem de assinatura.
+    # Bloqueio de rede por IOC (contrato do agente bloqueio-rede.md §1): o penúltimo tipo da ordem de assinatura
+    # (depois dele, só app_control).
     "network_block": network_block.NetworkBlock,
 }
 # Per-kind caps tighter than agentd's general chunk limit.

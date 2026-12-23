@@ -430,11 +430,17 @@ def test_the_console_form_describes_the_section():
 
 
 def test_behavior_comes_right_before_the_control_policies():
-    # Ordem de assinatura do agente: ... ransomguard, behavior, device_control, firewall_rules, disk_encryption e o
-    # bloqueio de rede (network_block) no fim.
+    # Ordem de assinatura do agente: ... ransomguard, behavior, device_control, firewall_rules, disk_encryption, o
+    # bloqueio de rede (network_block) e o controle de aplicativos (app_control, fase 3A) no fim.
     i = SUPPORTED_KINDS.index("behavior")
     assert SUPPORTED_KINDS[i - 1] == "ransomguard"
-    assert SUPPORTED_KINDS[i + 1 :] == ("device_control", "firewall_rules", "disk_encryption", "network_block")
+    assert SUPPORTED_KINDS[i + 1 :] == (
+        "device_control",
+        "firewall_rules",
+        "disk_encryption",
+        "network_block",
+        "app_control",
+    )
 
 
 def test_only_agents_that_announce_the_kind_get_the_chunk(api, gw):

@@ -56,6 +56,8 @@ export interface BehaviorObservation {
   /** null: the agent sent none, or the platform refused it (`chain_rejected` says why). */
   chain: BehaviorChain | null;
   chain_rejected: string;
+  /** Rules `by: mark_origin` (governança de IA, fase 2B): the AI agent instance (`kboot8:pid:ticks`), else ''. */
+  ai_instance?: string;
 }
 
 export interface BehaviorRuleCount {

@@ -1483,7 +1483,7 @@ def test_windows_live_query_requires_a_current_reported_capability(api, gw):
     from openedr.policy import pack
 
     schema = api.get("/api/live-discover/schema?os=windows", headers=auth(token)).json()
-    assert {t["name"] for t in schema["tables"]} == pack.WINDOWS_TABLES  # the 12 tables of crates/windows/22
+    assert {t["name"] for t in schema["tables"]} == pack.WINDOWS_TABLES  # the 17 tables of crates/windows/22
     assert schema["groups"] and schema["limits"]["max_rows"] == 2000
     library = api.get("/api/live-discover/library?os=windows", headers=auth(token)).json()
     ids = {q["id"] for q in library["queries"]}
@@ -1842,7 +1842,9 @@ def test_scheduled_queries_reach_each_platform_as_its_own_pack(gw):
     assert {q["platform"] for q in win_pack["queries"]} == {"windows"}
     assert next(q for q in win_pack["queries"] if q["name"] == "windows_installed_programs")["enabled"] is False
     linux_pack = telemetry_pack(linux, policies)
-    assert {q["name"] for q in linux_pack["queries"]} == set(pack.pack_queries()) | {"linux_hosts"}
+    # this agent announces neither aiInstanceContainment nor aiGovernance: the queries on the AI tables stay out
+    gated = {n for n, q in pack.pack_queries().items() if pack.query_gates(q)}
+    assert {q["name"] for q in linux_pack["queries"]} == (set(pack.pack_queries()) - gated) | {"linux_hosts"}
     assert {q["platform"] for q in linux_pack["queries"]} <= {"linux", "all"}
     with session_scope() as db:
         manifests = [db.get(DevicePolicy, uuid.UUID(d["device_id"])) for d in (win, linux)]

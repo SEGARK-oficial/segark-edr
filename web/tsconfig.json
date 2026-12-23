@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests/e2e", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "tests/e2e", "tests/e2e-mock", "vite.config.ts", "playwright.config.ts", "playwright.mock.config.ts"]
 }

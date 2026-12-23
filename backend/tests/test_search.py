@@ -392,3 +392,75 @@ def test_investigation_reads_are_audited(api, lab):
         }
     assert {"search.related", "search.process_tree", "search.timeline", "alert.read"} <= set(rows)
     assert rows["alert.read"] == alert["id"]
+
+
+def test_app_control_columns_are_typed_in_ev_av(api, gw, lab):
+    """ClickHouse 0021: o evento ``av_events`` de kind ``app_control`` (agentd ``sensor_alerts.rs``, campo ``app``
+    achatado em ``app_*``) fica tipado em ev_av, filtra na busca e não vira alerta. Aplicativo fictício."""
+    now = int(time.time()) - 2  # a busca termina no segundo corrente (DateTime): o evento fica antes dele
+    cols = {
+        "event_id": f"app-{now}",
+        "kind": "app_control",
+        "path": "/opt/ferramenta-remota/bin/ferramenta",
+        "sha256": "ab" * 32,
+        "pid": "4321",
+        "succeeded": "true",
+        "result": "blocked",
+        "trigger": "exec",
+        "event_ts": str(now),
+        "app_event": "blocked",
+        "app_id": "ferramenta-remota",
+        "app_name": "Ferramenta Remota",
+        "app_vendor": "Exemplo Ltda",
+        "app_category": "Remote_Access",
+        "app_group": "remote_and_transfer",
+        "app_risk": "high",
+        "app_confidence": "high",
+        "app_source": "catalog",
+        "app_evidence": "hash do catálogo",
+        "app_action": "block",
+        "app_decision_source": "category_default",
+        "app_rule_id": "",
+        "app_protected": "",
+        "app_mode": "enforce",
+        "app_policy_rev": "2026-12-21.1",
+        "app_uid": "0",
+        "app_package": "",
+        "app_publisher": "",
+        "app_trusted_base": "false",
+    }
+    _post(gw, lab["device"], [ar.item("av_events", cols, now)], 7)
+    row = (
+        clickhouse.client()
+        .query(
+            "SELECT app_event, app_id, app_category, app_action, app_decision_source, app_mode, app_policy_rev, "
+            "app_uid, app_trusted_base, app_rule_id FROM ev_av FINAL WHERE device_id = {d:String} AND kind = "
+            "'app_control'",
+            parameters={"d": lab["device"]["device_id"]},
+        )
+        .result_rows
+    )
+    assert row == [
+        (
+            "blocked",
+            "ferramenta-remota",
+            "remote_access",
+            "block",
+            "category_default",
+            "enforce",
+            "2026-12-21.1",
+            "0",
+            "false",
+            "",
+        )
+    ]
+    found = _search(
+        api,
+        lab["analyst"],
+        feed="av_events",
+        filters=[{"field": "app_category", "op": "eq", "value": "remote_access"}],
+    )
+    assert len(found["items"]) == 1, found
+    assert found["items"][0]["columns"]["app_name"] == "Ferramenta Remota"
+    alerts = api.get("/api/alerts", headers=auth(lab["analyst"])).json()["items"]
+    assert not any(a["external_id"] == cols["event_id"] for a in alerts), "app_control não é detecção de malware"

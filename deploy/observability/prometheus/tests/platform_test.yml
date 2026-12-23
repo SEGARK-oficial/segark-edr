@@ -177,3 +177,76 @@ tests:
                 segments in pg_wal (the disk fills up) and point-in-time recovery cannot go past the last
                 archived segment.
               runbook: docs/OPERATIONS.md#runbook-wal-archiving
+
+  # AI identity connector degraded on both API replicas (same value): one alert per status after 30 min.
+  - interval: 1m
+    input_series:
+      - series: 'openedr_ai_connectors{job="api",instance="10.0.0.6:8000",status="degraded"}'
+        values: '1x40'
+      - series: 'openedr_ai_connectors{job="api",instance="10.0.0.7:8000",status="degraded"}'
+        values: '1x40'
+      - series: 'openedr_ai_connectors{job="api",instance="10.0.0.6:8000",status="ok"}'
+        values: '3x40'
+      - series: 'openedr_ai_connectors{job="api",instance="10.0.0.6:8000",status="never"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OpenEDRAiConnectorUnhealthy
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: OpenEDRAiConnectorUnhealthy
+        exp_alerts:
+          - exp_labels: {severity: warning, service: api, status: degraded}
+            exp_annotations:
+              summary: "1 AI identity connector(s) degraded"
+              description: >-
+                The AI identity inventory is not complete: dormancy, orphan and excessive-access findings stay
+                suspended for the sources that were not read, and the identity layer of a coordinated response
+                cannot be confirmed by a re-read.
+              runbook: docs/OPERATIONS.md#runbook-ai-connector-unhealthy
+
+  # Coordinated response: the gateway layer confirms in 8-13 s (over the 5 s goal), the endpoint in under 1 s.
+  - interval: 1m
+    input_series:
+      - series: 'openedr_ai_response_effect_seconds_bucket{job="api",layer="gateway",le="5"}'
+        values: '0x20'
+      - series: 'openedr_ai_response_effect_seconds_bucket{job="api",layer="gateway",le="13"}'
+        values: '0+1x20'
+      - series: 'openedr_ai_response_effect_seconds_bucket{job="api",layer="gateway",le="+Inf"}'
+        values: '0+1x20'
+      - series: 'openedr_ai_response_effect_seconds_count{job="api",layer="gateway"}'
+        values: '0+1x20'
+      - series: 'openedr_ai_response_effect_seconds_bucket{job="api",layer="endpoint",le="1"}'
+        values: '0+1x20'
+      - series: 'openedr_ai_response_effect_seconds_bucket{job="api",layer="endpoint",le="5"}'
+        values: '0+1x20'
+      - series: 'openedr_ai_response_effect_seconds_bucket{job="api",layer="endpoint",le="+Inf"}'
+        values: '0+1x20'
+      - series: 'openedr_ai_response_effect_seconds_count{job="api",layer="endpoint"}'
+        values: '0+1x20'
+      - series: 'openedr_ai_response_layer_results_total{job="api",layer="identity",state="expired"}'
+        values: '0x5 1x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: OpenEDRAiResponseEffectSlow
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: OpenEDRAiResponseEffectSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, service: api, layer: gateway}
+            exp_annotations:
+              summary: "AI coordinated response: p95 to the effect on gateway is 12.6s"
+              description: >-
+                The time from the executed central order to the confirmed effect on the gateway layer
+                is over the 5 s goal (p95, 6 h).
+              runbook: docs/OPERATIONS.md#runbook-ai-response
+      - eval_time: 8m
+        alertname: OpenEDRAiResponseLayerFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, service: api, layer: identity, state: expired}
+            exp_annotations:
+              summary: "AI coordinated response: 1 expired on the identity layer"
+              description: >-
+                A layer of a coordinated response ended without a confirmed effect in the last hour: the order is
+                not globally confirmed and the agent may still be able to act on that layer.
+              runbook: docs/OPERATIONS.md#runbook-ai-response

@@ -10,6 +10,7 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.concurrency import run_in_threadpool
@@ -17,6 +18,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select
 
 from openedr import (
+    ai_response,
     audit,
     auth_detection,
     clickhouse,
@@ -31,8 +33,17 @@ from openedr import (
     windows_install,
 )
 from openedr.actions import expire_due, purge_feed_ledger
+from openedr.ai_identity import health as ai_health
+from openedr.ai_identity import sync as ai_sync
 from openedr.api import (
     routes_admin,
+    routes_ai,
+    routes_ai_browser,
+    routes_ai_conversations,
+    routes_ai_governance,
+    routes_ai_identity,
+    routes_ai_response,
+    routes_ai_supply_chain,
     routes_alerts,
     routes_audit,
     routes_auth,
@@ -46,6 +57,7 @@ from openedr.api import (
     routes_device_control,
     routes_devices,
     routes_disk_encryption,
+    routes_exec_trust,
     routes_files,
     routes_fleet,
     routes_hunt,
@@ -71,6 +83,8 @@ from openedr.api import (
     routes_vendor_revocations,
 )
 from openedr.api.gauges import (
+    AI_CONNECTOR_OLDEST_SUCCESS,
+    AI_CONNECTORS,
     AUDIT_ANCHOR_AGE,
     INTEL_ERASURES_OPEN,
     INTEL_EXPORT_OLDEST,
@@ -88,7 +102,15 @@ from openedr.http import install_common, metrics_response
 from openedr.intel import feed as intel_feed
 from openedr.logs import configure_logging, log_event
 from openedr.metrics import DEPENDENCY_UP
-from openedr.models import Action, ActionState, DevicePolicy, IntelExport, IntelReputationCache, IntelSharing
+from openedr.models import (
+    Action,
+    ActionState,
+    AiConnector,
+    DevicePolicy,
+    IntelExport,
+    IntelReputationCache,
+    IntelSharing,
+)
 from openedr.policy.compiler import compile_tenant
 from openedr.settings import get_settings
 from openedr.timeutil import to_utc, utc_now
@@ -179,6 +201,25 @@ def _intel_gauges() -> None:
             INTEL_FEED.labels(what).set(value)
 
 
+def _ai_connector_gauges() -> None:
+    """Saúde dos conectores de identidade de IA (3B): a mesma derivação da console (``ai_identity.health``), contada
+    por estado, e a idade da leitura completa mais antiga. Um tipo de conector que esta versão não conhece fica fora."""
+    now = utc_now()
+    counts = dict.fromkeys(ai_health.LABELS, 0)
+    oldest: datetime | None = None
+    with session_scope() as db:
+        for conn in db.scalars(select(AiConnector).where(AiConnector.enabled.is_(True))):
+            if conn.kind not in ai_sync.REGISTRY:
+                continue
+            status = ai_health.health(conn, ai_sync.spec(conn.kind), now)["status"]
+            counts[status] = counts.get(status, 0) + 1
+            since = to_utc(conn.last_success_at or conn.created_at)
+            oldest = since if oldest is None or since < oldest else oldest
+    for status, count in counts.items():
+        AI_CONNECTORS.labels(status).set(count)
+    AI_CONNECTOR_OLDEST_SUCCESS.set((now - oldest).total_seconds() if oldest else 0)
+
+
 LICENSE_CHECK_INTERVAL_S = 300
 
 
@@ -189,9 +230,17 @@ def _license_check() -> None:
         licensing.check_limit(db)
 
 
+async def _ai_connector_sync() -> None:
+    try:
+        await run_in_threadpool(ai_sync.run_due)
+    except Exception:
+        logger.exception("ai connector sync failed")
+
+
 async def _expiry_loop() -> None:
     last_anchor = 0.0
     last_license = 0.0
+    ai_sync_task: asyncio.Task[None] | None = None
     while True:
         try:
             await run_in_threadpool(_expire_once)
@@ -208,8 +257,22 @@ async def _expiry_loop() -> None:
                 await run_in_threadpool(deletion.purge_once)
             except Exception:
                 logger.exception("purge of deleted items failed")
+            # Conectores de identidade e agentes de IA (openedr/ai_identity/sync.py): os que venceram o intervalo, numa
+            # tarefa própria (uma leitura de provedor pode levar minutos e não segura o resto da manutenção).
+            if get_settings().ai_connector_sync_enabled and (ai_sync_task is None or ai_sync_task.done()):
+                ai_sync_task = asyncio.create_task(_ai_connector_sync())
+            # Resposta coordenada (3C, openedr/ai_response.py): reler o provedor para as escritas de identidade aceitas
+            # sem confirmação. Nada faz com a resposta de identidade desligada; a falha não para o resto.
+            try:
+                await run_in_threadpool(ai_response.reconcile_due)
+            except Exception:
+                logger.exception("ai response reconcile failed")
             await run_in_threadpool(_signer_gauges)
             await run_in_threadpool(_intel_gauges)
+            try:
+                await run_in_threadpool(_ai_connector_gauges)
+            except Exception:
+                logger.exception("ai connector gauges failed")
             if time.monotonic() - last_anchor >= get_settings().audit_anchor_interval_s:
                 await run_in_threadpool(_anchor_audit)
                 last_anchor = time.monotonic()
@@ -238,7 +301,7 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="SEGARK EDR management API",
-    version="1.6.0",
+    version="1.7.0",
     lifespan=_lifespan,
     docs_url=None,
     redoc_url=None,
@@ -305,6 +368,14 @@ protected.include_router(routes_detection_exceptions.router)
 protected.include_router(routes_install.router)
 protected.include_router(routes_reputation.router)
 protected.include_router(routes_behavior.router)
+protected.include_router(routes_ai.router)
+protected.include_router(routes_ai_governance.router)
+protected.include_router(routes_ai_identity.router)
+protected.include_router(routes_ai_response.router)
+protected.include_router(routes_exec_trust.router)
+protected.include_router(routes_ai_supply_chain.router)
+protected.include_router(routes_ai_browser.router)
+protected.include_router(routes_ai_conversations.router)
 protected.include_router(routes_behavior_policy.router)
 protected.include_router(routes_content.router)
 protected.include_router(routes_platform_keys.router)

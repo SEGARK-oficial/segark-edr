@@ -85,6 +85,19 @@ valores recomendados), Windows e Linux, só a quem o anuncia em ``chunkKinds``: 
 inteiro. Desligado, o chunk vai mesmo assim (``mode=off``) a quem anuncia: a ausência do chunk depois de uma política
 ligada é tratada pelo vigia do agente como regressão e mantém o aplicado.
 
+Controle de aplicativos e governança ativa de IA (contratos do agente ``controle-aplicativos.md`` §4 e
+``governanca-ativa.md`` §2 e §13): ``app_control``, o último tipo da ordem de assinatura (depois de ``network_block``),
+da revisão vigente da política do cliente (``ai_governance_policy``, a mais recente; ``openedr/ai_governance.py``), só a
+quem o anuncia em ``chunkKinds``. A v2 (com ``governance``) só vai a quem anuncia ``2`` em
+``<policy appControlPolicyVersions>``; quem anuncia só ``1`` recebe a projeção v1 (o documento sem ``governance``) e a
+console mostra a governança como não aplicável naquele host (``ai_governance_policy.delivery_for``). Sem política salva,
+nada vai (o agente fica sem o chunk: governança desligada). O gateway recompila quando o anúncio muda, e salvar uma
+revisão recompila o cliente.
+
+Consultas agendadas com porta (``pack.GATED_TABLES``): o ``telemetry_pack`` de um Linux deixa de fora as consultas (do
+pacote padrão ou próprias) que leem uma tabela que o agente não anuncia ter (``pack.pack_gates``); um agente anterior
+recebe os mesmos bytes de antes.
+
 ``telemetry_pack`` is built per OS (``pack.build_telemetry_pack``): a Windows device that announces it gets the
 Windows pack (the Windows agent's default pack plus the policy's Windows custom queries), never the Linux one,
 and a Linux device never gets a Windows entry (the Linux agent schedules every entry whatever its platform and
@@ -109,8 +122,9 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from openedr import release_rings, vendor_revocations
+from openedr import ai_conversation_policy, ai_governance_policy, release_rings, vendor_revocations
 from openedr.models import (
+    AiGovernancePolicy,
     AvSuppression,
     Device,
     DevicePolicy,
@@ -184,6 +198,10 @@ SUPPORTED_KINDS = (
     # disk_encryption), Windows e Linux, só a quem o anuncia: um tipo desconhecido invalida o manifesto INTEIRO num
     # agente antigo. O agente Windows só o anuncia quando o valida (WINDOWS_CHUNK_KINDS).
     "network_block",
+    # Controle de aplicativos e governança ativa de IA (contratos do agente controle-aplicativos.md §4 e
+    # governanca-ativa.md §2): o último da ordem de assinatura (depois de network_block), só a quem o anuncia; a v2 só a
+    # quem anuncia appControlPolicyVersions com 2 (os demais recebem a projeção v1, §13).
+    "app_control",
 )
 # Kinds no Linux agent may receive, whatever it announces.
 WINDOWS_ONLY_KINDS = ("vendor_revocations", "windows_scan_exclusions", "fim")
@@ -1126,13 +1144,22 @@ def _self_protection_k5_ref(
 
 
 def _telemetry_pack_ref(
-    db: Session, resolved: dict[str, Resolved], cache: ChunkCache | None, os_name: str, fmt: str
+    db: Session,
+    resolved: dict[str, Resolved],
+    cache: ChunkCache | None,
+    os_name: str,
+    fmt: str,
+    gates: frozenset[str] = pack.ALL_GATES,
 ) -> tuple[str, str, int] | None:
     """The ``telemetry_pack`` of ``os_name`` for the effective data collection policy (that OS's default pack with
-    the overrides plus its custom queries of that OS), in pack format ``fmt``. None in ``agent_default`` mode or
-    without such a policy. The Linux one in FORMAT is the chunk ``chunks_for`` already produces."""
+    the overrides plus its custom queries of that OS), in pack format ``fmt``, without the queries that read a table
+    the agent does not have (``gates``). None in ``agent_default`` mode or without such a policy. The Linux one in
+    FORMAT with every gate is the chunk ``chunks_for`` already produces."""
     r = resolved.get("data_collection")
-    key = (f"telemetry_pack:{os_name}:{fmt}", None if r is None else (str(r.policy_id), r.version))
+    key = (
+        f"telemetry_pack:{os_name}:{fmt}:{','.join(sorted(gates))}",
+        None if r is None else (str(r.policy_id), r.version),
+    )
     if cache is not None and key in cache:
         cached = cache[key]
         return cached[0] if cached else None
@@ -1140,7 +1167,7 @@ def _telemetry_pack_ref(
         None
         if r is None
         else pack.build_telemetry_pack(
-            r.content["scheduled_queries"], f"openedr policy {r.policy_id} v{r.version}", os_name, fmt
+            r.content["scheduled_queries"], f"openedr policy {r.policy_id} v{r.version}", os_name, fmt, gates
         )
     )
     ref = None
@@ -1158,6 +1185,224 @@ def _telemetry_pack_ref(
     return ref
 
 
+# Contrato do agente governanca-ativa.md §13: ``<policy appControlPolicyVersions="1,2">``.
+APP_CONTROL_VERSIONS_ATTR = "appControlPolicyVersions"
+
+
+def app_control_versions_announced(device: Device) -> frozenset[int]:
+    """As versões do chunk ``app_control`` que o agente lê (``<policy appControlPolicyVersions>``). Ausente ou ilegível
+    = nenhuma: sem o anúncio, a plataforma não sabe que versão mandar."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get(APP_CONTROL_VERSIONS_ATTR) if isinstance(policy, dict) else None
+    if not isinstance(raw, str) or len(raw) > 64:
+        return frozenset()
+    return frozenset(v for v in ai_governance_policy.announced_versions(raw) if v in (1, 2, 3))
+
+
+def current_app_control(db: Session, tenant_id: uuid.UUID) -> AiGovernancePolicy | None:
+    """A revisão vigente da política ``app_control`` do cliente (a mais recente salva), ou None."""
+    return (
+        db.execute(
+            select(AiGovernancePolicy)
+            .where(AiGovernancePolicy.tenant_id == tenant_id)
+            .order_by(AiGovernancePolicy.created_at.desc(), AiGovernancePolicy.id.desc())
+            .limit(1)
+        )
+        .scalars()
+        .first()
+    )
+
+
+def app_control_chunk(
+    document: dict[str, Any], versions: frozenset[int], capture: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """O chunk ``app_control`` de um agente que anuncia ``versions``: a v3 (``exec_trust``) só a quem anuncia 3, a v2 a
+    quem anuncia 2, a projeção v1 a quem anuncia só 1, nada a quem não anuncia (``ai_governance_policy.delivery_for``).
+    O documento passa de novo pelo esquema estrito do agente (o assinador o recusaria pelo mesmo motivo); inválido =
+    nada, com aviso no log.
+
+    Captura de conversas (investigação de conversas, §5): ``governance.conversation_capture`` sai do documento e volta
+    só como ``capture``, já resolvida para o dispositivo por ``conversation_capture_for`` (``None``: o agente não a
+    anuncia e o parser dele recusaria o chunk inteiro). ``conversation_capture_groups`` é da plataforma e nunca vai."""
+    delivered = ai_governance_policy.delivery_for(document, versions)["document"]
+    if delivered is None:
+        return None
+    delivered = {k: v for k, v in delivered.items() if k != ai_conversation_policy.GROUPS}
+    if isinstance(delivered.get("governance"), dict):
+        gov = {k: v for k, v in delivered["governance"].items() if k != ai_conversation_policy.SECTION}
+        if capture is not None:
+            gov[ai_conversation_policy.SECTION] = capture
+        delivered["governance"] = gov
+    try:
+        ai_governance_policy.validate(delivered)
+    except ai_governance_policy.PolicyError as exc:
+        logger.warning("app_control rev %r not sent: %s: %s", document.get("rev"), exc.path, exc.message)
+        return None
+    return delivered
+
+
+# Contrato do agente conversas-ia.md §4.1: ``<policy aiConversationCapture="1" aiConversationSources="…">``.
+CONVERSATION_CAPTURE_ATTR = "aiConversationCapture"
+CONVERSATION_SOURCES_ATTR = "aiConversationSources"
+
+
+def conversation_capture_announced(device: Device) -> bool:
+    """O agente lê ``governance.conversation_capture`` (``aiConversationCapture="1"``). Sem o anúncio, a seção nunca
+    vai: o esquema estrito da v2 de um agente anterior recusaria a política inteira."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get(CONVERSATION_CAPTURE_ATTR) if isinstance(policy, dict) else None
+    return isinstance(raw, str) and raw.strip() == "1"
+
+
+# Contrato C1 (agente Windows): ``<policy aiConversationPolicy="1">`` sem ``appControlPolicyVersions``. O agente lê do
+# ``app_control`` só a captura das conversas; controle de aplicativos, ganchos, gateway e trava não existem nele.
+CONVERSATION_POLICY_ATTR = "aiConversationPolicy"
+
+
+def conversation_policy_only(device: Device) -> bool:
+    """O agente aplica a política de captura e nada mais do ``app_control``: recebe :func:`conversation_only_chunk`."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get(CONVERSATION_POLICY_ATTR) if isinstance(policy, dict) else None
+    return isinstance(raw, str) and raw.strip() == "1" and not app_control_versions_announced(device)
+
+
+def conversation_policy_supported(device: Device) -> bool:
+    """O agente obedece à política de captura, por um dos dois caminhos: a seção dentro da v2/v3 que ele já lê
+    (``aiConversationCapture``) ou o documento reduzido."""
+    versions = app_control_versions_announced(device)
+    return conversation_policy_only(device) or (conversation_capture_announced(device) and bool(versions & {2, 3}))
+
+
+def conversation_only_chunk(rev: str, capture: dict[str, Any]) -> dict[str, Any]:
+    """O ``app_control`` de quem só aplica a captura: uma v2 válida no esquema de hoje, toda em ``off`` e sem regra,
+    com a captura já resolvida para o host. Nada nele impõe, mesmo se um agente que impõe o recebesse."""
+    channels = ai_governance_policy.CHANNELS
+    document = {
+        "v": 2,
+        "rev": rev,
+        "mode": "off",
+        "governance": {
+            "mode": "off",
+            "unknown": {c: "allow" for c in channels},
+            "contingency": {c: {"low": "allow", "high": "allow"} for c in channels},
+            ai_conversation_policy.SECTION: capture,
+        },
+    }
+    ai_governance_policy.validate(document)
+    return document
+
+
+def conversation_sources_announced(device: Device) -> frozenset[str]:
+    """As fontes que o agente diz capturar (``aiConversationSources="transcript,hook,gateway"``)."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get(CONVERSATION_SOURCES_ATTR) if isinstance(policy, dict) else None
+    if not isinstance(raw, str) or len(raw) > 256:
+        return frozenset()
+    return frozenset(s.strip() for s in raw.split(",") if s.strip() in ai_conversation_policy.SOURCES)
+
+
+def conversation_capture_for(db: Session, device: Device, document: dict[str, Any]) -> dict[str, Any] | None:
+    """``governance.conversation_capture`` resolvida para ``device`` (o modo reduzido pelos grupos dele), ou None
+    quando não vai: o agente não a anuncia, o assinador ainda não a conhece (``conversation_capture_signed``: o parser
+    vendorizado do agente recusaria o chunk) ou o documento não tem ``governance`` (v1: vale o padrão do agente; o
+    documento reduzido de ``conversation_policy_only`` leva a seção assim mesmo, com as reduções por grupo)."""
+    only = conversation_policy_only(device)
+    if not get_settings().conversation_capture_signed or not (only or conversation_capture_announced(device)):
+        return None
+    if not only and not isinstance(document.get("governance"), dict):
+        return None
+    try:
+        section, groups, _ = ai_conversation_policy.section_of(document)
+    except ai_conversation_policy.CaptureError:
+        return None
+    names: set[str] = set()
+    if groups:
+        dynamic = dynamic_rules(db, device.tenant_id)
+        names = {g for g in dynamic if in_group(g, device, dynamic)}
+        if device.group_name:
+            names.add(device.group_name)
+    return ai_conversation_policy.for_device(section, groups, names)
+
+
+def _chunk_with_capture(db: Session, chunks: Any) -> bool:
+    sha = next((c.get("sha256") for c in chunks or [] if c.get("kind") == "app_control"), None)
+    row = db.get(PolicyChunk, sha) if sha else None
+    if row is None:
+        return False
+    governance = json.loads(bytes(row.content)).get("governance")
+    return isinstance(governance, dict) and ai_conversation_policy.SECTION in governance
+
+
+def capture_policy_waits(db: Session, device: Device, manifest: DevicePolicy) -> bool:
+    """O manifesto que traz a captura ainda não está assinado, e o agente ainda não tem nenhuma: "nada mudou" o faria
+    capturar no padrão. Quem só lê a captura (Windows) diz se tem política (``<aiConversations policy>``); o que lê a
+    v2/v3 inteira (Linux) não diz, e aí vale o último manifesto assinado para ele: se já trazia a captura, a última
+    válida continua, e "nada mudou" é a resposta certa."""
+    if manifest.status == "signed":
+        return False
+    if not conversation_policy_only(device):
+        if not conversation_policy_supported(device) or not _chunk_with_capture(db, manifest.chunks):
+            return False
+        signed = manifest.document if isinstance(manifest.document, dict) else {}
+        return not _chunk_with_capture(db, (signed.get("manifest") or {}).get("chunks"))
+    reported = (device.status_snapshot or {}).get("aiConversations")
+    state = reported.get("policy") if isinstance(reported, dict) else None
+    return state not in ("signed", "default") and any(c.get("kind") == "app_control" for c in manifest.chunks or [])
+
+
+def _app_control_ref(db: Session, device: Device, cache: ChunkCache | None) -> tuple[str, str, int] | None:
+    """O chunk ``app_control`` deste dispositivo (``app_control_chunk``), no CAS uma vez por revisão e versão."""
+    versions = app_control_versions_announced(device)
+    row = current_app_control(db, device.tenant_id)
+    capture = conversation_capture_for(db, device, row.document) if row is not None else None
+    only = conversation_policy_only(device)
+    key = ("app_control", str(device.tenant_id), only, tuple(sorted(versions)), json.dumps(capture, sort_keys=True))
+    if cache is not None and key in cache:
+        cached = cache[key]
+        return cached[0] if cached else None
+    if row is None:
+        content = None
+    elif only:
+        content = conversation_only_chunk(row.rev, capture) if capture is not None else None
+    else:
+        content = app_control_chunk(row.document, versions, capture)
+    ref = None
+    if content is not None:
+        blob = canonical_bytes(content)
+        digest = hashlib.sha256(blob).hexdigest()
+        db.execute(
+            pg_insert(PolicyChunk)
+            .values(sha256=digest, kind="app_control", size=len(blob), content=blob)
+            .on_conflict_do_nothing(index_elements=["sha256"])
+        )
+        ref = ("app_control", digest, len(blob))
+    if cache is not None:
+        cache[key] = [ref] if ref is not None else []
+    return ref
+
+
+def compile_inputs(device: Device) -> tuple[Any, ...]:
+    """O que, no anúncio do agente, muda o manifesto que ele recebe: o gateway recompila o dispositivo quando muda (um
+    tipo de chunk novo, o ``updating`` v2, o motor seguro do RansomGuard, as versões do ``behavior``, das políticas de
+    controle e do ``app_control``, as tabelas com porta do pacote agendado...)."""
+    return (
+        announced_kinds(device),
+        release_rings.updating_schema(device),
+        ransomguard_gated(device),
+        scan_options_announced(device),
+        behavior_v2_announced(device),
+        behavior_v3_announced(device),
+        ml_kinds_announced(device),
+        exec_gate_announced(device),
+        device_control_versions_announced(device),
+        disk_encryption_versions_announced(device),
+        app_control_versions_announced(device),
+        pack.pack_gates(device.status_snapshot),
+        conversation_capture_announced(device),
+        conversation_policy_only(device),
+    )
+
+
 def compile_device(
     db: Session,
     device: Device,
@@ -1170,6 +1415,8 @@ def compile_device(
     """Recompute the desired manifest; write a pending row only when it changed. Callers compiling many
     devices pass ``loaded``, ``blocklist``, ``rings`` and a shared ``cache``, loaded once for the batch."""
     kinds = announced_kinds(device)
+    if conversation_policy_only(device) and "app_control" not in kinds:
+        kinds = [*kinds, "app_control"]  # o anúncio próprio basta (C1): sem ele, a captura ficaria no padrão
     resolved = resolve_loaded(loaded if loaded is not None else load_policies(db, device.tenant_id), device)
     if blocklist is None:
         wanted = "av_blocklist" in kinds or "allowlists" in kinds
@@ -1214,10 +1461,17 @@ def compile_device(
             pack_ref = _telemetry_pack_ref(db, resolved, cache, "windows", fmt)
             if pack_ref is not None:
                 refs = [*refs, pack_ref]
-    elif fmt != pack.FORMAT and any(r[0] == "telemetry_pack" for r in refs):
-        # An agent that does not announce the renamed pack format reads only the name before the rename.
-        pack_ref = _telemetry_pack_ref(db, resolved, cache, "linux", fmt)
-        refs = [r for r in refs if r[0] != "telemetry_pack"] + ([pack_ref] if pack_ref is not None else [])
+    else:
+        gates = pack.pack_gates(device.status_snapshot)
+        if (fmt != pack.FORMAT or gates != pack.ALL_GATES) and any(r[0] == "telemetry_pack" for r in refs):
+            # An agent that does not announce the renamed pack format reads only the name before the rename; one
+            # without the app control and AI governance tables would refuse the whole policy over a query on them.
+            pack_ref = _telemetry_pack_ref(db, resolved, cache, "linux", fmt, gates)
+            refs = [r for r in refs if r[0] != "telemetry_pack"] + ([pack_ref] if pack_ref is not None else [])
+    if "app_control" in kinds:
+        ac_ref = _app_control_ref(db, device, cache)
+        if ac_ref is not None:
+            refs = [*refs, ac_ref]
     if "av_suppress" in kinds:
         refs = [*refs, _suppress_ref(db, device.tenant_id, cache)]
     if "vendor_revocations" in kinds:

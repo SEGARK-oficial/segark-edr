@@ -7,3 +7,23 @@ Registro histórico: 6d152ee e bb50f31 são commits do repositório antigo do ag
 SEGARK-oficial/Linux-Agent (arquivado). O repositório atual, SEGARK-oficial/segark-edr-agent, começou
 de uma importação sem o histórico, então esses commits não existem lá. Veja
 openedr/data/agent/SOURCE.txt.
+
+conversation_events_windows.jsonl: as 4 linhas `ConversationEvent` (esquema v1) de
+SEGARK-oficial/segark-edr-agent docs/evidencias (coleta de conversas no Windows, 2026-12-21)
+(linhas 3 a 6, só com o nome do host trocado; commit c0c0287 da branch feat/governanca-ia-conversas): o coletor de transcripts
+do agente Windows num host de laboratório, com transcripts sintéticos e a chave fictícia já mascarada pelo
+agente. O teste aplica o `to_columns` do agente (crates/core/47_ai_conversations/event.rs) e manda pelo feed.
+
+conversation_events_linux_bancada_j.jsonl: as 80 linhas do feed ai_conversation_event (já em colunas de texto, como
+o agentd as enfileira) que o cenário j da bancada local do agente gravou em
+lab/mac-docker/out/20261221-085632/j-ai_conversation_event.jsonl, na revisão c0c0287 (Docker Desktop, kernel
+linuxkit 7.0 arm64): transcripts sintéticos do Claude Code e do Codex, ganchos e o gateway MCP com servidor real,
+usuários fictícios ana e bruno, token fictício já mascarado pelo agente ([REDACTED:github_token]). Sem alteração.
+
+conversation_events_linux_sessao_real_f.jsonl: 54 linhas reais do feed ai_conversation_event do cenário f da bancada
+local do agente (sessão real do Claude Code 2.1.353, modelo claude-haiku-5-5, 21/12/2026; contrato
+docs/contratos/conversas-ia.md §0.1). As 50 primeiras são, sem alteração, as de
+docs/evidencias/2026-12-21-sessao-real-e-modelo-local/rodada-3/f-ai_conversation_event.jsonl (branch
+feat/governanca-ia-conversas do segark-edr-agent, f0224c7): três sessões, cada uma vista pelo transcript e pelo gancho.
+As 4 últimas são as do gateway MCP da mesma rodada (sessões gw:<processo>, o resumo está em sessao_2_gateway de
+rodada-3/f.json). Conteúdo fictício já mascarado pelo agente ([REDACTED:aws_access_key], [REDACTED:github_token]).

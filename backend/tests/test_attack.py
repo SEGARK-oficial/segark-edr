@@ -294,7 +294,7 @@ def test_the_query_library_speaks_v20_1_and_finds_a_technique_by_either_id(api, 
     data = ROOT / "backend/openedr/data"
     # the agent's pack, vendored unchanged after its own migration (agent contract §29), and the library built on it
     agent_pack = json.loads((data / "agent_default_pack.json").read_text(encoding="utf-8"))
-    assert len(agent_pack["queries"]) == 110
+    assert len(agent_pack["queries"]) == 115
     assert {t for q in agent_pack["queries"] for t in q["mitre"]} <= set(attack.TECHNIQUES)
     library = json.loads((data / "live_discover_library.json").read_text(encoding="utf-8"))
     cited = {t for q in library["queries"] for t in q["mitre"]}

@@ -501,6 +501,10 @@ code {
   text-decoration: underline;
 }
 
+.table td > .btn-link:first-child {
+  margin-left: 0;
+}
+
 .link-button {
   margin-left: 0;
   font-weight: 600;
@@ -849,6 +853,14 @@ input[type='checkbox'] {
 .kv dt {
   color: var(--text-muted);
   font-size: 0.88rem;
+}
+
+/* narrow: the value goes under its label instead of a column a few letters wide */
+@media (max-width: 480px) {
+  .kv-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 .kv dd {

@@ -260,6 +260,49 @@ groups:
           description: The management API is up but openedr_signer_* is missing, so the signer alerts above cannot fire.
           runbook: docs/OPERATIONS.md#runbook-signer-backlog
 
+  # Governança de IA: conectores de identidade (fase 3B) e resposta coordenada (fase 3C).
+  - name: openedr-ai
+    rules:
+      # Computed by every API replica over the whole database: max by (status), not sum. A connector without a
+      # complete read is never counted as healthy (backend/openedr/ai_identity/health.py).
+      - alert: OpenEDRAiConnectorUnhealthy
+        expr: max by (status) (openedr_ai_connectors{job="api",status=~"degraded|no_permission|delayed"}) > 0
+        for: 30m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: "{{ $value | humanize }} AI identity connector(s) {{ $labels.status }}"
+          description: >-
+            The AI identity inventory is not complete: dormancy, orphan and excessive-access findings stay
+            suspended for the sources that were not read, and the identity layer of a coordinated response
+            cannot be confirmed by a re-read.
+          runbook: docs/OPERATIONS.md#runbook-ai-connector-unhealthy
+
+      # Goal of phase 3C: p95 from the central order to the confirmed effect <= 5 s per layer. Orders are rare:
+      # evaluated over 6 h and only with at least 5 confirmed effects.
+      - alert: OpenEDRAiResponseEffectSlow
+        expr: |
+          histogram_quantile(0.95, sum by (layer, le) (rate(openedr_ai_response_effect_seconds_bucket[6h]))) > 5
+          and on (layer) sum by (layer) (increase(openedr_ai_response_effect_seconds_count[6h])) >= 5
+        for: 5m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: "AI coordinated response: p95 to the effect on {{ $labels.layer }} is {{ $value | humanizeDuration }}"
+          description: >-
+            The time from the executed central order to the confirmed effect on the {{ $labels.layer }} layer
+            is over the 5 s goal (p95, 6 h).
+          runbook: docs/OPERATIONS.md#runbook-ai-response
+
+      - alert: OpenEDRAiResponseLayerFailed
+        expr: sum by (layer, state) (increase(openedr_ai_response_layer_results_total{state=~"failed|expired"}[1h])) > 0
+        for: 0m
+        labels: {severity: warning, service: api}
+        annotations:
+          summary: "AI coordinated response: {{ $value | humanize }} {{ $labels.state }} on the {{ $labels.layer }} layer"
+          description: >-
+            A layer of a coordinated response ended without a confirmed effect in the last hour: the order is
+            not globally confirmed and the agent may still be able to act on that layer.
+          runbook: docs/OPERATIONS.md#runbook-ai-response
+
   - name: openedr-audit
     rules:
       # Anchors are logged every OPENEDR_AUDIT_ANCHOR_INTERVAL_S (default 60 s): 3 intervals missed.

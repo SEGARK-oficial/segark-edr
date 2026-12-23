@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end test with the REAL SEGARK agent (see e2e/README.md).
 #
-#   AGENT_IMAGE=openedr/sensor-agentd-e2e:a2ef2de2b359 e2e/run.sh [up|scenario|down]
+#   AGENT_IMAGE=openedr/sensor-agentd-e2e:c238a12fd775 e2e/run.sh [up|scenario|down]
 #
 # up        build images, generate PKI/secrets/keys into $E2E_WORK, start the stack, bootstrap
 #           (single company; E2E_MULTI_TENANT=true for the experimental mode the scenario needs)
@@ -24,7 +24,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROJECT=${E2E_PROJECT:-openedr-e2e}
 WORK=${E2E_WORK:-$ROOT/e2e/.work}
-AGENT_IMAGE=${AGENT_IMAGE:-openedr/sensor-agentd-e2e:a2ef2de2b359}
+AGENT_IMAGE=${AGENT_IMAGE:-openedr/sensor-agentd-e2e:c238a12fd775}
 TAG=${OPENEDR_VERSION:-e2e}
 export OPENEDR_VERSION=$TAG
 AGENT_PORT=${E2E_AGENT_PORT:-19080}
@@ -34,6 +34,8 @@ case "$PROJECT" in openedr-*) ;; *) echo "E2E_PROJECT must start with openedr- (
 
 export COMPOSE_PROJECT_NAME=$PROJECT COMPOSE_ENV_FILES=$WORK/.env
 export COMPOSE_FILE="$ROOT/deploy/docker-compose.yml:$ROOT/e2e/compose.e2e.yml"
+# E2E_DB_TMPFS=1: PostgreSQL and ClickHouse data in tmpfs (e2e/compose.tmpfs.yml; the CI `stack` job sets it).
+if [[ "${E2E_DB_TMPFS:-0}" == 1 ]]; then COMPOSE_FILE+=":$ROOT/e2e/compose.tmpfs.yml"; fi
 export SIGNER_IMAGE="openedr/signer:$TAG"  # the signer Compose runs (built or pulled by `up`)
 dc() { docker compose "$@"; }
 

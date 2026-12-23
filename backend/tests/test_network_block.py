@@ -181,7 +181,8 @@ def test_good_entries(entry):
 
 
 def test_limits_size_and_position_in_the_signing_order():
-    assert SUPPORTED_KINDS[-1] == "network_block"
+    # só o controle de aplicativos (fase 3A, tests/test_ai_governance_delivery.py) vem depois
+    assert SUPPORTED_KINDS[-2:] == ("network_block", "app_control")
     assert KIND_MAX_BYTES["network_block"] == 512 * 1024
     many = _audit(entries=[{"id": f"e{i}", "address": f"10.{i // 256}.{i % 256}.1"} for i in range(4096)])
     assert len(normalise("network_block", many)["entries"]) == 4096

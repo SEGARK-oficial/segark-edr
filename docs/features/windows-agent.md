@@ -223,6 +223,12 @@ an older build, imposes nothing; agentd never sends it and Linux is unchanged):
   `storedKinds`.
 * Console: "Recebida, não imposta neste sistema" instead of "Em sincronia", and "Não imposta" per type.
 
+The exception is the AI conversation capture: an agent that announces `<policy aiConversationPolicy="1">` receives a
+reduced, signed `app_control` with that section only and obeys it. The older Windows agent captures with the default
+(`full`) whatever the organization chose; the console counts those hosts
+(`docs/features/investigacao-conversas-ia.md` §5). `GET /api/devices/{id}/ai` says how a host reports its AI assets in
+`inventory_mode`: `continuous`, `on_demand` (Windows: a live query, no timeline) or null.
+
 ## 6. Not done here
 
 * The setup, the MSI and the cloud agent themselves (agent fronts W1/W3/W4).

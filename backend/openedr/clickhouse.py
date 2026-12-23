@@ -203,6 +203,45 @@ def insert_events(rows: Sequence[Sequence[Any]], token: str, deadline: float | N
             raise
 
 
+def conversations_db() -> str:
+    """O banco do conteúdo das conversas com IA (datalake 0025), separado da telemetria genérica."""
+    return f"{get_settings().clickhouse_database}_conversas"
+
+
+def conversations_table() -> str:
+    return f"{conversations_db()}.ai_conversation_events"
+
+
+def insert_conversations(
+    rows: Sequence[Sequence[Any]], column_names: Sequence[str], token: str, deadline: float | None = None
+) -> None:
+    """Insert durável e idempotente no armazenamento de conteúdo (nunca em ``events``), com o mesmo token de
+    deduplicação por lote e a mesma repetição única de :func:`insert_events`."""
+    settings = {k: v for k, v in feed_insert_settings(token).items() if "materialized_views" not in k}
+    for attempt in (1, 2):
+        try:
+            _insert_client().insert(
+                "ai_conversation_events",
+                rows,
+                column_names=list(column_names),
+                database=conversations_db(),
+                settings=settings,
+            )
+            return
+        except OperationalError as exc:
+            reset_insert_client()
+            late = deadline is not None and (
+                time.monotonic() + INSERT_RETRY_DELAY_S + get_settings().feed_insert_timeout_s > deadline
+            )
+            if attempt == 2 or late:
+                raise
+            logger.warning("conversation insert failed (%s); retrying once", type(exc).__name__)
+            time.sleep(INSERT_RETRY_DELAY_S)
+        except Exception:
+            reset_insert_client()
+            raise
+
+
 def ping() -> None:
     s = get_settings()
     if s.clickhouse_user == reader_login():
@@ -343,8 +382,13 @@ def provision_users(ingest_password: str, reader_master: str, tenant_ids: list[s
         admin.command(f"GRANT INSERT ON {db}.audit_anchor TO {ingest_user()}")
         # The gateway keeps the hunting views' device names current (enroll, status reports): openedr/device_dim.py.
         admin.command(f"GRANT INSERT ON {db}.device_dim TO {ingest_user()}")
+        # Conteúdo das conversas com IA (datalake 0025): banco próprio. O gateway grava e executa a exclusão por titular
+        # e a redução da retenção (openedr/ai_conversations.py); o leitor do tenant lê com a mesma política de linha.
+        conv = conversations_table()
+        admin.command(f"GRANT INSERT, ALTER DELETE, ALTER UPDATE ON {conv} TO {ingest_user()}")
         admin.command(f"CREATE ROLE IF NOT EXISTS {role}")
         admin.command(f"GRANT SELECT ON {db}.* TO {role}")
+        admin.command(f"GRANT SELECT ON {conversations_db()}.* TO {role}")
         provision_hunter_role(admin)
         admin.command(
             # Constraints, not just values: with readonly = 2 the SQL may change settings, so each limit is
@@ -357,6 +401,10 @@ def provision_users(ingest_password: str, reader_master: str, tenant_ids: list[s
         admin.command(f"DROP ROW POLICY IF EXISTS openedr_tenant_scope ON {db}.events")
         admin.command(
             f"CREATE ROW POLICY OR REPLACE openedr_tenant_scope ON {db}.* "
+            f"USING tenant_id = getSetting('{TENANT_SETTING}') TO {role}"
+        )
+        admin.command(
+            f"CREATE ROW POLICY OR REPLACE openedr_tenant_scope ON {conversations_db()}.* "
             f"USING tenant_id = getSetting('{TENANT_SETTING}') TO {role}"
         )
         admin.command(f"DROP USER IF EXISTS {reader_login()}")  # the old shared reader (bypassable)

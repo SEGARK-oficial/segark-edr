@@ -1,0 +1,535 @@
+/* Sessões de IA (pages/ai/ConversationsPage, ConversationSessionPage). Só tokens: o tema escuro vem das mesmas
+   variáveis. Nada aqui depende só da cor: decisão, máscara e perda também estão em palavras. */
+
+.conv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.conv-filters-main,
+.conv-filters-more:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* o recolhido abre abaixo dos principais, com o botão que o abriu parado no mesmo lugar */
+.conv-filters-more {
+  order: 3;
+  flex-basis: 100%;
+}
+
+.conv-filters-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+}
+
+.conv-narrow {
+  display: none;
+}
+
+.conv-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.conv-active .ai-chip {
+  overflow-wrap: anywhere;
+}
+
+/* em tela estreita a lista vem primeiro: todos os filtros ficam atrás do botão */
+@media (max-width: 640px) {
+  .conv-filters:not(.is-open) .conv-filters-main,
+  .conv-filters:not(.is-open) .conv-filters-apply,
+  .conv-wide {
+    display: none;
+  }
+
+  .conv-narrow {
+    display: inline;
+  }
+
+  .conv-filters-main,
+  .conv-filters-more:not([hidden]) {
+    flex-basis: 100%;
+  }
+
+  .conv-filters-end {
+    order: 4;
+  }
+}
+
+.conv-filter {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.conv-filter input,
+.conv-filter select {
+  min-height: 2.25rem;
+  max-width: 100%;
+}
+
+.conv-open {
+  font-weight: var(--fw-semibold);
+}
+
+.conv-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.conv-banner {
+  margin: 0 0 var(--space-3);
+}
+
+.conv-banner:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.conv-restricted {
+  max-width: 72ch;
+}
+
+/* ---------------------------------------------------------------- texto e marcas */
+
+.conv-text {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conv-mask {
+  padding: 0 0.15em;
+  border: 1px dashed var(--warning-border);
+  border-radius: var(--radius-xs);
+  background: var(--warning-soft);
+  color: var(--warning-fg);
+  font-weight: var(--fw-semibold);
+}
+
+.conv-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.conv-note-injection {
+  border-left: 3px solid var(--warning-border);
+}
+
+.conv-note-restricted {
+  border-color: var(--info-border);
+  background: var(--info-soft);
+  color: var(--info-fg);
+}
+
+.conv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+/* ---------------------------------------------------------------- conversa */
+
+.conv-turn + .conv-turn {
+  margin-top: var(--space-4);
+}
+
+.conv-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-nested {
+  margin-left: var(--space-5);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border);
+}
+
+.conv-msg,
+.conv-tool {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: var(--space-3);
+}
+
+.conv-msg-user {
+  border-left: 4px solid var(--primary);
+}
+
+.conv-msg-assistant {
+  border-left: 4px solid var(--success-border);
+}
+
+.conv-msg-system {
+  background: var(--surface-2);
+}
+
+.conv-msg-head {
+  margin-bottom: var(--space-2);
+}
+
+.conv-focus,
+.conv-msg:focus-visible,
+.conv-tool:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.conv-tool-denied {
+  border-color: var(--danger-border);
+}
+
+.conv-tool-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.conv-tool-name {
+  overflow-wrap: anywhere;
+}
+
+.conv-tool-body {
+  margin-top: var(--space-3);
+}
+
+.conv-h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+/* ---------------------------------------------------------------- árvore */
+
+.conv-tree,
+.conv-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-tree ul {
+  margin-left: var(--space-4);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--graph-edge);
+}
+
+.conv-node {
+  padding-top: var(--space-2);
+}
+
+.conv-node-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.conv-node-tool_call > .conv-node-box,
+.conv-node-subagent > .conv-node-box {
+  border-style: dashed;
+}
+
+.conv-node-process > .conv-node-box,
+.conv-node-file > .conv-node-box,
+.conv-node-network > .conv-node-box {
+  background: var(--surface-2);
+}
+
+.conv-node-kind {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.conv-node-label {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.conv-node-detail {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.conv-node-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.conv-gaps {
+  padding-left: var(--space-6);
+}
+
+/* ---------------------------------------------------------------- linha do tempo, risco, busca */
+
+.conv-timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-risk {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-risk-item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.conv-risk-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-search {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 48rem;
+  margin-bottom: var(--space-4);
+}
+
+.conv-search > .btn {
+  justify-self: start;
+}
+
+.conv-hits {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-hit {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.conv-hit-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* ---------------------------------------------------------------- privacidade */
+
+.conv-overrides {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+}
+
+.conv-inline-form,
+.conv-grant-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.conv-grant-form .field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .conv-nested {
+    margin-left: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  .conv-tree ul {
+    margin-left: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  .conv-filter {
+    flex: 1 1 100%;
+  }
+}
+
+/* Selos e botões com texto longo quebram a linha em vez de empurrar a página (320 px). */
+.conv-meta .badge,
+.conv-badges .badge,
+.conv-risk-links .btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.conv-risk-item > * {
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- unificação por turno (fontes e eventos de origem) */
+
+/* O selo das fontes é discreto: texto pequeno, sem cor de estado (não é um sinal, é a procedência). */
+.conv-sources {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.conv-badges .conv-sources {
+  margin-left: 0;
+}
+
+.conv-result-head {
+  margin: 0 0 var(--space-1);
+}
+
+.conv-result-head .conv-sources {
+  margin-left: 0;
+}
+
+.conv-origin {
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+}
+
+.conv-origin > summary {
+  min-height: 2rem;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.conv-origin > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.conv-origin-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-origin-item {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.conv-origin-head {
+  margin: 0 0 var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.conv-origin-item .conv-meta {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.conv-milestones {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conv-tl-milestone .ai-tl-name {
+  font-weight: var(--fw-semibold);
+}
+
+.conv-missing {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius-md);
+  background: var(--info-soft);
+  color: var(--text);
+}
+
+.conv-missing p {
+  margin: 0 0 var(--space-2);
+  max-width: 80ch;
+}
+
+.conv-pivots {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}

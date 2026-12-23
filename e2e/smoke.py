@@ -28,6 +28,36 @@ STATUS = (
     '<policy revApplied="" revAvailable="" lastCheck="0" hasError="false" chunksDownloaded="0" bytesSaved="0" '
     'rollbacks="0" chunkKinds="feature_flags,data_collection"/></cs:computerStatus>'
 )
+# Agent contract: 2xx removes a batch from the queue, 429/503 make the agent send the very same batch again after
+# Retry-After (a slow or busy store answers 503 inside the gateway's time budget, by design: nothing is lost).
+RESEND_STATUSES = (429, 503)
+RESEND_ATTEMPTS = 6
+RESEND_MAX_WAIT_S = 30.0
+
+
+def send_batch(
+    agent: httpx.Client,
+    path: str,
+    body: bytes,
+    headers: dict[str, str],
+    attempts: int = RESEND_ATTEMPTS,
+    sleep=time.sleep,  # type: ignore[no-untyped-def]
+) -> tuple[httpx.Response, list[int]]:
+    """POST one telemetry batch the way the agent does: the same body and batch id again after a 429/503, at most
+    ``attempts`` times (like e2e/load.py). Returns the last answer and every status seen, for the evidence."""
+    statuses: list[int] = []
+    for n in range(1, attempts + 1):
+        r = agent.post(path, content=body, headers=headers)
+        statuses.append(r.status_code)
+        if r.status_code not in RESEND_STATUSES or n == attempts:
+            return r, statuses
+        try:
+            wait = float(r.headers.get("retry-after", "1"))
+        except ValueError:
+            wait = 1.0
+        print(f"  feed answered {r.status_code}, sending the same batch again in {wait:.0f} s", flush=True)
+        sleep(min(max(wait, 0.0), RESEND_MAX_WAIT_S))
+    raise AssertionError("unreachable")
 
 
 def main() -> int:
@@ -120,10 +150,11 @@ def main() -> int:
         },
     ]
     raw = json.dumps({"batchId": 1, "items": items}).encode()
-    feed = agent.post(
+    feed, feed_statuses = send_batch(
+        agent,
         f"/devices/{dev['device_id']}/feeds/scheduled_query",
-        content=zlib.compress(raw),
-        headers={
+        zlib.compress(raw),
+        {
             **bearer,
             "Content-Type": "application/json",
             "Content-Encoding": "deflate",
@@ -136,7 +167,7 @@ def main() -> int:
     check(
         "status and a telemetry batch are accepted (durable 202)",
         status.status_code == 200 and feed.status_code == 202,
-        {"status": status.status_code, "feed": feed.status_code},
+        {"status": status.status_code, "feed": feed.status_code, "feed_attempts": feed_statuses},
     )
     alert = wait_for(lambda: next(iter(admin.get("/api/alerts").json()["items"]), None), 30, 2)
     rows = (

@@ -6,7 +6,7 @@
 useDefault = true
 
 [allowlist]
-description = "Licensing v2 test vectors (keys and tokens derived from public labels) and one false positive."
+description = "Licensing v2 test vectors (keys and tokens derived from public labels) and fictitious values of the tests."
 paths = [
   # signed fixtures and their test keys (backend/tests/test_licensing_v2.py)
   '''(^|/)backend/tests/fixtures/licensing_v2/[^/]+$''',
@@ -19,4 +19,15 @@ regexes = [
   # web/src/auth/mfa.test.tsx: the throwaway passwords the console's change-password test types
   '''^Senha-Antiga-2025$''',
   '''^Outra-Senha-Forte-2026$''',
+  # extensions/navegador-ia/manifest.json: the extension's PUBLIC key (it only fixes the extension id)
+  '''^MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqKxkWfF56rhsEfPljWVfH\+sk9F6TPTBEX9AF3Kc/QCt1XxDZ\+s7\+FXXtPhwl996ek4\+\+e4NjeJKmQ1B8MopEbO8SGd9gDzAs4fb1hiBOg2Fj0n\+wNdlCl8JuL6qsoQ65jSojgaiCCAjJOjxYfQD5SOBLw7yoEybXtsY0GaCVKXtEVjZX0FG9LyWc/UvOvgegD94MSDm3swPHXxscUshXX2VcXOdX1qK1vDRhp7wTnWMhrwsKYxxdw2j1BC7FldwTHdkuTWXoyvuLqDVRHpVsKiv44VmbWf\+/bUHxV3olf2xunMn/5KVdAf19rnjUFRnzd2BSvrTH4l7SH38njemBBQIDAQAB$''',
+  # AI governance tests: fictitious values that only prove the masking (tokens of `sub: ficticio`, never accepted)
+  '''^segredo-ficticio-(123456Q7zP|de-leitura-0001)$''',
+  '''^eyJhbGciOiJub25lIn0\.eyJzdWIiOiJmaWN0aWNpbyJ9\.ZmljdGljaW8$''',
+  '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJmaWN0aWNpbyJ9\.(c2lnbmF0dXJhZmljdGljaWE|ZmFrZWFzc2luYXR1cmFmYWtl)$''',
+  # browser extension proof/tests and scripts/demo/conversas.py: fictitious keys that only have the format
+  '''^AKIAFICTICIO(0000TEST|DEMO0000)$''',
+  '''^-----BEGIN PRIVATE KEY-----\\n(MIIFAKEFAKEFAKE|FICTICIO)\\n-----END PRIVATE KEY-----$''',
+  # web/src/pages/ai/conversationFixtures.ts: sequential-hex ids of the console fixtures
+  '''^(b2c3d4e5f60718293a4b5c6d7e8f90a1|c3d4e5f60718293a4b5c6d7e8f90a1b2|d4e5f60718293a4b5c6d7e8f90a1b2c3)$''',
 ]

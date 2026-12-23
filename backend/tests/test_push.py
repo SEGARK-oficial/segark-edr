@@ -91,7 +91,8 @@ def _signer_notify(owner: Any, payload: str, channel: str = push.WAKE_CHANNEL) -
 
 
 def _enroll(client: httpx.Client, token: str, **extra: Any) -> dict[str, Any]:
-    r = client.post("/enroll", json={"registration_token": token, "hostname": "push-host", **extra})
+    # the 5 s of the client measure the stream; an enrollment on a busy CI host may take longer
+    r = client.post("/enroll", json={"registration_token": token, "hostname": "push-host", **extra}, timeout=30.0)
     assert r.status_code == 200, r.text
     return r.json()
 

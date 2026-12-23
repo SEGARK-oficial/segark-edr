@@ -112,6 +112,29 @@ describe('Painel', () => {
     expect(screen.getByText('Nenhuma detecção no período.')).toBeInTheDocument();
   });
 
+  it('shows the AI work when it was measured, to whoever can open it, and stays the same without it', async () => {
+    const ai = { approvals: 2, containments_to_authorize: 1, agents_high_risk: null };
+    installFetch([...sessionRoutes('analyst'), ...routes(dashboard({ ai }))]);
+    const first = renderApp('/');
+    let shift = await screen.findByRole('region', { name: 'Resumo do turno' });
+    expect(within(shift).getByRole('link', { name: /^2\s*Chamadas de IA retidas/ })).toHaveAttribute('href', '/ai/resposta');
+    expect(within(shift).getByRole('link', { name: /^1\s*Contenções de IA a autorizar/ })).toHaveAttribute('href', '/ai/resposta?tab=contencoes&state=awaiting_approval');
+    // não medido: nem número, nem "em dia"
+    expect(shift).not.toHaveTextContent(/alto risco/i);
+    first.unmount();
+
+    installFetch([...sessionRoutes('viewer'), ...routes(dashboard({ ai }))]);
+    const viewer = renderApp('/');
+    shift = await screen.findByRole('region', { name: 'Resumo do turno' });
+    expect(shift).not.toHaveTextContent('IA retidas');
+    viewer.unmount();
+
+    installFetch([...sessionRoutes('analyst'), ...routes(dashboard({ ai: null }))]);
+    renderApp('/');
+    shift = await screen.findByRole('region', { name: 'Resumo do turno' });
+    expect(shift).not.toHaveTextContent(/de IA/);
+  });
+
   it('a quiet shift says so', async () => {
     installFetch([
       ...sessionRoutes('analyst'),

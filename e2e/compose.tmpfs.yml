@@ -1,0 +1,14 @@
+# Opcional (E2E_DB_TMPFS=1 no e2e/run.sh; o job `stack` do ci.yml liga): os bancos da pilha descartável em tmpfs, como
+# no job backend do ci.yml. No pool self-hosted o disco da VM é dividido com builds Rust e outras pilhas, e o fsync de
+# cada parte esperava por ele: na #208 (runs 50867261600 e 50885146556) o initdb levou 74 s (10 s na main), o migrate
+# 4,5 a 15,7 min (13 s) e cada insert de um lote de duas linhas no ClickHouse passou dos 10 s, com o gateway
+# respondendo 503 por 3 min seguidos. Esta pilha prova funcionalidade, não o disco (o e2e/load.py mede ingestão). O
+# `dr` continua valendo: o backup sai para $E2E_WORK e o restore volta para bancos novos. Fora daqui (o teste de HA
+# para e religa o PostgreSQL) os volumes continuam os do deploy/docker-compose.yml.
+services:
+  postgres:
+    volumes:
+      - {type: tmpfs, target: /var/lib/postgresql/data}
+  clickhouse:
+    volumes:
+      - {type: tmpfs, target: /var/lib/clickhouse}

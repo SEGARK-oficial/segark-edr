@@ -10,7 +10,7 @@ eBPF). Em divergência, vale o agente.
 |---|---|---|---|
 | `network_block` ("Bloqueio de rede") | `network_block` | Windows e Linux | v1 |
 
-- Ordem de assinatura: o último tipo do enum do agente (`… firewall_rules, disk_encryption, network_block`). O
+- Ordem de assinatura: depois de `… firewall_rules, disk_encryption` no enum do agente; só `app_control` (fase 3A) vem depois. O
   assinador ordena pela declaração do enum vendorizado (`signer/vendor`, agente em `b3d3f12`) e revalida o conteúdo
   com `NetworkBlockPolicy::parse`.
 - **Só vai a quem anuncia** `network_block` em `chunkKinds` (`compiler.SUPPORTED_KINDS` + `announced_kinds`). Um tipo

@@ -283,12 +283,14 @@ def test_risky_changes_are_relative_to_the_reference():
 
 def test_default_pack_is_the_agents_and_every_query_passes_the_sql_mirror():
     queries = pack.default_pack()["queries"]
-    assert len(queries) == 110 and len(pack.pack_queries()) == 110
+    assert len(queries) == 115 and len(pack.pack_queries()) == 115
     for q in queries:
         for sql in [q["sql"], *q["discovery"]]:
             pack.check_read_only_sql(sql)
         assert set(q["tables"]) - {"json_each"} <= pack.AGENT_TABLES
-    assert len(pack.AGENT_TABLES) == 78
+    # 89 do agente em f8f8f0e + exec_trust_learned (fase 4B, contrato confianca-exec.md §4.3) + ai_network_attribution
+    # (fase 4A, contrato navegador-rede-dados.md §8)
+    assert len(pack.AGENT_TABLES) == 91
 
 
 def test_the_pack_table_list_is_the_live_query_catalog():
@@ -300,7 +302,13 @@ def test_the_pack_table_list_is_the_live_query_catalog():
     catalog = json.loads(SCHEMA_FILE.read_text())
     names = {t["name"] for t in catalog["tables"]}
     assert names == pack.AGENT_TABLES
-    assert catalog["agent_commit"] == "757f207c"  # agent fix/resposta-remota: processes.start_ticks
+    # phase 3A (ai_tool_calls, ai_governance_status, ai_governance_coverage), phase 4A (ai_network_attribution), phase
+    # 4B (exec_trust_learned) and phase 5 (columns of ai_model_files, ai_assets, ai_asset_changes and ai_tool_calls):
+    # agent branch feat/governanca-ia-conversas at c0c0287 (the conversations, #277, on top of the joint check of #273,
+    # #275, #274 and the 2W #276; not merged yet). Regenerate (scripts/live_discover/gen_tables.py --commit) with the
+    # commit of the agent's main once it is merged.
+    assert catalog["agent_commit"] == "c0c0287"
+    assert {"applications", "app_executions", "ai_assets", "ai_inventory_health", "ai_asset_changes"} <= names
     assert {"python_packages", "npm_packages", "vscode_extensions", "docker_containers", "docker_images"} <= names
 
 
@@ -360,11 +368,11 @@ def test_telemetry_pack_respects_the_agents_limits():
     built = pack.build_telemetry_pack(sq, "src")
     pack.validate_pack_file(built)
     by_name = {q["name"]: q for q in built["queries"]}
-    assert len(by_name) == 111 and by_name["net_arp_neighbors"]["enabled"] is False
+    assert len(by_name) == 116 and by_name["net_arp_neighbors"]["enabled"] is False
     assert by_name["net_arp_neighbors"]["interval"] == 7200
     assert by_name["q1"]["pack"] == "custom" and by_name["q1"]["id"] == "custom/q1" and by_name["q1"]["snapshot"]
     assert pack.build_telemetry_pack({**sq, "mode": "agent_default"}, "src") is None
-    too_many = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(147)]}
+    too_many = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(142)]}
     with pytest.raises(ValueError, match="at most 256"):
         pack.validate_scheduled_queries(too_many)
     disabled = {n: {"enabled": False} for n in list(pack.pack_queries())[:2]}
@@ -388,7 +396,7 @@ def test_the_agents_renamed_queries_map_to_the_current_pack():
     queries = pack.default_pack()["queries"]
     by_id = {q["id"]: q for q in queries}
     names = {q["name"] for q in queries}
-    assert len(queries) == 110 and all(q["id"] == f"linux/{q['name']}" for q in queries)
+    assert len(queries) == 115 and all(q["id"] == f"linux/{q['name']}" for q in queries)
     assert len(pack.LEGACY_QUERY_IDS) == len(pack.LEGACY_QUERY_NAMES) == 14
     assert sum(old.startswith("schedule/") for old in pack.LEGACY_QUERY_IDS) == 9
     assert set(pack.LEGACY_QUERY_IDS.values()) <= set(by_id)
@@ -452,11 +460,11 @@ def test_windows_default_pack_is_the_agents_and_disjoint_from_the_linux_one():
             with pytest.raises(ValueError, match="no such table"):
                 pack.check_read_only_sql(q["sql"])
     tables = json.loads(pack.WINDOWS_TABLES_PATH.read_text())
-    assert {t["name"] for t in tables["tables"]} == pack.WINDOWS_TABLES and len(pack.WINDOWS_TABLES) == 13
+    assert {t["name"] for t in tables["tables"]} == pack.WINDOWS_TABLES and len(pack.WINDOWS_TABLES) == 17
     assert pack.WINDOWS_TABLES.isdisjoint(pack.TABLE_FUNCTIONS)
     # The Linux pack and its mirror are untouched.
     assert pack.default_pack() == pack.default_pack("linux")
-    assert len(pack.default_pack()["queries"]) == 110
+    assert len(pack.default_pack()["queries"]) == 115
 
 
 def test_sql_mirror_is_per_os():
@@ -505,7 +513,7 @@ def test_telemetry_pack_is_built_per_os_and_never_mixes_them():
     assert linux == pack.build_telemetry_pack(linux_only, "src")
     assert linux == pack.build_telemetry_pack(linux_only, "src", "linux")
     by_name = {q["name"]: q for q in linux["queries"]}
-    assert len(by_name) == 111 and not any(n.startswith("windows_") or n == "w1" for n in by_name)
+    assert len(by_name) == 116 and not any(n.startswith("windows_") or n == "w1" for n in by_name)
     assert {q["platform"] for q in linux["queries"]} <= {"linux", "all"}
     assert by_name["q1"]["platform"] == "linux" and "w1" not in by_name
     windows = pack.build_telemetry_pack(sq, "src", "windows")
@@ -529,9 +537,10 @@ def test_telemetry_pack_is_built_per_os_and_never_mixes_them():
     ]
     for os_name in ("linux", "windows"):
         assert pack.build_telemetry_pack({**sq, "mode": "agent_default"}, "src", os_name) is None
-    # The 256 limit is the agent's, per OS: 110 Linux + 146 Linux customs is the Linux maximum, whatever runs on
-    # Windows; 12 + 245 Windows customs is over the Windows one.
-    per_os = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(146)]}
+    # The 256 limit is the agent's, per OS: 115 Linux + 141 Linux customs is the Linux maximum, whatever runs on
+    # Windows; 12 + 245 Windows customs is over the Windows one. (Counted with every gated query: an agent without
+    # the AI governance tables runs fewer, never more.)
+    per_os = {"mode": "custom", "overrides": {}, "custom": [_custom(f"c{i}") for i in range(141)]}
     per_os["custom"] += [_win_custom(f"w{i}") for i in range(244)]
     assert len(pack.validate_scheduled_queries(per_os)) == 256
     assert len(pack.validate_scheduled_queries(per_os, "windows")) == 256
@@ -738,7 +747,7 @@ def test_policy_types_catalog_and_target_options(api, org):
     meta = api.get("/api/policy-types", headers=auth(org["viewer"])).json()
     assert [t["type"] for t in meta["types"]] == list(T.TYPE_ORDER)
     catalog = api.get("/api/policy-types/scheduled-queries", headers=auth(org["viewer"])).json()
-    assert len(catalog["queries"]) == 110 and catalog["max_queries"] == 256 and catalog["min_interval"] == 5
+    assert len(catalog["queries"]) == 115 and catalog["max_queries"] == 256 and catalog["min_interval"] == 5
     assert {q["platform"] for q in catalog["queries"]} == {"linux"}
     assert [q["name"] for q in catalog["windows_queries"]] == list(pack.pack_queries("windows"))
     assert {q["platform"] for q in catalog["windows_queries"]} == {"windows"}
@@ -1629,8 +1638,10 @@ def test_each_os_receives_only_its_own_telemetry_pack(api, gw, org):
     assert {q["platform"] for q in win["queries"]} == {"windows"}
     assert next(q for q in win["queries"] if q["name"] == "windows_services")["interval"] == 120
     lin = _chunk(org["db"], "telemetry_pack")
-    assert lin == pack.build_telemetry_pack(queries, source, "linux", pack.LEGACY_FORMAT)
-    assert {q["name"] for q in lin["queries"]} == set(pack.pack_queries()) | {"lin_q"}
+    # an agent that announces neither aiInstanceContainment nor aiGovernance: no query on the AI governance tables
+    assert lin == pack.build_telemetry_pack(queries, source, "linux", pack.LEGACY_FORMAT, frozenset())
+    gated = {n for n, q in pack.pack_queries().items() if pack.query_gates(q)}
+    assert len(gated) == 5 and {q["name"] for q in lin["queries"]} == (set(pack.pack_queries()) - gated) | {"lin_q"}
     assert not any(q["platform"] == "windows" or q["name"].startswith("windows_") for q in lin["queries"])
     assert _effective(api, org["viewer"], org["web"])["data_collection"]["chunks"] == [
         "feature_flags",

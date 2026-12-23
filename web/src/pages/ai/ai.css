@@ -1,0 +1,1676 @@
+/* Governança de IA (pages/ai): the fleet page, the containment order and the host tab. Tokens only: the dark theme
+   comes from the same variables. */
+
+.ai-page .ftiles {
+  margin-bottom: var(--space-3);
+}
+
+.ai-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.ai-toolbar .search-input {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.ai-check,
+.ai-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+}
+
+.ai-inline-field select {
+  min-height: 2.25rem;
+}
+
+.ai-summary {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.ai-lead {
+  max-width: 72ch;
+  color: var(--text-muted);
+}
+
+.ai-card-pad {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.ai-path {
+  max-width: 42ch;
+  overflow-wrap: anywhere;
+}
+
+.ai-asset-open {
+  margin-left: 0;
+  font-weight: var(--fw-semibold);
+  text-align: start;
+  min-height: 1.5rem;
+}
+
+/* An incomplete source: a warning in words and an icon, never only a colour. */
+.ai-source-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+  color: var(--warning-fg);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+.ai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+
+.ai-chip .btn-icon {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+
+/* ---------------------------------------------------------------- timeline of changes */
+
+.ai-timeline {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+
+.ai-tl-item {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ai-tl-mark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+.ai-tl-added .ai-tl-mark {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success-fg);
+}
+
+.ai-tl-removed .ai-tl-mark {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-fg);
+}
+
+.ai-tl-changed .ai-tl-mark {
+  border-color: var(--info-border);
+  background: var(--info-soft);
+  color: var(--info-fg);
+}
+
+.ai-tl-name {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- the containment order */
+
+.ai-title-target {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+  font-weight: var(--fw-regular);
+}
+
+.ai-stepper ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.ai-step {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-top-width: 3px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-height: 4.25rem;
+}
+
+.ai-step-mark {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.ai-step-label {
+  font-weight: var(--fw-semibold);
+}
+
+.ai-step-note {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.ai-step.is-done {
+  border-top-color: var(--success-border);
+}
+
+.ai-step.is-done .ai-step-mark {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+  color: var(--success-fg);
+}
+
+.ai-step.is-current {
+  border-color: var(--primary);
+  border-top-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.ai-step.is-current .ai-step-mark {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-strong);
+}
+
+.ai-step.is-failed {
+  border-color: var(--danger-border);
+  border-top-color: var(--danger);
+}
+
+.ai-step.is-failed .ai-step-mark {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger-fg);
+}
+
+.ai-step.is-idle,
+.ai-step.is-todo {
+  background: var(--surface-2);
+}
+
+/* The one next step: what happens now, and the action that moves the order. */
+.ai-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--info-border);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--info-soft);
+  color: var(--text);
+}
+
+.ai-next-text {
+  flex: 1 1 28rem;
+  max-width: 80ch;
+}
+
+.ai-next-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+}
+
+.ai-next-error {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.ai-next-success {
+  border-color: var(--success-border);
+  background: var(--success-soft);
+}
+
+.ai-confirm-target {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  list-style: none;
+}
+
+.ai-order-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.ai-plan-app {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  font-weight: var(--fw-semibold);
+}
+
+.ai-proc {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ai-proc-branch {
+  color: var(--text-muted);
+}
+
+.ai-proc-name {
+  font-family: var(--mono);
+}
+
+.ai-proc-root {
+  margin-left: var(--space-1);
+  padding: 0 0.35rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.ai-exe {
+  max-width: 28ch;
+  overflow-wrap: anywhere;
+}
+
+.ai-result {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ai-result-ok {
+  color: var(--success-fg);
+}
+
+.ai-result-bad {
+  color: var(--danger-fg);
+}
+
+.ai-guard-list {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.1rem;
+}
+
+.ai-guard-list li + li {
+  margin-top: var(--space-1);
+}
+
+.ai-guard-title {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+.ai-trail {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.ai-trail-detail {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.ai-trail li + li {
+  margin-top: var(--space-1);
+}
+
+.ai-order-link {
+  display: inline-flex;
+  min-height: 1.5rem;
+  align-items: center;
+}
+
+/* ---------------------------------------------------------------- the instance in the investigation */
+
+.ai-obs-instance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.ai-lineage {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.ai-lineage figcaption {
+  margin-bottom: var(--space-3);
+  font-weight: var(--fw-semibold);
+}
+
+/* The path, read top to bottom: a rail with one dot per node; the relation that leads into a node sits above it. */
+.ai-lin {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 var(--space-5);
+  list-style: none;
+}
+
+.ai-lin::before {
+  content: '';
+  position: absolute;
+  top: 0.6rem;
+  bottom: 0.6rem;
+  left: 0.45rem;
+  border-left: 2px solid var(--graph-edge));
+}
+
+.ai-lin-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--space-3);
+}
+
+.ai-lin-node:last-child {
+  padding-bottom: 0;
+}
+
+.ai-lin-node::before {
+  content: '';
+  position: absolute;
+  top: 0.35rem;
+  left: calc(-1 * var(--space-5) + 0.15rem);
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--graph-edge));
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.ai-lin-node:has(.ai-lin-edge)::before {
+  top: calc(0.35rem + 1.25rem);
+}
+
+.ai-lin-root::before {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.ai-lin-detection::before {
+  border-color: var(--warning-border);
+  background: var(--warning-border);
+}
+
+/* The relation into this node, in words (its source and confidence are in the legend). */
+.ai-lin-edge {
+  margin-bottom: 2px;
+  font-size: var(--fs-xs);
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.ai-lin-kind {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.ai-lin-title {
+  font-weight: var(--fw-semibold);
+}
+
+.ai-lin-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.ai-lin-legend {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
+.ai-lin-legend dt {
+  display: inline;
+  font-style: italic;
+  font-weight: var(--fw-semibold);
+}
+
+.ai-lin-legend dt::after {
+  content: ': ';
+}
+
+.ai-lin-legend dd {
+  display: inline;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1000px) {
+  .ai-order-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-stepper ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-step {
+    min-height: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- identities and connectors (fase 3B) */
+
+.aiid-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: var(--fw-medium);
+}
+
+.aiid-ok {
+  color: var(--success-fg);
+}
+
+.aiid-warn,
+.aiid-warn-text {
+  color: var(--warning-fg);
+}
+
+.aiid-bad {
+  color: var(--danger-fg);
+}
+
+.aiid-neutral {
+  color: var(--text-muted);
+}
+
+.aiid-behind {
+  display: block;
+  margin-bottom: var(--space-3);
+}
+
+.aiid-behind p,
+.aiid-behind ul {
+  margin: 0 0 var(--space-2);
+}
+
+.aiid-behind ul {
+  padding-left: 1.1rem;
+}
+
+.aiid-name {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.aiid-states,
+.aiid-owners {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aiid-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.aiid-state-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.aiid-state-quiet {
+  color: var(--text);
+}
+
+.aiid-state-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.aiid-risk {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.aiid-risk-conf {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.aiid-nosource {
+  display: inline-flex;
+  flex-direction: column;
+  color: var(--warning-fg);
+}
+
+.aiid-nosource .cell-sub {
+  color: var(--text-muted);
+}
+
+.aiid-conn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.aiid-conn-health-title {
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-reasons {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.1rem;
+}
+
+.aiid-reasons li + li {
+  margin-top: 0.15rem;
+}
+
+.aiid-error-line {
+  margin: 0;
+  color: var(--danger-fg);
+  overflow-wrap: anywhere;
+}
+
+.aiid-caption {
+  caption-side: top;
+  padding-bottom: var(--space-1);
+  text-align: start;
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-h3 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-cred p {
+  margin: 0 0 var(--space-2);
+}
+
+.aiid-cred .inline-form .field {
+  flex: 1 1 16rem;
+}
+
+.aiid-details summary {
+  cursor: pointer;
+  min-height: 1.5rem;
+  color: var(--primary);
+  font-weight: var(--fw-medium);
+}
+
+.aiid-details[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.aiid-outcome p,
+.aiid-outcome ul {
+  margin: 0 0 var(--space-1);
+}
+
+.aiid-outcome ul {
+  padding-left: 1.1rem;
+}
+
+.aiid-new {
+  padding: var(--space-3) var(--space-4);
+}
+
+.aiid-new h2:focus {
+  outline-offset: 2px;
+}
+
+.aiid-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}
+
+.aiid-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.aiid-fieldset legend {
+  padding: 0 var(--space-2) 0 0;
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-spec-box {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.aiid-spec .kv {
+  margin-bottom: var(--space-2);
+}
+
+/* the detail */
+
+.aiid-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.aiid-pending {
+  display: block;
+  margin-bottom: var(--space-4);
+}
+
+.aiid-pending-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-md, 1rem);
+}
+
+.aiid-pending p,
+.aiid-pending ul {
+  margin: 0 0 var(--space-1);
+}
+
+.aiid-pending ul {
+  padding-left: 1.1rem;
+}
+
+.aiid-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.aiid-state-list,
+.aiid-grants,
+.aiid-paths {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aiid-state-item,
+.aiid-grants > li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+
+.aiid-state-item:first-child,
+.aiid-grants > li:first-child {
+  padding-top: 0;
+}
+
+.aiid-state-item:last-child,
+.aiid-grants > li:last-child {
+  border-bottom: 0;
+}
+
+.aiid-state-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.aiid-state-name {
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-ev-line {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.aiid-evidence {
+  overflow-wrap: anywhere;
+}
+
+.aiid-excess {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.aiid-risk-line {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-lg, 1.125rem);
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-factors {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.aiid-factors li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--space-1);
+  padding: 0.15rem 0;
+}
+
+.aiid-points {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
+  text-align: end;
+}
+
+.aiid-relations {
+  display: flex;
+  flex-direction: column;
+}
+
+.aiid-relation {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.aiid-relation:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.aiid-relation > .aiid-h3 {
+  margin-top: 0;
+  font-size: var(--fs-md, 1rem);
+}
+
+.aiid-rel-q {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.aiid-context {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--border-strong);
+}
+
+.aiid-context-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.aiid-context-head h4 {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-context-sub {
+  margin: 0.15rem 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.aiid-paths > li {
+  padding: var(--space-2) 0;
+}
+
+.aiid-path-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.aiid-pstatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.aiid-path-reach {
+  color: var(--text);
+}
+
+.aiid-path-cond {
+  color: var(--info-fg);
+}
+
+.aiid-conditions {
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.aiid-cond {
+  display: block;
+  padding: 0.1rem 0;
+  overflow-wrap: anywhere;
+}
+
+.aiid-cond-satisfied svg {
+  color: var(--success-fg);
+}
+
+.aiid-cond-unsatisfied svg,
+.aiid-cond-unsatisfied .aiid-cond-label {
+  color: var(--danger-fg);
+}
+
+.aiid-cond-unknown svg,
+.aiid-cond-unknown .aiid-cond-label {
+  color: var(--warning-fg);
+}
+
+/* the grant path: agent → identity → grant → resource and permission, wrapping on narrow screens */
+.aiid-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2);
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}
+
+.aiid-step {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aiid-step-arrow {
+  color: var(--text-muted);
+}
+
+.aiid-step-kind {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-muted);
+}
+
+.aiid-step-text {
+  font-weight: var(--fw-medium);
+}
+
+.aiid-step-sub {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.aiid-absence {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  font-weight: var(--fw-semibold);
+}
+
+.aiid-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.aiid-form {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.aiid-form .aiid-h3 {
+  margin-top: 0;
+}
+
+@media (max-width: 1000px) {
+  .aiid-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the connector's actions wrap under its title on narrow screens */
+.aiid-conn-card .card-actions {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- governança ativa (fase 3A) */
+
+.ai-inbox {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ai-inbox-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.ai-call {
+  padding: var(--space-4);
+}
+.ai-call + .ai-call {
+  border-top: 1px solid var(--border);
+}
+.ai-call > article {
+  display: grid;
+  gap: var(--space-3);
+}
+.ai-call > article > p {
+  margin: 0;
+}
+.ai-call-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.ai-call-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.ai-call-heading h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.ai-call-name {
+  font-weight: var(--fw-bold);
+}
+.ai-call-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.ai-call-deadline.is-soon {
+  color: var(--danger-fg);
+}
+.ai-call-deadline.is-over {
+  color: var(--text-muted);
+}
+/* the same columns in every call, so that several can be compared down the page */
+.ai-call-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.ai-call-facts dt {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+.ai-call-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ai-call-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ai-call-actions p {
+  margin: 0;
+}
+.modal .ai-call-facts {
+  margin-bottom: var(--space-3);
+}
+.ai-tech code {
+  display: inline;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ai-tool {
+  overflow-wrap: anywhere;
+}
+.ai-lock-form {
+  max-width: 48rem;
+}
+.ai-lock-form,
+.ai-sim-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.ai-sim-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+.ai-sim-result {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+/* ----------------------------------------------------------------------------- resposta coordenada (fase 3C) */
+
+.ai-section-title {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+  font-weight: var(--fw-semibold);
+}
+.ai-layers {
+  margin-bottom: var(--space-4);
+}
+/* three layers side by side on wide screens, stacked on narrow ones; same height per row */
+.ai-layer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-3);
+  align-items: stretch;
+}
+.ai-layer-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* the state of the layer marks the card's edge (the badge carries the text: colour is never alone) */
+.ai-layer {
+  border-top: 3px solid var(--border);
+}
+.ai-layer.is-confirmed {
+  border-top-color: var(--success-border);
+}
+.ai-layer.is-partial,
+.ai-layer.is-expired {
+  border-top-color: var(--warning-border);
+}
+.ai-layer.is-failed {
+  border-top-color: var(--danger-border);
+}
+.ai-layer.is-pending {
+  border-top-color: var(--info-border);
+}
+.ai-layer.is-unsupported {
+  background: var(--surface-2);
+}
+.ai-layer-section {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.ai-layer-section .ai-guard-title:first-child {
+  margin-top: 0;
+}
+.ai-global-proof {
+  margin: 0 0 var(--space-3);
+  max-width: 90ch;
+}
+.ai-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ai-ack {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  flex: 1 1 100%;
+  max-width: 80ch;
+}
+.ai-ack input,
+.ai-check input {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+.ai-check {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-weight: var(--fw-semibold);
+}
+.ai-layer-choice + .ai-layer-choice {
+  margin-top: var(--space-3);
+}
+.ai-layer-choice > :not(legend) {
+  margin-top: var(--space-2);
+}
+.ai-layer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-response-form {
+  max-width: 64rem;
+}
+
+/* Confiança no exec (fase 4B, ExecTrustPage): a linha da política vigente, o diff da proposta e o pedido de exceção. */
+
+.et-policy-line {
+  margin: 0 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.et-policy-line p {
+  margin: 0 0 var(--space-1);
+  max-width: 110ch;
+}
+
+.et-diff-facts {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.et-propose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.et-propose p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.et-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.et-wide {
+  grid-column: 1 / -1;
+}
+
+.et-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.et-form-actions p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- cadeia de suprimentos (fase 5) */
+
+.ai-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-signals li {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.ai-hash {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ai-plain-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.ai-plain-list li + li {
+  margin-top: 0.2rem;
+}
+
+.ai-assess-list,
+.ai-exc-list,
+.ai-frameworks,
+.ai-refs {
+  padding-left: 0;
+  list-style: none;
+}
+
+.ai-exc-list li + li {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.ai-panel-section {
+  margin-top: var(--space-4);
+}
+
+.ai-ref-fw {
+  font-weight: var(--fw-semibold);
+}
+
+.ai-check-hint {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-regular);
+}
+
+.ai-bom-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.ai-decision-fieldset {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ai-disclaimer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+/* Os cinco destinos da governança de IA: um nível acima das abas, por isso com outra forma (faixa preenchida). */
+.ai-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: var(--space-4);
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.ai-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--control-h) - 4px);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+}
+
+.ai-nav a:hover {
+  color: var(--text);
+}
+
+.ai-nav a[aria-current] {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.ai-views {
+  margin-bottom: var(--space-3);
+}
+
+/* Visão geral: a fila (o número, o que é e por quê), os motivos do risco e as três listas de fatos. */
+.ai-overview {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ai-overview > *,
+.ai-facts-row > * {
+  min-width: 0;
+  margin: 0;
+}
+
+.ai-queue {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-queue li + li {
+  border-top: 1px solid var(--border);
+}
+
+.ai-queue a {
+  display: grid;
+  grid-template-columns: minmax(1.5rem, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--health-warning);
+  color: inherit;
+  text-decoration: none;
+}
+
+.ai-queue a.is-urgent {
+  border-left-color: var(--danger);
+}
+
+.ai-queue a:hover {
+  background: var(--hover-tint);
+}
+
+.ai-queue a:hover strong {
+  text-decoration: underline;
+}
+
+.ai-queue a:focus-visible {
+  outline-offset: -2px;
+}
+
+.ai-queue-value {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ai-queue-text > span {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.ai-queue-clear {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.ai-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* cada motivo é um alvo de 24 px, mesmo com vários empilhados */
+.ai-reasons a {
+  display: inline-block;
+  line-height: 1.5rem;
+}
+
+.ai-facts-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+
+.ai-facts {
+  margin: 0;
+}
+
+.ai-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.ai-facts dd {
+  flex: none;
+  margin: 0;
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-facts dd a {
+  display: inline-block;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  text-align: right;
+}
+
+.ai-facts .tone-danger a {
+  color: var(--danger);
+}
+
+.ai-facts .tone-warning a {
+  color: var(--warning-fg);
+}
+
+.ai-start {
+  max-width: 64ch;
+  text-align: left;
+  padding-left: 1.25rem;
+}
+
+.ai-start li + li {
+  margin-top: var(--space-2);
+}
+
+/* Regras de ferramenta: o editor largo com a simulação ao lado, para testar enquanto se edita. */
+.ai-policy-grid {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.ai-policy-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .ai-policy-grid {
+    grid-template-columns: minmax(0, 1.7fr) minmax(20rem, 1fr);
+  }
+}
+
+.ai-policy-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ai-policy-unknown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ai-policy-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  max-width: 36rem;
+}
+
+.ai-policy-pairs .field-hint {
+  grid-column: 1 / -1;
+}
+
+.ai-policy-unknown legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.ai-policy-unknown label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+}
+
+.ai-policy-unknown .ai-policy-check {
+  display: flex;
+  align-items: center;
+}
+
+.ai-policy-unknown .field-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.ai-policy-warnings {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-rules {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.ai-rule {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ai-rule-text {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-rule-fields {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+/* the longest option ("Dois, pessoas diferentes") fits whole */
+.ai-rule-fields .ai-sim-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}
+
+.ai-policy-changes {
+  margin: var(--space-4) 0 var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.ai-policy-actions {
+  margin-top: var(--space-4);
+}
+
+.ai-toolbar .ai-check {
+  align-items: center;
+  font-weight: var(--fw-regular);
+}
+
+.ai-agents td:first-child,
+.ai-agents td .muted {
+  white-space: nowrap;
+}

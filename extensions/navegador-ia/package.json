@@ -1,0 +1,11 @@
+{
+  "name": "openedr-navegador-ia",
+  "private": true,
+  "description": "Extensão gerenciada do OpenEDR para navegador e dados (fase 4A). Sem dependências em runtime.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test testes/*.test.js",
+    "build:lab": "node scripts/build-lab.mjs",
+    "prova": "sh prova/run.sh"
+  }
+}

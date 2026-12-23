@@ -6,6 +6,79 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
+**Upgrade the platform before the agents.** Agents newer than `3.4.0-dev.1042` may send `signals` in the conversation
+events; a platform older than this one refuses events with a field it does not know, and they are lost. Do not go back
+to 1.6.0 once those agents are in the field. The upgrade runs the migrations 0079 to 0086 (PostgreSQL) and the data lake
+ones; take the backup of `docs/OPERATIONS.md` ("Upgrade") first.
+
+### Added
+
+- **AI governance.** What AI runs on the hosts, what was asked and answered, which tools it called, and what may run:
+  - application control and tool rules in one signed policy, with the delivery state of each host
+    (`docs/features/governanca-ativa-ia.md`);
+  - AI conversations of coding agents and browser apps, with secrets masked, content behind its own permission and
+    audited access (`docs/features/investigacao-conversas-ia.md`);
+  - held calls for approval, a per-host lock and the containment of an AI instance;
+  - coordinated response across the gateway, the endpoint and the identity, with two approvers
+    (`docs/features/resposta-coordenada-ia.md`);
+  - non-human identities and SaaS agents, read only (`docs/features/identidade-agentes-ia.md`), and the AI supply chain
+    with an AI-BOM export (`docs/features/cadeia-suprimentos-ia.md`).
+- The tool policy form installs the Claude Code and Codex hooks (Linux) and sets what happens when the decision service of
+  the host stops. It warns when the document contradicts the mode.
+- Browser extension 0.6.0: 38 AI web apps (11 before), including the new address of Microsoft Copilot. Browsers with the
+  extension installed by hand ask for the new permissions; managed installs do not.
+- The console and the API name the conversation clients Gemini CLI, Qwen Code, Copilot, Cline, Roo Code and Continue. The
+  agent that reads them comes in a later agent release.
+- AI governance overview: `GET /api/ai/overview` (what waits for a person, agents by risk with the reasons, coverage and
+  changes; every number is the `total` of the list it opens, and `null` means "not measured") and
+  `GET /api/ai/overview/hosts`. `GET /api/dashboard` gains `ai`. See `docs/features/visao-geral-ia.md`.
+- `GET /api/ai/containments?state=` and `GET /api/ai/response-orders?open=true`, with the `total` of the filtered set.
+- AI inventory: `GET /api/ai/assets` filters, sorts, counts and pages in the data lake (`sort`, `order`, `limit`,
+  `offset`, `client`), with no ceiling on the number of assets; `GET /api/ai/changes` accepts `risk`.
+- Held AI tool calls point to the conversation that asked for them (`conversation`), never to the argument values.
+- AI conversations: `signals` from the agent (possible instruction injection in a tool result) become the
+  `injection_signals` risk; the session list returns `total` and `counts`.
+- Windows agents that announce `aiConversationPolicy="1"` receive the conversation capture policy (a reduced, signed
+  `app_control`), and `GET /api/ai/conversations/capture` says on how many hosts the choice really applies.
+- Containment of an AI instance follows what the agent announces, so Windows hosts are accepted; the lock, the hooks and
+  the gateway are still Linux only.
+
+### Changed
+
+- The AI pages are now five destinations (overview, inventory, sessions, approvals and response, policies and coverage),
+  with a form editor for the tool policy. The previous URLs keep working.
+- Approving a `destructive` AI tool call requires a note (422 `note_required`), from each approver.
+- The policy simulator reads command lines and paths like the agent (`ls; rm x` matches a rule for `rm `).
+
+### Fixed
+
+- The starter tool policy no longer denies high-risk calls in audit mode while the decision service is down.
+- A valid JSON of the wrong shape shows what is wrong instead of taking the policy editor down.
+- The platform's second mask now reaches the values inside JSON tool arguments (passwords in `export`, `DB_SENHA=`,
+  `mysql -p`…). Events stored before are not rewritten: see §9 of `docs/features/investigacao-conversas-ia.md`.
+- The AI governance coverage ignored the full state the agent sends after an install or a restart.
+- `event_id` of a conversation event came out as the text of a Python bytes object.
+- A containment receipt whose process list was cut no longer reads as confirmed.
+- Queries: the error line reported by a run is no longer replaced by "SQL válido" when the background check of the same
+  SQL answers later.
+- The approval inbox counts deadlines on the server clock (`now`) and, when the list is cut, keeps the calls that expire
+  first.
+
+### Known limits
+
+- The AI behavioral rules only observe. Approvals, locks and hooks are Linux only, and hooks are off by default.
+- Possible prompt injection is flagged, not blocked.
+
+### Agent
+
+Agent `3.4.0-dev.1042` (`c238a12`) is the recommended agent and the one the e2e runs. Since `3.3.0-dev.995`:
+
+- Application control and AI governance on Linux; inventory, conversations and containment of AI instances on Windows.
+- Fewer false alerts at boot: the behavioral engine waits for the first self-protection decision.
+- The rule catalog follows the agent update.
+
 ## [1.6.0] - 2026-12-19
 
 ### Changed

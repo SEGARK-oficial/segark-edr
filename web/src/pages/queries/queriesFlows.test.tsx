@@ -250,6 +250,20 @@ describe('Consultas: execução, erros e limites', () => {
     expect(await screen.findByRole('tab', { name: 'SQL', selected: true }, SLOW)).toBeInTheDocument();
   });
 
+  it('keeps the error of the run when the background check of the same SQL would answer later', async () => {
+    const { mock } = await runIt([
+      ['POST', '/api/hunt/runs', () => json(422, { error: { code: 'sql_invalid', message: 'tabela crua', detail: { line: 1, column: 20, token: 'process' } } })],
+    ]);
+    expect(await screen.findByText(/Linha 1, coluna 20: tabela crua/)).toBeInTheDocument();
+    const checks = () => mock.calls.filter((c) => c.url.includes('/api/hunt/validate')).length;
+    const before = checks();
+    // além dos 500 ms da validação automática
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(checks()).toBe(before);
+    expect(screen.getByText(/Linha 1, coluna 20: tabela crua/)).toBeInTheDocument();
+    expect(screen.queryByText(/SQL válido/)).toBeNull();
+  });
+
   it('says in Portuguese what 429 and a failed run mean, with the server text folded away', async () => {
     const { user } = await runIt([['POST', '/api/hunt/runs', () => apiError(429, 'too_many_runs')]]);
     expect(await screen.findByText(/3 execuções em andamento/)).toBeInTheDocument();
