@@ -16,6 +16,8 @@ import {
   FX_HOSTS,
   FX_POLICY,
   FX_SIMULATION,
+  FX_SUMMARY,
+  fromNow,
   fxApproval,
   fxCalls,
   fxLock,
@@ -266,6 +268,8 @@ function govRoutes(state: { decided: boolean }): Record<string, Handler> {
     'GET /api/ai/governance/locks': () => ({ items: [fxLock(), fxLock({ id: 'l-2', state: 'lock_failed', scope: 'host', target: null, can_request_unlock: false })], total: 2, limit: 25, offset: 0 }),
     'GET /api/ai/governance/policy': () => FX_POLICY,
     'POST /api/ai/governance/simulate': () => FX_SIMULATION,
+    'GET /api/ai/governance/changed-tools': () => ({ available: true, items: [], total: 0 }),
+    'GET /api/ai/governance/auto-locks': () => ({ available: true, items: [], total: 0, now: fromNow(0) }),
   };
 }
 
@@ -377,5 +381,63 @@ test('governança ativa: chamadas, cobertura, trava e política no tema escuro (
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await axe(page, `${name} (escuro)`);
   }
+  expect(errors).toEqual([]);
+});
+
+/** Com E2E_SHOTS=<pasta>, guarda a tela para conferir a olho. */
+async function shot(page: Page, name: string) {
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true });
+}
+
+test('prevenção com risco: formulário (axe, 320 px)', async ({ page }) => {
+  const errors = await mockApi(page, govRoutes({ decided: true }));
+  await page.goto('/ai/politicas');
+  const risk = page.getByRole('region', { name: 'Risco' });
+  await risk.getByRole('combobox', { name: 'Texto com sinal de injeção' }).selectOption('audit');
+  await risk.getByRole('combobox', { name: 'Trava automática da sessão' }).selectOption('audit');
+  await expect(risk.getByRole('combobox', { name: 'A trava dura' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Mudanças ainda não salvas' })).toContainText('Trava automática da sessão: Desligada → Auditar');
+  await axe(page, 'formulário de risco');
+  await shot(page, 'risco');
+  await narrow(page, 'formulário de risco');
+  expect(errors).toEqual([]);
+});
+
+test('prevenção com risco: trava automática e ferramenta alterada (axe, 320 px)', async ({ page }) => {
+  const lock = { device_id: FX_DEVICE, hostname: FX_HOST, lock_id: 'auto-1', cause: 'credential', at: fromNow(-1), until: fromNow(14), scope: 'ai_session', target: 'ses-ficticia', call_id: 'cal-1', client: 'claude_code', server: 'builtin', tool: 'Bash' };
+  const tool = { device_id: FX_DEVICE, hostname: FX_HOST, tool_key: 'tk-1', summary: FX_SUMMARY, binding_hash: 'ab'.repeat(32), tool_identity: 'cd'.repeat(32), effective: 'audit', requirements: { ttl_s: 900, four_eyes: true, rule_known: true, note: null }, at: fromNow(-2), awaiting_second: null };
+  const errors = await mockApi(page, {
+    ...govRoutes({ decided: true }),
+    'GET /api/ai/governance/auto-locks': () => ({ available: true, items: [lock, { ...lock, lock_id: 'auto-2', scope: null, target: null }], total: 2, now: fromNow(0) }),
+    'GET /api/ai/governance/changed-tools': () => ({ available: true, items: [tool], total: 1 }),
+  });
+  await page.goto('/ai/resposta?tab=travas');
+  await expect(page.getByRole('table', { name: /Travas automáticas em vigor/ })).toBeVisible();
+  await axe(page, 'travas automáticas');
+  await shot(page, 'travas');
+  await narrow(page, 'travas automáticas');
+  await page.goto('/ai/resposta');
+  await expect(page.getByRole('table', { name: /Ferramentas com a definição alterada/ })).toBeVisible();
+  await axe(page, 'ferramentas alteradas');
+  await shot(page, 'ferramentas');
+  await narrow(page, 'ferramentas alteradas');
+  expect(errors).toEqual([]);
+});
+
+test('controle de aplicativos do próprio Windows no host (axe, escuro, 320 px)', async ({ page }) => {
+  const errors = await mockApi(page, {
+    [`GET /api/devices/${FX_DEVICE}`]: () => ({
+      ...deviceFixture({ id: FX_DEVICE, hostname: FX_HOST }),
+      os: 'windows',
+      app_control_native: { phase: 'audit', denials: 3, skipped: [{ code: 'command_line_only', items: 2 }, { code: 'signer_not_seen', items: 1 }], hold: null },
+    }),
+    [`GET /api/devices/${FX_DEVICE}/ai`]: () => ({ os: 'windows', app_control_versions: '1', inventory_supported: false, inventory_mode: 'on_demand', containment: { supported: false, code: 'agent_too_old', text: 'fictício' } }),
+  });
+  await page.goto(`/devices/${FX_DEVICE}?tab=ai`);
+  await expect(page.getByText('só registrando, nada é bloqueado')).toBeVisible();
+  await dark(page);
+  await axe(page, 'controle do Windows (escuro)');
+  await shot(page, 'windows');
+  await narrow(page, 'controle do Windows');
   expect(errors).toEqual([]);
 });

@@ -6,6 +6,86 @@ All notable changes to the SEGARK EDR platform are documented here. The format f
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-25
+
+**Upgrade the platform, with its signer, before the agents.** The signer has to be built against the agent contract that
+knows `governance.risk`, `forbid_bypass` and the behavior policy v4: an older signer refuses a policy that uses them. The
+upgrade runs the migration 0087 (PostgreSQL); the data lake does not change.
+
+**Upgrade the platform before the browser extension.** Extension 0.7.0 sends `policy_stale`, `heartbeatS` and
+`policySince` in the heartbeat; an older platform refuses the batch. Extension 0.6.0 is still accepted, but it refuses a
+policy that uses the new `card` classifier.
+
+### Added
+
+- **AI governance reacts to risk.** The tool policy gains a "Risco" block, off by default and meant to start in audit:
+  mark, hold or deny the sensitive calls that follow a possible prompt injection; the same for an MCP tool whose
+  definition changed; and lock the session by itself for a set time. `managed_config.<client>.forbid_bypass` forbids the
+  mode of Claude Code and Codex that skips permissions. Only agents that announce `aiGovernanceRisk` receive these
+  options; the others keep the rest of the policy, and the delivery says so (`delivery[].risk`).
+- Changed tools: `GET`/`POST /api/ai/governance/changed-tools` lists the definitions that wait for a person and approves
+  the new one, with a note and, when the rule asks, a second operator.
+- Automatic locks: `GET /api/ai/governance/auto-locks` and `POST /api/ai/governance/auto-locks/unlock-request`, released
+  before the deadline by two operators like any other lock. New lock state `expired`.
+- The coverage shows clients running without permission prompts, a hook that was removed and a managed configuration that
+  was changed on the host (`bypass_mode`, `hook_removed`, `drift`), and alerts on the first two.
+- The policy simulator takes `risk` and says when the call would lock the session (`auto_lock`).
+- **Windows application control enforced by the system.** Agents that announce `appControlNative="1"` receive the whole
+  `app_control` policy (v1 or v2) and keep the conversation capture choice. The device page and the coverage show the
+  phase, how many items Windows does not apply and why; audit is never shown as blocking.
+- **Behavior policy v4: end the AI agent.** The sequence rules of an AI instance can carry `contain_ai_instance`, off by
+  default and simulated until the dry-run is left. Agents that read up to v3 receive the same policy without this action
+  (`devices[].containment_dropped`). The alert follows the stages the agent reports: `ordered` is in progress, not a
+  failure.
+- Browser extension 0.7.0. It decides sends that used to leave without a decision or an event: Enter inside a form, a
+  submit button that sends on click, editors in Shadow DOM and in frames of the app, file fields that never enter the
+  page, pasted images and dropped text. One send is one decision, one warning and one event.
+- Text files are classified whole, up to `maxFileBytes`, in UTF-8, UTF-16 and windows-1252. What does not fit is `size`.
+- The `card` classifier (Luhn), the alphanumeric CNPJ, CPF with any separator and full-width digits, and one list of
+  secrets for decisions and conversation capture (GitHub, GitLab, AWS, Google, Stripe, Hugging Face, Azure, URL
+  passwords…).
+- The browser coverage page shows the installations that refused the new policy and keep the last valid one
+  (`policy_stale`), with the refused field and the date, and says in how many apps the account and the answer are read.
+- `POST /api/ai/browser/artifact` accepts `existing_settings` (the `ExtensionSettings` the company already distributes,
+  kept in the file) and `close_private` (turns off private windows and guest mode, where the extension does not run).
+- **Connected licensing.** A new activation registers the installation with the license account, checks the returned
+  bundle locally and sends signed endpoint counts at activation and every six hours. It can be turned off in the
+  activation form, on the license page or, for isolated networks, with `OPENEDR_LICENSE_SYNC_ENABLED=false`. An
+  installation that already has a license stays local after the upgrade until an administrator turns it on
+  (`docs/licensing-contract-v2.md`).
+
+### Changed
+
+- The per-device state of the automatic response shows the dry-run the device reports, not the one of the policy.
+- The Windows `.reg` files install the extension through `ExtensionInstallForcelist` unless `existing_settings` is given,
+  so they no longer replace an existing `ExtensionSettings`.
+- A policy pattern is accepted when its worst case is bounded, by analysis, with the same algorithm in the platform and in
+  the extension. Some patterns accepted before are now refused, and some refused before (such as `(ab+)+`) are accepted.
+
+### Fixed
+
+- A page no longer stops at an error when the computer changes network (Wi-Fi, VPN, wake from sleep) while it loads: a
+  read whose connection dropped before any answer is sent once more. Writes are never repeated.
+- **Conversation capture with a per-user exclusion.** The browser cannot tell who the user is in the catalog apps, so an
+  excluded user could have content captured. With an exclusion the browser cannot resolve, only metadata is captured, for
+  everyone.
+- An invalid policy no longer turns the extension off: the last valid one stays in force, network blocks included.
+- The extension queue survives the end of the service worker and a network failure, sends one batch at a time, and a
+  refused event no longer holds the others. The queue on disk never has conversation content.
+- The heartbeat interval chosen in the artifact reaches the platform, so a long interval no longer shows as inactive.
+- Text changed while the warning was open is evaluated again before it is sent.
+
+### Known limits
+
+- The injection signal is an estimate and can be wrong: audit before holding, denying or locking.
+- Hooks, locks and the reactions to risk are Linux only. On Windows, the behavior response only simulates.
+
+### Agent
+
+The e2e runs the agent `d2d9fb5`, the first one that announces `aiGovernanceRisk`, `appControlNative` and the behavior
+policy v4. Its Windows application control was not tested on real Windows yet: leave the `app_control` policy in audit
+for the Windows hosts until then. Older agents keep working and receive the policies without the new options.
+
 ## [1.7.0] - 2026-12-23
 
 **Upgrade the platform before the agents.** Agents newer than `3.4.0-dev.1042` may send `signals` in the conversation

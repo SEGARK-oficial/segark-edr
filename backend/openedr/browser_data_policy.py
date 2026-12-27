@@ -5,8 +5,9 @@ Contrato do agente ``docs/contratos/navegador-rede-dados.md`` (segark-edr-agent,
 recusa o que ela recusaria e a simulação decide como ela decide.
 
 * :func:`validate` — o documento ``openedr.browser-data-policy/v1`` inteiro. Campo desconhecido, enumeração
-  desconhecida, limite fora da faixa ou padrão com quantificador aninhado recusam **a política inteira** (a extensão
-  ficaria em ``policy_invalid``, sem cobertura).
+  desconhecida, limite fora da faixa ou padrão fora do subconjunto seguro (:mod:`openedr.browser_regex`) recusam **a
+  política inteira**. Aceita exatamente o que a extensão aceita: os casos de
+  ``extensions/navegador-ia/testes/vetores/politica.json`` rodam nos dois lados.
 * :func:`decide` — a ordem do §3: ``mode = off``; app bloqueado (DNR); regras que casam (todos os seletores presentes);
   maior especificidade (``classifiers`` 8, ``apps`` 4, ``account`` 2, ``actions`` 1, ``direction`` 1), empate pela mais
   restritiva e depois pela ordem do documento; sem regra, ``defaults.detected`` ou ``defaults.clean``; os casos sem
@@ -22,6 +23,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from openedr import browser_regex
+
 SCHEMA = "openedr.browser-data-policy/v1"
 EVENT_SCHEMA = "openedr.browser-data-event/v1"
 MODES = ("off", "audit", "enforce")
@@ -30,7 +33,7 @@ _RANK = {d: i for i, d in enumerate(DECISIONS)}
 ACCOUNTS = ("corporate", "personal", "unknown")
 DIRECTIONS = ("input", "output")
 ACTIONS = ("type", "paste", "submit", "attach", "response_stream")
-BUILTIN_CLASSIFIERS = ("cpf", "cnpj", "secret_key", "private_key", "jwt", "email")
+BUILTIN_CLASSIFIERS = ("cpf", "cnpj", "card", "secret_key", "private_key", "jwt", "email")
 UNSUPPORTED = ("format", "size", "language", "stream")
 TEXT_FILES = ("txt", "csv", "json", "md", "log")
 # Pesos dos seletores (§3): a especificidade é a soma dos presentes.
@@ -61,13 +64,9 @@ MIN_BROWSER_MAJOR = 121
 _TOKEN = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 _CATEGORY = re.compile(r"^ai_[a-z0-9_]{1,60}$")
 _DOMAIN = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
-_IPV4 = re.compile(r"^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$")
+_IPV4 = re.compile(r"^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$", re.ASCII)
 _HOST_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _FLAGS = frozenset("imsu")
-# Quantificador aninhado: um grupo que contém um quantificador e é ele mesmo quantificado — ``(a+)+``, ``(a*)*``,
-# ``(\w{2,})+`` —, a forma do retrocesso catastrófico. A extensão roda o padrão no texto da página sem limite de
-# tempo (a RegExp do JavaScript não é interrompível): a política com essa forma é recusada inteira.
-_QUANTIFIER = re.compile(r"[+*]|\{\d+(?:,\d*)?\}")
 
 
 class PolicyError(ValueError):
@@ -137,6 +136,8 @@ def _enum(value: Any, path: str, options: tuple[str, ...]) -> str:
 
 
 def _int(value: Any, path: str, low: int, high: int) -> int:
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)  # ``1024.0`` e ``1024`` são o mesmo número para a extensão
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise PolicyError(path, f"inteiro de {low} a {high}")
     return value
@@ -160,40 +161,11 @@ def valid_host(host: str) -> bool:
     return len(host) <= 253 and len(labels) >= 2 and all(_HOST_LABEL.fullmatch(lbl) for lbl in labels)
 
 
-def nested_quantifier(pattern: str) -> bool:
-    """Uma leitura só, da esquerda para a direita: a própria conferência não pode ter retrocesso."""
-    in_group = quantified = False
-    i = 0
-    while i < len(pattern):
-        c = pattern[i]
-        if in_group and c == "\\":
-            i += 2  # o caractere escapado não abre, não fecha e não quantifica
-            continue
-        if c == "(":
-            in_group, quantified = True, False
-        elif c == ")":
-            if in_group and quantified and _QUANTIFIER.match(pattern, i + 1):
-                return True
-            in_group = False
-        elif in_group and not quantified:
-            quantified = _QUANTIFIER.match(pattern, i) is not None
-        i += 1
-    return False
-
-
 def _pattern(value: Any, path: str, flags: str) -> str:
     pattern = _text(value, path, MAX_PATTERN)
-    if nested_quantifier(pattern):
-        raise PolicyError(path, "quantificador aninhado (risco de retrocesso catastrófico)")
-    # Aproximação do compilador da extensão (RegExp do JavaScript): o re do Python recusa a mesma sintaxe
-    # malformada (parêntese, classe ou quantificador soltos). Diferenças entre os dialetos ficam no contrato.
-    py_flags = re.IGNORECASE if "i" in flags else 0
-    py_flags |= re.MULTILINE if "m" in flags else 0
-    py_flags |= re.DOTALL if "s" in flags else 0
-    try:
-        re.compile(pattern, py_flags)
-    except re.error as exc:
-        raise PolicyError(path, f"expressão regular inválida: {exc.msg}") from exc
+    reason = browser_regex.unsafe_reason(pattern, flags)
+    if reason is not None:
+        raise PolicyError(path, reason)
     return pattern
 
 
@@ -268,7 +240,12 @@ def validate(document: Any) -> Policy:
     _unique(blocked, "apps.blocked")
 
     classifier_ids: list[str] = []
-    cls = _obj(doc.get("classifiers", {}), "classifiers", ("builtin", "custom", "keywords"))
+    # sem a seção, a extensão usa todos os embutidos; com ela, só o que a seção declara
+    cls = _obj(
+        doc.get("classifiers", {"builtin": list(BUILTIN_CLASSIFIERS)}),
+        "classifiers",
+        ("builtin", "custom", "keywords"),
+    )
     builtin = _list(cls.get("builtin", []), "classifiers.builtin", len(BUILTIN_CLASSIFIERS))
     for i, b in enumerate(builtin):
         classifier_ids.append(_enum(b, f"classifiers.builtin[{i}]", BUILTIN_CLASSIFIERS))
@@ -335,9 +312,9 @@ def validate(document: Any) -> Policy:
         _enum(unsupported[key], f"unsupported.{key}", DECISIONS)
     limits = _obj(doc.get("limits", {}), "limits", ("maxTextBytes", "maxFileBytes"))
     if "maxTextBytes" in limits:
-        _int(limits["maxTextBytes"], "limits.maxTextBytes", *TEXT_BYTES)
+        limits["maxTextBytes"] = _int(limits["maxTextBytes"], "limits.maxTextBytes", *TEXT_BYTES)
     if "maxFileBytes" in limits:
-        _int(limits["maxFileBytes"], "limits.maxFileBytes", *FILE_BYTES)
+        limits["maxFileBytes"] = _int(limits["maxFileBytes"], "limits.maxFileBytes", *FILE_BYTES)
     if "conversationCapture" in doc:
         validate_capture(doc["conversationCapture"])
     return Policy(rev=rev, mode=mode, document=doc, classifier_ids=tuple(classifier_ids), app_ids=tuple(app_ids))
@@ -353,7 +330,7 @@ def validate_capture(value: Any) -> None:
     v = _obj(value, c, ("mode", "maxContentBytes", "rev", "accounts"), ("mode", "rev"))
     _enum(v["mode"], f"{c}.mode", CAPTURE_MODES)
     if "maxContentBytes" in v:
-        _int(v["maxContentBytes"], f"{c}.maxContentBytes", 1024, 65536)
+        v["maxContentBytes"] = _int(v["maxContentBytes"], f"{c}.maxContentBytes", 1024, 65536)
     if not isinstance(v["rev"], str) or not _TOKEN.fullmatch(v["rev"]):
         raise PolicyError(f"{c}.rev", "token inválido")
     seen = []
@@ -458,6 +435,7 @@ def decide(policy: Policy, ctx: dict[str, Any]) -> dict[str, Any]:
 COVERAGE_STATES = (
     "covered",
     "audit_only",
+    "policy_stale",
     "unmanaged_profile",
     "policy_invalid",
     "extension_inactive",
@@ -469,7 +447,86 @@ COVERAGE_STATES = (
 NO_COVERAGE = frozenset(
     {"unmanaged_profile", "policy_invalid", "extension_inactive", "unsupported_browser", "mode_off", "no_extension"}
 )
-REPORTED_STATES = ("covered", "audit_only", "unmanaged_profile", "policy_invalid", "mode_off")
+# O que a extensão pode relatar. ``policy_stale`` (0.7.0): recebeu uma política inválida e segue com a última válida.
+REPORTED_STATES = (
+    "covered",
+    "audit_only",
+    "policy_stale",
+    "unmanaged_profile",
+    "policy_invalid",
+    "unsupported_browser",
+    "mode_off",
+)
+
+# Onde a extensão roda: os hosts do ``manifest.json`` dela (``extensions/navegador-ia/catalogo.json``; um teste
+# compara).
+# App próprio fora daqui pode ser bloqueado pela rede do navegador, mas nada do que se faz nele é lido.
+EXTENSION_HOSTS = frozenset(
+    {
+        "aistudio.google.com",
+        "app.devin.ai",
+        "arena.ai",
+        "blackbox.ai",
+        "bolt.new",
+        "character.ai",
+        "chat.deepseek.com",
+        "chat.groq.com",
+        "chat.mistral.ai",
+        "chat.openai.com",
+        "chat.qwen.ai",
+        "chat.z.ai",
+        "chatgpt.com",
+        "claude.ai",
+        "console.anthropic.com",
+        "copilot.com",
+        "copilot.microsoft.com",
+        "copilotstudio.microsoft.com",
+        "doubao.com",
+        "duck.ai",
+        "gemini.google.com",
+        "genspark.ai",
+        "grok.com",
+        "jules.google.com",
+        "kimi.com",
+        "lmarena.ai",
+        "lovable.dev",
+        "m365.cloud.microsoft",
+        "manus.im",
+        "meta.ai",
+        "notebook.google.com",
+        "notebooklm.google.com",
+        "openrouter.ai",
+        "perplexity.ai",
+        "phind.com",
+        "pi.ai",
+        "platform.claude.com",
+        "platform.openai.com",
+        "poe.com",
+        "v0.app",
+        "venice.ai",
+        "web.chatboxai.app",
+        "you.com",
+    }
+)
+# Dos apps do catálogo, quantos têm seletor conferido para ler a conta e a resposta (0: não são lidas).
+CATALOG_APPS = 38
+CATALOG_ACCOUNT_APPS = 0
+CATALOG_RESPONSE_APPS = 0
+
+
+def host_readable(host: str) -> bool:
+    return any(host == h or host.endswith(f".{h}") for h in EXTENSION_HOSTS)
+
+
+def custom_app_reach(app: dict[str, Any]) -> dict[str, Any]:
+    """O que a extensão alcança num app próprio: ``all``, ``some`` ou ``none`` dos hosts dele são lidos, e se a conta e
+    a resposta têm seletor na política."""
+    readable = [h for h in app["hosts"] if host_readable(h)]
+    return {
+        "reads": "all" if len(readable) == len(app["hosts"]) else "some" if readable else "none",
+        "account": bool(readable) and bool(app.get("accountSelector")),
+        "response": bool(readable) and bool(app.get("responseSelector")),
+    }
 
 
 def browser_supported(name: str | None, version: str | None) -> bool:
@@ -499,10 +556,14 @@ def coverage_state(
         return "unsupported_browser"
     if not managed or reported == "unmanaged_profile":
         return "unmanaged_profile"
+    if reported == "unsupported_browser":
+        return "unsupported_browser"
     if reported == "policy_invalid":
         return "policy_invalid"
     if mode == "off" or reported == "mode_off":
         return "mode_off"
+    if reported == "policy_stale":
+        return "policy_stale"
     if mode == "audit" or reported == "audit_only":
         return "audit_only"
     return "covered"

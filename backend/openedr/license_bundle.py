@@ -8,7 +8,7 @@
 :func:`plan` verifies EVERYTHING without writing (the same checks as the connected flow: license v2 with its binding and
 revision, the maintenance credential, the keys) and returns what would change (seats, validity, maintenance window,
 rev); :func:`apply` stores it under the installation lock and the console confirms between the two. Nothing here touches
-the network; the bundle is a file an operator carried.
+the network; connected licensing also verifies the same bundle before applying it.
 
 Keys (``keys``): a bundle only ADDS public keys, never replaces a trusted one. This installation has no signed chain for
 a new key, so what a bundle may add is limited to what it cannot abuse: **maintenance** keys (kid prefix
@@ -259,6 +259,7 @@ def apply(
     tenant_id: uuid.UUID | None,
     ip: str | None,
     operator: str | None = None,
+    connected: bool = False,
 ) -> dict[str, Any]:
     """Store a verified bundle: license (with its revision), maintenance credential and added keys, audited as
     ``license.bundle_import``. The installation lock is taken first and the revision is checked again under it (two
@@ -272,6 +273,12 @@ def apply(
         raise BundleError(f"license_{exc.kind}", f"license: {exc}") from exc
     previous = licensing.fingerprint(row.token) if row.token else None
     licensing.install(db, prepared.license, prepared.license_token, user_id)
+    if not connected:
+        # Importing a file is always the isolated workflow (console and CLI).
+        from openedr import license_sync
+
+        license_sync.configure(row, False)
+        db.flush()
     if prepared.maintenance is not None and prepared.maintenance_token:
         licensing.install_maintenance(db, prepared.maintenance, prepared.maintenance_token)
     if prepared.accepted_keys:

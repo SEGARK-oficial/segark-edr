@@ -4,6 +4,7 @@ import { DeviceRef } from '../../components/DeviceRef';
 import { Badge, Card, Loadable, Mono } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { APPLICABILITY_LABEL } from './execTrustLabels';
+import { nativeText } from './governanceLabels';
 import './ai.css';
 
 export function ExecCoverage() {
@@ -44,7 +45,10 @@ export function ExecCoverage() {
                           '—'
                         )}
                       </td>
-                      <td>{h.dropped_rules.length ? h.dropped_rules.map((r) => <Mono key={r}>{r} </Mono>) : <span className="muted">nenhuma</span>}</td>
+                      <td className="cell-stack">
+                        {h.dropped_rules.length ? h.dropped_rules.map((r) => <Mono key={r}>{r} </Mono>) : h.app_control_native ? null : <span className="muted">nenhuma</span>}
+                        {h.app_control_native ? <div>{nativeText(h.app_control_native)}</div> : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRule, describeChanges, formProblem, nextRev, patchRule, policyWarnings, readForm, removeRule, ruleProblem, setContingency, setHook, setMode, setUnknown, toPolicyUtc, type Doc } from './policyForm';
+import { addRule, describeChanges, formProblem, nextRev, patchRule, policyWarnings, readForm, removeRule, ruleProblem, setContingency, setForbidBypass, setHook, setMode, setRisk, setUnknown, toPolicyUtc, type Doc } from './policyForm';
 
 /** Documento fictício com tudo o que o formulário não mostra, inclusive campos que ele nem conhece. */
 const full = (): Doc => ({
@@ -135,5 +135,39 @@ describe('gancho e contingência no formulário', () => {
     const hooked = setHook(full(), 'codex', true);
     expect(f(hooked)).toEqual([]);
     expect(f(setContingency(hooked, 'hook', 'high', 'allow')).join(' ')).toMatch(/alto risco que seguem/);
+  });
+});
+
+describe('risco no formulário', () => {
+  it('turning everything back off leaves the document as it was', () => {
+    let doc = setRisk(full(), 'injection', { action: 'audit' });
+    doc = setRisk(doc, 'auto_lock', { ttl_s: 600 });
+    expect(gov(doc).risk).toEqual({ injection: { action: 'audit' }, auto_lock: { mode: 'off', ttl_s: 600 } });
+    expect(setRisk(doc, 'injection', { action: 'off' })).toEqual(full());
+    const forbid = setForbidBypass(full(), 'codex', true);
+    expect(gov(forbid).managed_config).toEqual({ futuro: 'x', codex: { forbid_bypass: true } });
+    expect(gov(setForbidBypass(forbid, 'codex', false)).managed_config).toEqual({ futuro: 'x', codex: {} });
+  });
+
+  it('names each change with its weight', () => {
+    let doc = setRisk(full(), 'injection', { action: 'deny', window_s: 600 });
+    doc = setRisk(doc, 'auto_lock', { mode: 'enforce' });
+    doc = setForbidBypass(doc, 'claude_code', true);
+    expect(describeChanges(full(), doc, words)).toEqual([
+      { text: 'Modo sem permissões no Claude Code: passa a ser proibido', weight: 'restrict' },
+      { text: 'Texto com sinal de injeção: Desligado → Negar', weight: 'restrict' },
+      { text: 'Trava automática da sessão: Desligada → Travar', weight: 'restrict' },
+      { text: 'Texto com sinal de injeção: vale por 10 min' },
+    ]);
+    expect(describeChanges(doc, full(), words)[1].weight).toBe('relax');
+  });
+
+  it('warns about reacting before auditing', () => {
+    const warns = (d: Doc) => policyWarnings(readForm(d)!).join(' ');
+    const deny = setRisk(full(), 'injection', { action: 'deny' });
+    expect(warns(deny)).toMatch(/deixe em Auditar/);
+    expect(warns(setRisk(full(), 'auto_lock', { mode: 'enforce' }))).toMatch(/deixe em Auditar/);
+    expect(warns(setMode(deny, 'audit'))).not.toMatch(/deixe em Auditar/);
+    expect(warns(setRisk(full(), 'injection', { action: 'audit' }))).not.toMatch(/deixe em Auditar/);
   });
 });

@@ -99,7 +99,7 @@ function ErrorLine({ error }: { error: unknown }) {
   );
 }
 
-const NOTHING_SENT = 'Nada é enviado pela plataforma: leve o arquivo ao portal SEGARK por uma máquina com acesso.';
+const NOTHING_SENT = 'Nada é enviado pela plataforma nesta operação. Leve o arquivo ao portal SEGARK por uma máquina com acesso.';
 
 // ------------------------------------------------------------------------------------ identity and request
 
@@ -316,7 +316,8 @@ export function BundleCard({ onImported }: { onImported: (next: LicenseStatus) =
       {diff ? (
         <div className="stack" data-testid="bundle-diff">
           <p>
-            Arquivo <Mono>{name}</Mono> verificado. Confira o que muda:
+            Arquivo <Mono>{name}</Mono> verificado. Ao importar, a validação da licença passa a ser local e o envio
+            automático de uso para o portal é desativado.
           </p>
           <DiffTable diff={diff} />
           <div className="license-offline-actions">
@@ -544,7 +545,7 @@ export function UsageReportCard() {
     try {
       const doc = await licenseApi.usageGenerate(declared());
       downloadJson('segark-edr-usage.json', doc);
-      notify('success', `Relatório ${doc.payload.seq} gerado e baixado. A plataforma não envia nada.`);
+      notify('success', `Relatório ${doc.payload.seq} gerado e baixado. Este arquivo não foi enviado.`);
       setPayload(null);
       setGaps([]);
       history.reload();
@@ -564,7 +565,7 @@ export function UsageReportCard() {
   return (
     <Card
       title="Relatório de uso (opcional)"
-      subtitle="Contadores agregados, gerados por você e entregues por você; a plataforma nunca envia"
+      subtitle="Esta exportação manual gera um arquivo para você enviar ao portal."
       className="license-offline"
     >
       <p className="muted small">

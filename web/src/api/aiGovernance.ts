@@ -78,6 +78,18 @@ export interface Announcement {
   ai_governance: number;
   channels: string[];
   gateway_lock: number;
+  /** O agente aplica `governance.risk` e `forbid_bypass`; ausente num backend anterior. */
+  risk?: boolean;
+}
+
+/** Controle de aplicativos imposto pelo próprio Windows (backend `app_control_native.report`). */
+export interface AppControlNative {
+  phase: 'off' | 'audit' | 'confirm' | 'enforced' | 'removing' | null;
+  denials: number | null;
+  /** O que o Windows não aplica, por motivo, em itens; `null` = nada a traduzir ou não informado; vazio = tudo traduzido. */
+  skipped: { code: string; items: number }[] | null;
+  /** Por que o agente não avança ou voltou atrás. */
+  hold: string | null;
 }
 
 /** Estado real da entrega do chunk `app_control` a um host (backend `ai_governance.DELIVERY_STATES`). */
@@ -97,6 +109,9 @@ export interface Delivery {
   dropped_rules?: string[];
   /** O agente só lê a política de captura das conversas (Windows): nenhuma regra é aplicada neste host. */
   conversation_only?: boolean;
+  /** Reação a risco e bloqueio do modo sem permissão: só a quem anuncia. */
+  risk?: 'applies' | 'not_applicable' | 'absent' | null;
+  app_control_native?: AppControlNative | null;
   state: DeliveryState;
   /** O chunk que está no manifesto do host (versão e revisão do documento). */
   sent: { version: number | null; rev: string | null; sha256: string } | null;
@@ -147,6 +162,8 @@ export interface Simulation {
   approval: { ttl_s: number; four_eyes: boolean } | null;
   policy_rev: string | null;
   forwards: boolean;
+  /** A chamada travaria a sessão (`locks`) ou só registraria que travaria. */
+  auto_lock?: { locks: boolean; cause: string; ttl_s: number } | null;
   normalized: { action: string; params_hash: string; resource_hash: string | null; arg_keys: string[]; arg_bytes: number } | null;
   at: number;
   policy: { rev: string; version: number } | null;
@@ -192,6 +209,8 @@ export interface ToolCall {
   states?: string[];
   /** Quantas chamadas a linha vale: mais de 1 quando o agente saturado juntou chamadas iguais. */
   represents?: number;
+  /** A trava automática que esta chamada causou ou causaria (backend `ai_governance_risk.result_of`). */
+  auto_lock?: { kind: 'auto_lock' | 'would_lock'; lock_id: string | null; cause: string; until: number | null; stopped_by: 'limit' | 'breaker' | null } | null;
 }
 
 export interface CallsPage {
@@ -291,10 +310,24 @@ export interface ApprovalView {
   invalidated?: { at: string; reason: string; assessment_id: string | null } | null;
 }
 
+/** Ferramenta cuja definição mudou e que ninguém aprovou de novo, fora as chamadas retidas. */
+export interface ChangedTool {
+  device_id: string;
+  hostname: string | null;
+  tool_key: string;
+  summary: CallSummary;
+  binding_hash: string;
+  tool_identity: string;
+  effective: string;
+  requirements: PendingCall['requirements'];
+  at: string;
+  awaiting_second: PendingCall['awaiting_second'];
+}
+
 // ----------------------------------------------------------------------------- trava
 
 export type LockScope = 'ai_instance' | 'ai_session' | 'host';
-export type LockState = 'locking' | 'lock_failed' | 'active' | 'unlock_requested' | 'unlocking' | 'released' | 'unlock_failed';
+export type LockState = 'locking' | 'lock_failed' | 'active' | 'unlock_requested' | 'unlocking' | 'released' | 'unlock_failed' | 'expired';
 
 export interface LockReceipt {
   lock_id?: string | null;
@@ -332,11 +365,32 @@ export interface LockView {
   can_request_unlock: boolean;
   can_approve_unlock: boolean;
   created?: boolean;
+  /** A trava que o próprio agente aplicou: acaba sozinha em `until`. */
+  automatic?: { cause: string; until: string } | null;
+}
+
+/** Trava automática em vigor, ainda sem pedido de liberação. */
+export interface AutoLock {
+  device_id: string;
+  hostname: string | null;
+  lock_id: string;
+  cause: string;
+  at: string;
+  until: string;
+  /** `null`: a chamada não trouxe sessão nem instância, e a trava só acaba pelo prazo. */
+  scope: LockScope | null;
+  target: string | null;
+  call_id: string | null;
+  client: string;
+  server: string;
+  tool: string;
 }
 
 // ----------------------------------------------------------------------------- cobertura e hosts
 
-export type Route = 'mediated' | 'unmediated' | 'hook_managed' | 'hook_absent';
+export type Route = 'mediated' | 'unmediated' | 'hook_managed' | 'hook_absent' | BypassRoute;
+/** Contorno: sinais ao lado da rota do cliente, em linhas próprias. */
+export type BypassRoute = 'bypass_mode' | 'hook_removed' | 'drift';
 
 export interface CoverageItem {
   device_id: string;
@@ -355,7 +409,7 @@ export interface CoverageItem {
   seen_at: string;
 }
 
-export type CoverageTotals = Record<Route | 'observed', number>;
+export type CoverageTotals = Record<Exclude<Route, BypassRoute> | 'observed', number> & Partial<Record<BypassRoute, number>>;
 
 export interface CoveragePage {
   available: boolean;
@@ -386,7 +440,7 @@ export const govApi = {
   validate: (document: Record<string, unknown>) => api.post<Validation>('/api/ai/governance/policy/validate', { document }),
   savePolicy: (document: Record<string, unknown>, comment: string) =>
     api.post<PolicyView>('/api/ai/governance/policy', { document, comment: comment || null }),
-  simulate: (body: { document?: Record<string, unknown> | null; call: SimCall; locks?: { scope: LockScope; target?: string | null }[] }) =>
+  simulate: (body: { document?: Record<string, unknown> | null; call: SimCall; locks?: { scope: LockScope; target?: string | null }[]; risk?: { injection: boolean; tool_changed: boolean } }) =>
     api.post<Simulation>('/api/ai/governance/simulate', body),
   pending: (query: { device_id?: string }, signal?: AbortSignal) =>
     api.get<{ available: boolean; items: PendingCall[]; total: number; now?: string; conversations_available?: boolean }>('/api/ai/governance/approvals/pending', { ...query }, signal),
@@ -394,6 +448,9 @@ export const govApi = {
     api.get<{ items: ApprovalView[]; total: number; limit: number; offset: number }>('/api/ai/governance/approvals', { ...query }, signal),
   decide: (body: { device_id: string; pending_id: string; verdict: 'approve' | 'deny'; binding_hash: string; note?: string | null }) =>
     api.post<ApprovalView>('/api/ai/governance/approvals', body),
+  changedTools: (signal?: AbortSignal) => api.get<{ available: boolean; items: ChangedTool[]; total: number }>('/api/ai/governance/changed-tools', undefined, signal),
+  approveTool: (body: { device_id: string; tool_key: string; binding_hash: string; note: string }) =>
+    api.post<ApprovalView>('/api/ai/governance/changed-tools', body),
   calls: (
     query: {
       days?: number;
@@ -414,6 +471,9 @@ export const govApi = {
     api.get<{ items: LockView[]; total: number; limit: number; offset: number }>('/api/ai/governance/locks', { ...query }, signal),
   lock: (body: { device_id: string; scope: LockScope; target?: string | null; order_id?: string | null; reason: string }) =>
     api.post<LockView>('/api/ai/governance/locks', body),
+  autoLocks: (signal?: AbortSignal) =>
+    api.get<{ available: boolean; items: AutoLock[]; total: number; now: string }>('/api/ai/governance/auto-locks', undefined, signal),
+  requestAutoUnlock: (body: { device_id: string; lock_id: string; reason: string }) => api.post<LockView>('/api/ai/governance/auto-locks/unlock-request', body),
   requestUnlock: (id: string, reason: string) => api.post<LockView>(`/api/ai/governance/locks/${encodeURIComponent(id)}/unlock-request`, { reason }),
   approveUnlock: (id: string) => api.post<LockView>(`/api/ai/governance/locks/${encodeURIComponent(id)}/unlock-approve`),
   cancelUnlock: (id: string) => api.post<LockView>(`/api/ai/governance/locks/${encodeURIComponent(id)}/unlock-cancel`),

@@ -12,7 +12,7 @@ license then reads ``bound_elsewhere`` and opens no new seats (``openedr/seats.p
 
 Everything signed here is JSON canonicalised as the contract says (an RFC 8785 subset: objects with sorted keys, no
 insignificant whitespace, UTF-8, only strings, integers, booleans, null and lists). Nothing in this module touches the
-network: requests and reports are files an operator carries.
+network: delivery, if enabled, is handled only by license_sync.
 """
 
 import base64

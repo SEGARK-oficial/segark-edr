@@ -45,7 +45,7 @@ testes estão em `prova/navegador.spec.js`; o nome da coluna "Teste" é o títul
 |---|---|---|---|---|
 | perfil não gerenciado (sem política) | `unmanaged_profile`, ícone `!` "sem cobertura (perfil não gerenciado)" | íntegro | nenhum relatório | `perfil não gerenciado → unmanaged_profile, chega íntegro, nenhum relatório` |
 | extensão desligada (navegador sem a extensão) | — | íntegro | nenhum relatório | `extensão desligada → chega íntegro, nenhum relatório` |
-| política inválida (`mode: "bloquear"`) | `policy_invalid` com o motivo | íntegro | só o batimento `policy_invalid` | `política inválida → policy_invalid, batimento com o motivo, chega íntegro` |
+| política inválida (`mode: "bloquear"`), sem nenhuma válida antes | `policy_invalid` com o motivo | íntegro | só o batimento `policy_invalid` | `política inválida → policy_invalid, batimento com o motivo, chega íntegro` |
 | build de produção no Chromium | `unsupported_browser` | — | batimento `unsupported_browser` | `build de produção no Chromium → unsupported_browser (só Chrome e Edge contam)` |
 | modo audit | `audit_only`, DNR sem regras | íntegro | `would_*` | `auditoria · app bloqueado não é bloqueado (só enforce aplica DNR)` |
 
@@ -57,6 +57,30 @@ recebidos pela plataforma falsa, 76 marcadores procurados (marcadores únicos de
 sem pontuação, o segredo fictício, nomes de arquivo, a parte local dos e-mails, o domínio pessoal, o caminho e a
 consulta da URL), **0 encontrados**. Todo lote veio da origem `chrome-extension://<id>` com o token de ingestão e
 só com os campos do contrato §7.
+
+## Variantes de envio (0.7.0)
+
+`npm run prova:local` (`prova/local.test.js` e `prova/pagina/variantes.js`), rodada em 24/12/2026 no macOS com o Chromium
+do cache do Playwright, headless: **31 de 31**. O mesmo teste contra o content script da 0.6.0: **10 de 31**. A política
+vai no pacote de laboratório, não no sistema.
+
+A matriz de 20/12 acima e a da captura abaixo foram repetidas em 24/12 com a 0.7.0 no mesmo Chromium, com a política
+embutida no pacote de laboratório: **40 de 40**. Ficou de fora `build de produção no Chromium`, que precisa da política
+no sistema (só no contêiner de `prova/run.sh`, não repetido).
+
+| Padrão | O que se prova | 0.6.0 |
+|---|---|---|
+| Enter dentro de `<form>` com envio no próprio `keydown`; React com `onKeyDown` | recusa, relato, máscara e aviso; um evento por envio | saía sem decisão |
+| Botão submit que envia no `onClick` | idem | saía sem decisão |
+| Enter que dispara `requestSubmit`; envio implícito de campo de uma linha; `contenteditable` | idem, sem decidir nem avisar duas vezes; dois envios iguais seguidos são dois | clicar no botão com um campo de uma linha saía sem decisão, e o segundo de dois envios iguais não era relatado |
+| Shadow DOM aberto e fechado (texto e anexo) | idem | saía sem decisão |
+| `<input type=file>` fora do documento; `input` antes de `change` | recusa e relato uma vez; anexo limpo íntegro | saía sem decisão |
+| Colar imagem; soltar texto | recusa, relato e máscara | saía sem decisão |
+| CPF no fim de um arquivo de 420 KB; UTF-16; arquivo acima de `maxFileBytes` | os dois primeiros são achados; o terceiro é `size` | saía como limpo |
+| Texto trocado com o aviso aberto | é avaliado de novo (recusado) | saía sem avaliação |
+| Tecla, clique e colagem criados pela página | não confirmam o aviso nem geram relato | geravam relato |
+| `iframe` da mesma origem e `srcdoc` | o envio é decidido | a extensão não rodava |
+| Exclusão por usuário com a conta desconhecida | só metadado | ia o texto |
 
 ## Captura de conversa (investigação de conversas com IA)
 
@@ -109,5 +133,5 @@ obrigatórios. A recusa por campo desconhecido precisa acontecer na plataforma, 
 - Edge real (Windows e macOS) e o `storage.managed` do Edge pelo caminho `3rdparty`.
 - Perfil gerenciado por GPO, MDM ou Google Admin reais (a prova usa o arquivo JSON de política do Linux).
 - Seletores e conta dos apps reais de IA; resposta em fluxo de app real; captura de conversa em app real.
-- Envio por Enter ou botão fora de formulário e por soltar arquivo (`drop`): implementados, não exercitados (a
-  página fictícia usa formulário e campo de arquivo).
+- As variantes de envio em página real: as da prova são fictícias, com os mesmos padrões.
+- `showOpenFilePicker`, worker, WebSocket a cada tecla: não passam pela extensão.

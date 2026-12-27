@@ -3,9 +3,16 @@
 Fonte da verdade entre a plataforma (OpenEDR) e o billing-plane (centralops-commercial). As duas pontas implementam
 EXATAMENTE isto; mudança aqui exige mudar as duas. Copie este arquivo para `docs/licensing-contract-v2.md` em cada repo.
 
-Princípios (da especificação do dono): a licença NUNCA desliga proteção de agente matriculado; nada sai da
-instalação automaticamente no nível 0 de consentimento; todo fluxo tem caminho por arquivo (outra máquina, air-gap);
-v1 (tokens atuais) continua aceito com as regras da Fase 1.
+A licença preserva a proteção dos agentes já matriculados. O modo local mantém o fluxo por arquivo e não envia dados de licenciamento. A sincronização de licenças é independente do consentimento para compartilhar inteligência. Tokens v1 continuam aceitos na primeira vinculação.
+
+### Sincronização opcional da instalação · 20/12/2026
+
+Nas novas ativações a opção vem marcada. Atualizar o software em uma instalação já licenciada mantém o modo local. O operador pode bloquear o recurso antes da inicialização com `OPENEDR_LICENSE_SYNC_ENABLED=false`. O modo local não bloqueia outros serviços como a distribuição de versões.
+
+1. Após validar o token localmente, o servidor envia o pedido assinado da seção 3 a `POST https://www.segark.com/api/licensing/v1/sync/edr/register`, autenticado com a licença no cabeçalho Bearer. A janela para esse pedido online é de dez minutos. A conta é a da licença. Apenas a primeira instalação pode consumir um token v1. A máquina não pode trocar a chave vinculada.
+2. A instalação valida o pacote da seção 5, inclusive a identidade, antes de aplicá-lo. A repetição após perda de resposta recupera o pacote da mesma instalação.
+3. O relatório assinado da seção 6 vai a `POST /api/licensing/v1/sync/edr/usage` com a licença vinculada. O servidor confirma a sequência com `stored` ou `duplicate`. O cliente repete o documento pendente até confirmação ou cancelamento do modo conectado. O próximo ciclo normal começa seis horas depois. A importação manual continua disponível.
+4. Uma recusa, indisponibilidade ou resposta inválida não autoriza troca de chave nem remoção da licença local. O administrador confere o estado em **Licença**. A transmissão de uso não altera a cobrança.
 
 ## 1. Chaves e tipos (separados)
 | Artefato | Quem assina | Chave | `typ` do header JWS |
@@ -68,8 +75,8 @@ Bundle de releases para air-gap: o `dist` oferece `GET /v1/bundle/<trilha>/<rele
 trilha; licença ou manutenção) com `release.json`, `.sig`, assets e `timestamp.json(.sig)` da trilha; a plataforma
 importa esse tar pelo console/CLI com a mesma verificação do `release_sync`.
 
-## 6. Relatório de uso (opcional, manual)
-`segark-edr-usage.json`, gerado pelo console sob demanda, mostrado inteiro antes do download:
+## 6. Relatório de uso (sincronização ou arquivo)
+`segark-edr-usage.json`, assinado pela instalação. Na exportação manual o console apresenta o conteúdo antes do download.
 ```json
 {"v":1,"kind":"segark-edr-usage","install_id":"<uuid>","license_jti":"<jti>","seq":<int ≥1, monotônico>,
  "period_start":"<RFC3339 UTC>","period_end":"<RFC3339 UTC>","seats_start":<int>,"seats_end":<int>,

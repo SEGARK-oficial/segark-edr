@@ -1,10 +1,10 @@
-import { govApi, type CoverageItem } from '../../api/aiGovernance';
+import { govApi, type CoverageItem, type CoverageTotals } from '../../api/aiGovernance';
 import { CardTable } from '../../components/CardTable';
 import { DeviceRef } from '../../components/DeviceRef';
 import { Badge, Loadable, Mono } from '../../components/ui';
 import { useAsync } from '../../hooks/useAsync';
 import { formatNumber } from '../../lib/format';
-import { CLIENT_LABEL, ROUTE_LABEL, ROUTE_TONE } from './governanceLabels';
+import { CLIENT_LABEL, ROUTE_LABEL, ROUTE_NOTE, ROUTE_TONE } from './governanceLabels';
 import { LakeDown } from './LakeDown';
 import './ai.css';
 
@@ -26,6 +26,7 @@ export function ToolCoverage() {
                 Servidores MCP: {formatNumber(d.totals.mediated)} mediados, {formatNumber(d.totals.unmediated)} sem mediação,{' '}
                 {formatNumber(d.totals.observed)} com chamadas pelo gateway nas últimas 24 h · clientes:{' '}
                 {formatNumber(d.totals.hook_managed)} verificados, {formatNumber(d.totals.hook_absent)} sem verificação
+                {signals(d.totals)}
               </p>
             ) : null}
             {d.items.length === 0 ? (
@@ -47,7 +48,7 @@ export function ToolCoverage() {
                   </thead>
                   <tbody>
                     {d.items.map((i) => (
-                      <CoverageRow key={`${i.device_id}:${i.kind}:${i.client}:${i.name}:${i.config_path}:${i.uid}`} i={i} />
+                      <CoverageRow key={`${i.device_id}:${i.kind}:${i.client}:${i.name}:${i.config_path}:${i.uid}:${i.route}`} i={i} />
                     ))}
                   </tbody>
                 </CardTable>
@@ -59,6 +60,13 @@ export function ToolCoverage() {
     </Loadable>
   );
 }
+
+/** Sinais de contorno: só quando há algum. */
+function signals(t: CoverageTotals): string {
+  const parts = (['bypass_mode', 'hook_removed', 'drift'] as const).filter((r) => t[r]).map((r) => `${formatNumber(t[r])} ${SIGNAL_TEXT[r]}`);
+  return parts.length ? ` · contorno: ${parts.join(', ')}` : '';
+}
+const SIGNAL_TEXT = { bypass_mode: 'rodando sem pedir permissão', hook_removed: 'com o gancho retirado', drift: 'com a configuração alterada' } as const;
 
 function CoverageRow({ i }: { i: CoverageItem }) {
   const route = i.route || null;
@@ -82,6 +90,7 @@ function CoverageRow({ i }: { i: CoverageItem }) {
       </td>
       <td className="cell-stack">
         {route ? <Badge tone={ROUTE_TONE[route] ?? 'neutral'}>{ROUTE_LABEL[route]}</Badge> : <span className="muted">não informada</span>}
+        {route && ROUTE_NOTE[route] ? <div className="cell-sub">{ROUTE_NOTE[route]}</div> : null}
         {i.observed ? <div className="cell-sub">com chamadas pelo gateway nas últimas 24 h</div> : null}
       </td>
       <td className="cell-stack">

@@ -8,6 +8,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { formatNumber, plural } from '../../lib/format';
 import {
   ACTION_CLASS_LABEL,
+  AUTO_LOCK_CAUSE,
   CHANNEL_LABEL,
   EFFECTIVE_LABEL,
   EFFECTIVE_TONE,
@@ -175,6 +176,15 @@ const grouped = (d: CallsPage) => {
   return sumCalls(d) > lines && lines > 0;
 };
 
+/** Travou, ou por que não travou: auditoria, teto por usuário ou disjuntor do host. */
+function autoLockText(a: NonNullable<ToolCall['auto_lock']>): string {
+  const why = AUTO_LOCK_CAUSE[a.cause] ?? a.cause;
+  if (a.kind === 'auto_lock') return `travou a sessão: ${why}`;
+  if (a.stopped_by === 'limit') return `não travou, pelo limite de travas por hora: ${why}`;
+  if (a.stopped_by === 'breaker') return `não travou, porque o host já teve travas demais: ${why}`;
+  return `travaria a sessão (auditoria): ${why}`;
+}
+
 function CallRow({ c }: { c: ToolCall }) {
   const fs = c.forward_state as keyof typeof FORWARD_LABEL;
   const eff = c.effective as keyof typeof EFFECTIVE_LABEL;
@@ -203,6 +213,7 @@ function CallRow({ c }: { c: ToolCall }) {
             </>
           ) : null}
         </div>
+        {c.auto_lock ? <div className="cell-sub">{autoLockText(c.auto_lock)}</div> : null}
         {c.contingency ? <div className="cell-sub">contingência: o agente não conseguiu decidir a tempo</div> : null}
         {(c.represents ?? 1) > 1 ? <div className="cell-sub">Esta linha vale por {formatNumber(c.represents)} chamadas iguais, juntadas pelo agente saturado</div> : null}
         {c.unknown_fields.length ? <div className="cell-sub">desconhecido: {c.unknown_fields.join(', ')}</div> : null}

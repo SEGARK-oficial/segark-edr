@@ -255,6 +255,7 @@ def test_policy_is_validated_versioned_simulated_and_projected_per_host(api, org
         "ai_governance": 1,
         "channels": ["hook_claude_code", "hook_codex", "mcp_stdio"],
         "gateway_lock": 1,
+        "risk": False,
     }
     assert (old["delivers"], old["governance"]) == (1, "not_applicable")
 
@@ -698,7 +699,16 @@ def test_calls_show_the_last_state_including_unknown_and_coverage_never_counts_b
     gone = {**mcp("velho", "codex", "/home/ana/.codex/config.toml", "unmediated"), "_op": "removed"}
     _post(gw, org["device"], [ar.item("inv_ai_governance_coverage", gone, now + 1)], next(org["batch"]))
     got = api.get("/api/ai/governance/coverage", headers=auth(org["analyst"])).json()
-    assert got["totals"] == {"mediated": 2, "unmediated": 1, "observed": 1, "hook_managed": 1, "hook_absent": 1}
+    assert got["totals"] == {
+        "mediated": 2,
+        "unmediated": 1,
+        "observed": 1,
+        "hook_managed": 1,
+        "hook_absent": 1,
+        "bypass_mode": 0,
+        "hook_removed": 0,
+        "drift": 0,
+    }
     github = [i for i in got["items"] if i["name"] == "github"]
     assert {(i["client"], i["route"], i["observed"]) for i in github} == {
         ("claude_code", "mediated", True),

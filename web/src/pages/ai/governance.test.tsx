@@ -31,6 +31,8 @@ function routes(role: 'analyst' | 'responder' | 'admin' = 'responder', extra: Ro
     ...extra,
     ['GET', '/api/ai/governance/approvals/pending', () => json(200, { available: true, items: [fxPending()], total: 1 })],
     ['GET', '/api/ai/governance/approvals', () => json(200, { items: [fxApproval()], total: 1, limit: 20, offset: 0 })],
+    ['GET', '/api/ai/governance/changed-tools', () => json(200, { available: true, items: [], total: 0 })],
+    ['GET', '/api/ai/governance/auto-locks', () => json(200, { available: true, items: [], total: 0, now: fromNow(0) })],
     ['GET', '/api/ai/governance/calls', () => json(200, fxCalls())],
     ['GET', '/api/ai/governance/coverage', () => json(200, FX_COVERAGE)],
     ['GET', '/api/ai/governance/hosts', () => json(200, { items: FX_HOSTS })],

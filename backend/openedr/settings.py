@@ -262,6 +262,8 @@ class Settings(BaseSettings):
     # created at most this long ago (docs/features/license-seats.md, "retry after commit").
     enroll_retry_window_s: int = Field(600, ge=30, le=3600)
     # Where an installation without a license is sent to get the free one (50 endpoints) after signing up.
+    # Operator override for isolated networks. A new activation can also opt out in the console.
+    license_sync_enabled: bool = True
     license_signup_url: str = "https://www.segark.com/pt-br/signup"
 
     # --- investigação de conversas com IA (openedr/ai_conversations.py, docs/features/investigacao-conversas-ia.md) ---

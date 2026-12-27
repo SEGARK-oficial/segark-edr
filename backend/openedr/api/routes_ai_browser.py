@@ -174,6 +174,10 @@ class Artifact(BaseModel):
     heartbeat_s: int = Field(default=bp.DEFAULT_HEARTBEAT_S, ge=bp.HEARTBEAT_S[0], le=bp.HEARTBEAT_S[1])
     # Investigação de conversas (§5): o grupo de dispositivos para resolver a captura (sem: a organização)
     group: str | None = Field(default=None, min_length=1, max_length=128)
+    # O ExtensionSettings que a empresa já distribui: entra no artefato junto com a extensão (não é guardado)
+    existing_settings: dict[str, Any] | None = None
+    # Desliga a janela anônima e o modo convidado, onde a extensão não roda
+    close_private: bool = False
 
 
 def _report_url(request: Request) -> str:
@@ -229,12 +233,24 @@ def download_artifact(
         section, groups, _ = acp.section_of(ac.document if ac is not None else None)
     except acp.CaptureError as exc:
         raise ApiError(409, "invalid_policy", f"{exc.path}: {exc.message}") from exc
+    custom = document.get("apps", {}).get("custom", [])
     document["conversationCapture"] = acp.for_extension(
-        section, groups, {body.group} if body.group else set(), str(ac.rev) if ac is not None else "padrao"
+        section,
+        groups,
+        {body.group} if body.group else set(),
+        str(ac.rev) if ac is not None else "padrao",
+        identifies=any(bp.custom_app_reach(a)["account"] for a in custom),
     )
     bd.check_document(document)
     name, media, content = bd.artifact(
-        principal.tenant_id, document, body.format, _report_url(request), body.token, body.heartbeat_s
+        principal.tenant_id,
+        document,
+        body.format,
+        _report_url(request),
+        body.token,
+        body.heartbeat_s,
+        body.existing_settings,
+        body.close_private,
     )
     return Response(
         content=content.encode(),

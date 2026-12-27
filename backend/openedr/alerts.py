@@ -1548,6 +1548,43 @@ _RESPONSE_REMOTE_IP = re.compile(r"\bip_remoto=([0-9A-Fa-f:.]{2,45})(?=\s|$)")
 _RESPONSE_CGROUP = re.compile(r"\bcgroup=(/[A-Za-z0-9._@:+=,/-]{0,255})(?=\s|$)")
 
 
+# Contenção da instância de IA pedida pelo motor comportamental (contrato do agente comportamental.md §3.5): dois
+# relatórios com a mesma ``detection_id``, o do sensor (``ordered``: ordem entregue, nada contido ainda) e o do
+# responder (``done``, com a conta dos processos, ou ``refused``). Em ``audit`` só há o do sensor.
+CONTAIN_AI_INSTANCE_ACTION = "contain-ai-instance"
+CONTAINMENT_STAGES = ("audit", "ordered", "done", "refused")
+_RESPONSE_INSTANCE = re.compile(r"\binstancia=([0-9a-f]{8}:[0-9]{1,10}:[0-9]{1,20})(?=\s|$)")
+
+
+def _containment(kv: dict[str, str], details: str) -> dict[str, Any] | None:
+    stage = kv.get("etapa", "")
+    if stage not in CONTAINMENT_STAGES:
+        return None
+    instance = _RESPONSE_INSTANCE.search(details)
+    detection = kv.get("detection_id", "")
+    return {
+        "stage": stage,
+        "instance": instance.group(1) if instance else "",
+        "detection_id": detection if _WORD.fullmatch(detection) else "",
+        "total": _count(kv.get("total")),
+        "confirmed": _count(kv.get("confirmados")),
+        "spared": _count(kv.get("poupados")),
+        "alive": _count(kv.get("vivos")),
+        "complete": kv.get("completa") == "true",
+    }
+
+
+def _containment_outcome(report: dict[str, Any]) -> str:
+    """``audit``, ``ordered`` (em andamento), ``refused``, ``contained`` (instância inteira), ``partial`` ou
+    ``failed``."""
+    c = report["containment"]
+    if c["stage"] != "done":
+        return str(c["stage"])
+    if c["complete"] and not c["alive"]:
+        return "contained"
+    return "partial" if c["confirmed"] else "failed"
+
+
 def _response_ip(details: str) -> str:
     m = _RESPONSE_REMOTE_IP.search(details or "")
     if m is None:
@@ -1589,13 +1626,17 @@ def response_report(details: str) -> dict[str, Any]:
         "kernel_contained": _pids(lists.get("contidos_no_kernel", "")),
         "remote_ip": _response_ip(details),
         "cgroup": m.group(1) if (m := _RESPONSE_CGROUP.search(details or "")) else "",
+        "containment": _containment(kv, details) if kv.get("acao") == CONTAIN_AI_INSTANCE_ACTION else None,
     }
 
 
 def response_outcome(report: dict[str, Any]) -> str:
     """``killed`` (every target ended), ``partial`` (some ended, some refused while still alive), ``failed`` (an
     enforced kill that ended nobody: every target had exited, was refused or was the wrong process), ``audit``
-    (dry run) or ``off``. The network responses (:data:`NETWORK_RESPONSE_ACTIONS`) end ``applied`` or ``refused``."""
+    (dry run) or ``off``. The network responses (:data:`NETWORK_RESPONSE_ACTIONS`) end ``applied`` or ``refused``; the
+    containment of an AI instance follows its stage (:func:`_containment_outcome`)."""
+    if report["containment"] is not None:
+        return _containment_outcome(report)
     if report["mode"] == "audit":
         return "audit"
     if report["mode"] == "off":
@@ -1628,6 +1669,12 @@ def _response_alert(policy: str, c: dict[str, str], row: FeedRow, base: dict[str
         summary["rule"] = _clip(rule, 200)
         if report["remote_ip"]:
             summary["remote_ip"] = report["remote_ip"]
+        return {**base, "severity": severity, "title": _clip(title, 300), "summary": summary}
+    if report["containment"] is not None:
+        if outcome in ("partial", "failed"):
+            severity = _max_severity(severity, "high")
+        summary = {**base["summary"], "response": report, "response_outcome": outcome, "rule": _clip(rule, 200)}
+        title = _containment_title(report, outcome, rule)
         return {**base, "severity": severity, "title": _clip(title, 300), "summary": summary}
     alive = sum(1 for r in report["refused"] if r["reason"] not in (*KILL_GONE_REASONS, *KILL_SKIPPED_REASONS))
     if outcome == "failed":
@@ -1673,6 +1720,51 @@ NETWORK_REFUSAL_TEXT = {
     "already_isolated": "o host já estava isolado",
     "cooldown": "outro auto-isolamento há menos de 10 minutos",
 }
+
+
+# Por que a instância de IA não foi contida (17_sensor_wire/response.rs REFUSE_REASONS), em texto.
+CONTAINMENT_REFUSAL_TEXT = {
+    "policy_unverified": "a política assinada não pôde ser conferida no host",
+    "stale_order": "o pedido venceu antes de ser executado",
+    "not_ai_instance": "a raiz não é um agente de IA do catálogo",
+    "not_instance": "a detecção não identifica uma instância de agente de IA",
+    "unattributed": "a detecção não tem regra e versão conferidas",
+    "not_alert": "a regra não está em alerta na política do host",
+    "not_permitted": "a política do host não permite esta ação para a regra",
+    "latch_off": "a trava global da resposta está desligada",
+    "disabled": "o aceite de prevenção não está ligado na política do host",
+    "breaker_open": "o disjuntor da resposta está aberto",
+    "rate_limited": "o limite de ações por minuto foi atingido",
+    "cooldown": "a instância já foi contida há menos de 10 minutos",
+    "critical": "o processo é protegido",
+    "gone": "o processo já tinha saído",
+    "reused": "o PID já era de outro processo",
+    "identity_unknown": "a identidade do processo não pôde ser conferida",
+    "hash_unknown": "a detecção não trouxe o hash do executável",
+    "hash_unavailable": "o hash do executável não pôde ser lido",
+    "hash_mismatch": "o executável mudou depois da detecção",
+    "no_executor": "este agente não executa a ação",
+    "executor_failed": "a execução falhou no host",
+}
+
+
+def _containment_title(report: dict[str, Any], outcome: str, rule: str) -> str:
+    c = report["containment"]
+    if outcome == "audit":
+        return f"Contenção do agente de IA em simulação: nada foi encerrado ({rule})"
+    if outcome == "ordered":
+        return f"Contenção do agente de IA em andamento ({rule})"
+    if outcome == "refused":
+        reason = report["refused"][0]["reason"] if report["refused"] else "other"
+        return f"Contenção do agente de IA recusada: {CONTAINMENT_REFUSAL_TEXT.get(reason, reason)} ({rule})"
+    if outcome == "contained":
+        return f"Agente de IA contido: {c['confirmed'] or 0} processo(s) encerrado(s) ({rule})"
+    if outcome == "partial":
+        return (
+            f"Contenção parcial do agente de IA: {c['confirmed']} processo(s) encerrado(s), "
+            f"{c['alive'] or 0} ainda vivo(s) ({rule})"
+        )
+    return f"Contenção do agente de IA falhou: nenhum processo encerrado ({rule})"
 
 
 def _network_response_title(report: dict[str, Any], outcome: str, rule: str) -> str:

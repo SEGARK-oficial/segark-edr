@@ -3,6 +3,7 @@
 
 import type { BehaviorChain } from "./behavior";
 import type { AlertReputation } from "./reputation";
+import type { AppControlNative } from "./aiGovernance";
 
 export type Role = "viewer" | "analyst" | "responder" | "admin";
 
@@ -127,6 +128,8 @@ export interface Device {
   ip_addresses?: string[];
   mac_addresses?: string[];
   is_server?: boolean | null;
+  /** Detail only: Windows application control enforced by the system itself; null when the agent has no such mechanism. */
+  app_control_native?: AppControlNative | null;
   /** Detail only (agent package D): proof of possession on session refresh and the clone verdict. */
   identity?: DeviceIdentity;
   /** Detail only (agent docs/contratos/prevencao-opt-in.md §3.4): null on Windows. */
@@ -534,7 +537,7 @@ export interface AlertSummary {
   response_outcome?: string | null;
   /** `RESPONSE:<rule>` alerts of the network actions: `action` (`block-remote-ip`, `isolate-host`,
    * `isolate-process-network`), `remote_ip` and `cgroup`. Unknown values are shown as they came. */
-  response?: { action?: string | null; remote_ip?: string | null; cgroup?: string | null; [key: string]: unknown } | null;
+  response?: { action?: string | null; remote_ip?: string | null; cgroup?: string | null; containment?: ContainmentReceipt | null; [key: string]: unknown } | null;
   ransomware_alert_id?: string | null;
   /** SENSOR-ALERTS-DROPPED (contract §12.4). */
   dropped?: string | null;
@@ -841,6 +844,18 @@ export interface RansomwareKill {
   truncated: boolean | null;
   /** Denied by the kernel before the kill (`contidos_no_kernel=[…]`, agent PR B); empty for older agents. */
   kernel_contained?: number[];
+}
+
+/** The receipt of `contain-ai-instance` (backend openedr/alerts.py `_containment`): `ordered` is the order, `done` the result. */
+export interface ContainmentReceipt {
+  stage: 'audit' | 'ordered' | 'done' | 'refused' | null;
+  instance: string | null;
+  detection_id: string | null;
+  total: number | null;
+  confirmed: number | null;
+  spared: number | null;
+  alive: number | null;
+  complete: boolean | null;
 }
 
 /** The RansomGuard detection of an alert (`summary.ransomware`), updated by the later `ransomware_*` events. */

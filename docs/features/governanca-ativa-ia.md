@@ -102,6 +102,63 @@ nome reservado `builtin` (contrato do agente `governanca-ativa.md` §4.1 e §4.2
 contra os vetores do agente (`tests/fixtures/ai_governance_command_vectors.json`). O caminho real e os ancestrais do
 processo só o host conhece: o simulador não os recebe.
 
+## 2.2 Prevenção com risco
+
+Contrato do agente: `governanca-ativa.md` §15. Tudo nasce desligado: `governance.risk` e
+`managed_config.<cliente>.forbid_bypass` são opcionais, e sem eles nada muda.
+
+| Campo | Valores | O que faz no host |
+|---|---|---|
+| `risk.injection` | `action`: `off`, `audit`, `ask`, `deny`; `window_s`: 60 a 3600 (900) | texto com sinal de injeção entrou no agente: por esse tempo, as chamadas sensíveis dele sobem para a ação |
+| `risk.tool_change` | `action`: as mesmas | a definição de uma ferramenta MCP mudou: as chamadas dela sobem até alguém aprovar a nova |
+| `risk.auto_lock` | `mode`: `off`, `audit`, `enforce`; `ttl_s`: 60 a 3600 (900) | na janela, a chamada que toca credencial ou manda dado para fora trava a sessão por esse tempo |
+| `managed_config.<cliente>.forbid_bypass` | `true`, `false` | grava a configuração oficial que impede o cliente de pular as permissões |
+
+- **Só sobe.** O risco nunca afrouxa a decisão da regra. Exceção vigente dispensa a janela, não a ferramenta alterada.
+- **Quem recebe.** Só o agente que anuncia `<policy aiGovernanceRisk>` com `1` ou mais. Para os demais, `risk` e `forbid_bypass` saem
+  do documento antes de assinar (`ai_governance_policy.without_risk`): um agente anterior recusaria a política inteira. A
+  entrega por host diz isso em `delivery[].risk` = `not_applicable`; o resto do documento é byte a byte o mesmo.
+- **O assinador** valida a política com o parser do agente (`signer/vendor`): sem a cópia que conhece `risk`, ele recusa o
+  manifesto que a leva (`failed`). Atualize-o antes de salvar uma política com risco.
+- **Simulador.** `POST /simulate` aceita `risk: {injection, tool_changed}`, o que supor da chamada (no host, quem sabe é o
+  broker), e devolve `auto_lock: {locks, cause, ttl_s}`. O porte do decisor está em `openedr/ai_governance_risk.py` e
+  `openedr/ai_sensitive_paths.py`, comparado com a saída do decisor do agente em
+  `tests/fixtures/ai_governance_risk_vectors.json`.
+- **Aprovação.** A chamada que subiu a `ask` usa a `approval` da governança, mesmo com regra `allow` ou sem regra. Com
+  `tool_change` em `deny` ou `audit` não há chamada retida: `GET /changed-tools` lista, dos últimos 7 dias, uma linha por
+  host e identidade nova, e `POST /changed-tools` a aprova (justificativa sempre; segundo operador se a política pedir, em
+  até 24 h). A aprovação vale para a ferramenta naquele host. Se a regra dela for `ask`, também libera uma vez uma chamada
+  idêntica à mostrada.
+- **Trava automática.** É do agente, por usuário, e acaba sozinha. `GET /auto-locks` lista as vigentes, lidas do `result`
+  das chamadas (`auto_lock:<id>:<causa>:<fim>`); `would_lock:<causa>[:limit|:breaker]` é a que não aconteceu (auditoria,
+  teto ou disjuntor). Texto malformado fica só na linha. `POST /auto-locks/unlock-request` (responder, com motivo) abre o
+  pedido, e outro operador confirma em `/locks/{id}/unlock-approve`, como nas demais: o assinador exige os dois. Uma trava
+  de incidente no mesmo alvo é outra trava.
+- **Contorno na cobertura.** `bypass_mode` (cliente rodando sem pedir permissão), `hook_removed` (o gancho saiu da
+  configuração gerenciada) e `drift` (outra chave gerenciada mudou) vêm em linhas próprias, ao lado da rota do cliente.
+- **Limites.** O sinal de injeção é heurístico: comece em `audit` e olhe as chamadas com `injection_risk` antes de subir.
+  Não há prova com cliente real nem em frota.
+
+## 2.3 Controle de aplicativos nativo do Windows
+
+Contrato do agente: `controle-aplicativos.md` §4.4.1. O próprio Windows (App Control for Business) impõe a parte de
+aplicativos da política. O código está em `openedr/app_control_native.py`.
+
+- **Quem recebe.** O Windows que anuncia `appControlNative="1"` recebe o `app_control` inteiro, v1 ou v2, com a captura das
+  conversas dentro (nunca a v3: o perfil de confiança não existe no Windows). Uma v1 vira v2 quando a captura precisa ir junto,
+  com a governança neutra. Quem não anuncia segue com o documento reduzido de antes, byte a byte.
+- **Ganchos, gateway e broker** não existem no Windows: a entrega desse host diz `governance: not_applicable`.
+- **Estado.** `app_control_native` no dispositivo, em `delivery[]` e em `/api/ai/exec-trust/overview`: `phase`
+  (`off`, `audit`, `confirm`, `enforced`, `removing`), `denials`, `skipped` (motivo e quantos itens o Windows não aplica) e
+  `hold` (por que o agente não avança). `skipped` nulo = não há política a traduzir; lista vazia = tudo traduzido. A conta é
+  de itens (regra, aplicativo do catálogo ou arquivo visto), não de regras. Valor malformado é descartado e o contato segue.
+- **Só `enforced` é bloqueio firme.** Em `audit` o Windows só registra. Em `confirm` ele já nega, mas volta sozinho se o host
+  não confirmar a saúde.
+- **Eventos.** `app_evidence="windows_app_control:<3076|3077>;<seletor>"`, com `app_uid` vazio: 3076 é o que seria bloqueado,
+  3077 é bloqueio.
+- **Limites.** A regra por hash ou assinante só vale depois que o agente viu o arquivo: a primeira execução passa. Não há
+  prova em Windows real.
+
 ## 3. Data lake
 
 - `0020_ai_tool_calls.sql`: registro das chamadas (`ev_ai_tool_calls`) e cobertura.

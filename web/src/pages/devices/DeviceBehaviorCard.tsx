@@ -57,6 +57,7 @@ export const REFUSAL_LABEL: Record<string, string> = {
   not_alert: 'regra fora de alerta',
   not_permitted: 'sem permissão',
   latch_off: 'trava desligada',
+  not_instance: 'sem instância de agente de IA',
   breaker_open: 'disjuntor aberto',
   rate_limited: 'teto por minuto',
   identity_unknown: 'identidade desconhecida',
@@ -86,7 +87,7 @@ function responseState(engine: BehaviorEngine): string | null {
   if (engine.responseLatch === undefined) return null;
   return [
     engine.responseLatch === 'on' ? 'Trava ligada' : 'Trava desligada',
-    engine.responseDryRun === 'false' ? 'fora do dry-run' : 'dry-run (só registra)',
+    engine.responseDryRun === 'false' ? 'fora do dry-run' : engine.responseDryRun === 'true' ? 'dry-run (só registra)' : 'dry-run não informado',
     engine.responseBreaker === 'open' ? 'disjuntor ABERTO' : 'disjuntor fechado',
   ].join(' · ');
 }

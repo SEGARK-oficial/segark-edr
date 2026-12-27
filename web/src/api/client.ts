@@ -12,9 +12,13 @@ import type { MfaChallenge, MfaFactor, TokenResponse } from './types';
  * * Refreshes are single-flight (and serialised across tabs with the Web Locks API when the
  *   browser has it): the server revokes the whole session when a rotated refresh token is
  *   presented twice, so two concurrent refreshes would log the user out.
+ * * A GET whose connection dropped before any answer (the computer changed network: Wi-Fi, VPN, wake
+ *   from sleep) is sent ONCE more. Nothing else is: a write may have reached the server.
  */
 
 export const CSRF_HEADER = 'x-openedr-csrf';
+/** Wait before repeating a GET whose connection dropped, in ms. */
+export const RECONNECT_MS = 400;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -165,6 +169,18 @@ export class ApiClient {
     return globalThis.fetch(path, init);
   }
 
+  /** `fetch` rejects with a TypeError when there was no HTTP answer at all. */
+  private async sendAgain(method: string, url: string, opts: RequestOptions): Promise<Response> {
+    try {
+      return await this.send(url, this.init(method, opts));
+    } catch (err) {
+      if (method !== 'GET' || !(err instanceof TypeError) || opts.signal?.aborted) throw err;
+      await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS));
+      if (opts.signal?.aborted) throw err;
+      return this.send(url, this.init(method, opts));
+    }
+  }
+
   private accept(session: TokenResponse): TokenResponse {
     this.accessToken = session.access_token;
     this.onSession?.(session);
@@ -263,7 +279,7 @@ export class ApiClient {
   async raw(method: string, path: string, opts: RequestOptions = {}): Promise<Response> {
     const url = buildUrl(path, opts.query);
     const usedToken = this.accessToken;
-    let res = await this.send(url, this.init(method, opts));
+    let res = await this.sendAgain(method, url, opts);
     if (res.status === 401) {
       const first = await decodeError(res);
       // A wrong password or code in an authenticated form (e.g. disabling MFA) is not an expired
@@ -279,7 +295,7 @@ export class ApiClient {
           throw first;
         }
       }
-      res = await this.send(url, this.init(method, opts));
+      res = await this.sendAgain(method, url, opts);
       if (res.status === 401) {
         const err = await decodeError(res);
         this.sessionLost();

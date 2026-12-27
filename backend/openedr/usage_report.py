@@ -1,4 +1,4 @@
-"""Usage report (docs/licensing-contract-v2.md §6): optional, manual, never sent by the platform.
+"""Usage report (docs/licensing-contract-v2.md §6): manual export or one queued document for connected licensing.
 
 ``segark-edr-usage.json``, generated on demand by the console (or ``python -m openedr.cli usage-report``) and shown IN
 FULL before it is downloaded::

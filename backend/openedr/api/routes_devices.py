@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from openedr import (
     agent_updates,
+    app_control_native,
     audit,
     container_isolation,
     deregistration,
@@ -346,6 +347,8 @@ def device_view(
         snap = d.status_snapshot or {}
         view["ip_addresses"] = [a for a in snap.get("ipAddresses") or [] if isinstance(a, str)]
         view["mac_addresses"] = [a for a in snap.get("macAddresses") or [] if isinstance(a, str)]
+        # Windows com o controle de aplicativos do próprio sistema: fase, negações e o que ele não aplica.
+        view["app_control_native"] = app_control_native.report(d)
         view["is_server"] = (
             d.is_server
             if d.is_server is not None

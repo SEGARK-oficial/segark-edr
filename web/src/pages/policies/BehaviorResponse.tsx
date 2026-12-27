@@ -23,7 +23,10 @@ import { REFUSAL_LABEL } from '../devices/DeviceBehaviorCard';
 import { clone } from './content';
 
 export const RISK_PHRASE = 'ACEITO O RISCO';
-const ACTION_LABEL: Record<ResponseAction, string> = { kill_process: 'Encerrar o processo (kill_process)' };
+const ACTION_LABEL: Record<ResponseAction, string> = {
+  kill_process: 'Encerrar o processo (kill_process)',
+  contain_ai_instance: 'Encerrar o agente de IA que disparou a regra',
+};
 const SAFE_LATCH: ResponseLatch = { enabled: false, dry_run: true, max_per_min: 5 };
 
 type Permissions = Record<string, ResponseAction[]>;
@@ -64,13 +67,18 @@ export function riskyResponseChanges(
   return out;
 }
 
-function gate(d: ResponseDevice): string {
+/** The device's own report decides what it says about the dry-run: Windows reads the policy and only simulates. */
+function gate(d: ResponseDevice, policyDryRun: boolean): string {
   if (!d.receives_response) return `Não recebe a resposta (o agente lê até a v${d.policy_version_sent})`;
   if (!d.reports_gate) return 'O agente ainda não informou o portão de resposta';
   const e = d.engine;
   return [
     e.responseLatch === 'on' ? 'Trava ligada' : 'Trava desligada',
-    e.responseDryRun === 'false' ? 'fora do dry-run' : 'dry-run',
+    e.responseDryRun === 'false'
+      ? 'fora do dry-run'
+      : e.responseDryRun === 'true'
+        ? `dry-run${policyDryRun ? '' : ' (a política pede execução, mas este dispositivo só simula)'}`
+        : 'dry-run não informado',
     e.responseBreaker === 'open' ? 'disjuntor ABERTO' : 'disjuntor fechado',
   ].join(' · ');
 }
@@ -107,6 +115,7 @@ export function BehaviorResponse({
           key={published.version}
           policy={policy}
           published={published}
+          containRules={status.data?.contain_rules ?? []}
           readOnly={readOnly}
           secondApproval={secondApproval}
           onChange={() => {
@@ -140,8 +149,15 @@ function RiskNotice() {
           Acompanhe as propostas e as recusas por alguns dias antes de sair do dry-run.
         </li>
         <li>
-          Esta versão do agente <strong>não tem executor</strong>: fora do dry-run ele recusa a ação com o motivo{' '}
-          <Mono>no_executor</Mono> e nada é encerrado. A permissão vale para uma regra numa versão: uma versão nova da
+          <strong>Encerrar o processo</strong> ainda não tem executor: fora do dry-run o agente recusa com o motivo{' '}
+          <Mono>no_executor</Mono>.
+        </li>
+        <li>
+          <strong>Encerrar o agente de IA</strong> age de verdade no Linux: fecha o agente (Claude Code, Codex…) e o que ele
+          abriu, e a pessoa perde a sessão. Exige também o aceite de prevenção na política do host. No Windows só simula.
+        </li>
+        <li>
+          A permissão vale para uma regra numa versão: uma versão nova da
           regra perde a promoção e a permissão.
         </li>
       </ul>
@@ -152,12 +168,14 @@ function RiskNotice() {
 function ResponseForm({
   policy,
   published,
+  containRules,
   readOnly,
   secondApproval,
   onChange,
 }: {
   policy: PolicyDetail;
   published: PolicyVersion;
+  containRules: string[];
   readOnly: boolean;
   secondApproval: boolean;
   onChange: () => void;
@@ -184,6 +202,11 @@ function ResponseForm({
   const changed =
     JSON.stringify(latch) !== JSON.stringify(before) || JSON.stringify(permitted) !== JSON.stringify(permittedBefore);
   const capOk = Number.isInteger(latch.max_per_min) && latch.max_per_min >= 1 && latch.max_per_min <= 60;
+
+  // containing an instance only makes sense for a sequence of the instance; one already permitted can be taken back
+  const offered = (rule: string): ResponseAction[] =>
+    containRules.includes(rule) || permittedBefore[rule]?.includes('contain_ai_instance') ? ['kill_process', 'contain_ai_instance'] : ['kill_process'];
+  const containing = Object.entries(permitted).some(([, actions]) => actions.includes('contain_ai_instance'));
 
   const toggleAction = (rule: string, action: ResponseAction) => {
     setPermitted((prev) => {
@@ -262,7 +285,7 @@ function ResponseForm({
             {Object.entries(promoted).map(([rule, version]) => (
               <li key={rule}>
                 <Mono>{rule}</Mono> v{version}:{' '}
-                {(['kill_process'] as ResponseAction[]).map((a) => (
+                {offered(rule).map((a) => (
                   <label key={a}>
                     <input
                       type="checkbox"
@@ -278,6 +301,13 @@ function ResponseForm({
           </ul>
         )}
       </fieldset>
+      {containing ? (
+        <p className="state state-warning" role="status">
+          {latch.dry_run
+            ? 'Encerrar o agente de IA está permitido e, em dry-run, só é registrado. Os dispositivos com agente anterior recebem a política sem esta ação.'
+            : 'O agente de IA será encerrado de verdade, com tudo o que ele abriu. Olhe antes o que ficou registrado em dry-run.'}
+        </p>
+      ) : null}
       {risky.length ? (
         <div className="pol-risky" role="status">
           <strong>
@@ -413,7 +443,12 @@ function DevicesCard({ status: s }: { status: ResponseStatus }) {
                     v{d.policy_version_sent}
                     {d.receives_response ? null : <Badge tone="warning">sem resposta</Badge>}
                   </td>
-                  <td>{gate(d)}</td>
+                  <td>
+                    {gate(d, s.latch.dry_run)}
+                    {d.containment_dropped?.length ? (
+                      <div className="cell-sub">Não encerra agentes de IA: o agente deste dispositivo não conhece a ação ({d.containment_dropped.join(', ')})</div>
+                    ) : null}
+                  </td>
                   <td>
                     {[d.engine.responseProposed, d.engine.responseRefused, d.engine.responseDryRunActions, d.engine.responseExecuted]
                       .map(n)

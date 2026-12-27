@@ -1,15 +1,18 @@
 // Validação estrita da configuração gerenciada e da política do navegador (contrato navegador-rede-dados §2).
-// Campo desconhecido, enumeração desconhecida, regex inválida ou limite fora da faixa recusam a política INTEIRA:
-// a extensão fica em `policy_invalid` (sem cobertura) e relata o motivo. Puro.
+// Campo desconhecido, enumeração desconhecida, regex insegura ou limite fora da faixa recusam a política INTEIRA. O
+// service worker segue então com a última política válida (`policy_stale`) ou, sem nenhuma, fica em `policy_invalid`.
+//
+// Aceita exatamente o que `backend/openedr/browser_data_policy.py` aceita: os casos de `testes/vetores/politica.json`
+// rodam nos dois lados. Mudou um, muda o outro. Puro.
 (function (raiz, fabrica) {
-  const dep = typeof require === 'function' ? require('./classificadores.js') : raiz.OEDR.classificadores;
-  const m = fabrica(dep);
+  const no = typeof require === 'function';
+  const m = fabrica(no ? require('./classificadores.js') : raiz.OEDR.classificadores, no ? require('./regex.js') : raiz.OEDR.regex);
   if (typeof module === 'object' && module.exports) module.exports = m;
   else {
     raiz.OEDR = raiz.OEDR || {};
     raiz.OEDR.politica = m;
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (cls) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (cls, R) {
   'use strict';
 
   const SCHEMA = 'openedr.browser-data-policy/v1';
@@ -19,13 +22,28 @@
   const DIRECOES = ['input', 'output'];
   const ACOES = ['type', 'paste', 'submit', 'attach', 'response_stream'];
   const TOKEN = /^[A-Za-z0-9_.:-]{1,64}$/;
-  const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
-  const DOMINIO = HOST;
+  const CATEGORIA = /^ai_[a-z0-9_]{1,60}$/;
+  const ROTULO_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  const DOMINIO = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+  const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
 
-  class Recusa extends Error {}
+  // Host sem esquema, caminho nem porta: domínio em minúsculas, IPv4 ou `localhost`.
+  function hostValido(h) {
+    if (typeof h !== 'string') return false;
+    if (IPV4.test(h) || h === 'localhost') return true;
+    const partes = h.split('.');
+    return h.length <= 253 && partes.length >= 2 && partes.every((p) => ROTULO_HOST.test(p));
+  }
+
+  class Recusa extends Error {
+    constructor(caminho, motivo) {
+      super(caminho + ': ' + motivo);
+      this.campo = caminho;
+    }
+  }
 
   function falha(caminho, motivo) {
-    throw new Recusa(caminho + ': ' + motivo);
+    throw new Recusa(caminho, motivo);
   }
 
   function objeto(v, caminho, permitidas, obrigatorias) {
@@ -35,16 +53,25 @@
     return v;
   }
 
+  // Tamanho em caracteres (não em unidades UTF-16), como a plataforma conta.
   function texto(v, caminho, max, min) {
     if (typeof v !== 'string') falha(caminho, 'precisa ser texto');
-    if (v.length > max) falha(caminho, `mais de ${max} caracteres`);
-    if (v.length < (min === undefined ? 1 : min)) falha(caminho, 'vazio');
+    const n = v.length > max * 2 ? v.length : [...v].length;
+    if (n > max) falha(caminho, `mais de ${max} caracteres`);
+    if (n < (min === undefined ? 1 : min)) falha(caminho, 'vazio');
+    for (let i = 0; i < v.length; i++) if (v.charCodeAt(i) < 32) falha(caminho, 'caractere de controle');
     return v;
   }
 
-  function lista(v, caminho, max) {
+  function token(v, caminho) {
+    if (typeof v !== 'string' || !TOKEN.test(v)) falha(caminho, 'token inválido');
+    return v;
+  }
+
+  function lista(v, caminho, max, min) {
     if (!Array.isArray(v)) falha(caminho, 'precisa ser lista');
     if (v.length > max) falha(caminho, `mais de ${max} itens`);
+    if (v.length < (min || 0)) falha(caminho, 'vazio');
     return v;
   }
 
@@ -60,71 +87,63 @@
 
   function semRepetir(ids, caminho) {
     const vistos = new Set();
-    for (const id of ids) {
-      if (vistos.has(id)) falha(caminho, `id repetido: ${id}`);
+    ids.forEach((id, i) => {
+      if (vistos.has(id)) falha(`${caminho}[${i}]`, `id repetido: ${id}`);
       vistos.add(id);
-    }
+    });
   }
 
   function validarPolitica(p) {
     objeto(p, 'policy', ['schema', 'rev', 'mode', 'corporateDomains', 'apps', 'classifiers', 'rules', 'defaults', 'unsupported', 'limits', 'conversationCapture'], ['schema', 'rev', 'mode', 'defaults', 'unsupported']);
     if (p.schema !== SCHEMA) falha('policy.schema', `esperado ${SCHEMA}`);
-    texto(p.rev, 'policy.rev', 64);
+    token(p.rev, 'policy.rev');
     enumeracao(p.mode, 'policy.mode', MODOS);
 
     const corporateDomains = p.corporateDomains === undefined ? [] : lista(p.corporateDomains, 'policy.corporateDomains', 64);
     corporateDomains.forEach((d, i) => {
-      texto(d, `policy.corporateDomains[${i}]`, 253);
-      if (!DOMINIO.test(d)) falha(`policy.corporateDomains[${i}]`, 'domínio inválido (minúsculas, sem esquema)');
+      if (typeof d !== 'string' || !DOMINIO.test(d)) falha(`policy.corporateDomains[${i}]`, 'domínio inválido (minúsculas, sem esquema)');
     });
+    semRepetir(corporateDomains, 'policy.corporateDomains');
 
     const apps = p.apps === undefined ? {} : objeto(p.apps, 'policy.apps', ['custom', 'blocked']);
     const custom = apps.custom === undefined ? [] : lista(apps.custom, 'policy.apps.custom', 64);
     custom.forEach((a, i) => {
       const c = `policy.apps.custom[${i}]`;
-      objeto(a, c, ['id', 'name', 'category', 'hosts', 'accountSelector', 'composerSelector', 'sendSelector', 'responseSelector'], ['id', 'hosts']);
-      if (typeof a.id !== 'string' || !TOKEN.test(a.id)) falha(c + '.id', 'token inválido');
-      if (a.name !== undefined) texto(a.name, c + '.name', 128);
-      if (a.category !== undefined && (typeof a.category !== 'string' || !/^ai_[a-z_]{1,32}$/.test(a.category))) falha(c + '.category', 'categoria de IA inválida');
-      lista(a.hosts, c + '.hosts', 16).forEach((h, j) => {
-        if (typeof h !== 'string' || !HOST.test(h)) falha(`${c}.hosts[${j}]`, 'host inválido (sem esquema, porta ou caminho)');
+      objeto(a, c, ['id', 'name', 'category', 'hosts', 'accountSelector', 'composerSelector', 'sendSelector', 'responseSelector'], ['id', 'name', 'hosts']);
+      if (a.category !== undefined && (typeof a.category !== 'string' || !CATEGORIA.test(a.category))) falha(c + '.category', 'categoria de IA inválida');
+      token(a.id, c + '.id');
+      texto(a.name, c + '.name', 128);
+      lista(a.hosts, c + '.hosts', 16, 1).forEach((h, j) => {
+        if (!hostValido(h)) falha(`${c}.hosts[${j}]`, 'host inválido (sem esquema, porta ou caminho)');
       });
-      if (a.hosts.length === 0) falha(c + '.hosts', 'vazio');
+      semRepetir(a.hosts, c + '.hosts');
       for (const s of ['accountSelector', 'composerSelector', 'sendSelector', 'responseSelector']) if (a[s] !== undefined) texto(a[s], `${c}.${s}`, 256);
     });
     semRepetir(custom.map((a) => a.id), 'policy.apps.custom');
-    const blocked = apps.blocked === undefined ? [] : lista(apps.blocked, 'policy.apps.blocked', 256);
-    blocked.forEach((b, i) => {
-      if (typeof b !== 'string' || !TOKEN.test(b)) falha(`policy.apps.blocked[${i}]`, 'token inválido');
-    });
+    const blocked = apps.blocked === undefined ? [] : lista(apps.blocked, 'policy.apps.blocked', 64);
+    blocked.forEach((b, i) => token(b, `policy.apps.blocked[${i}]`));
+    semRepetir(blocked, 'policy.apps.blocked');
 
     const c0 = p.classifiers === undefined ? { builtin: cls.EMBUTIDOS.slice() } : objeto(p.classifiers, 'policy.classifiers', ['builtin', 'custom', 'keywords']);
     const builtin = c0.builtin === undefined ? [] : lista(c0.builtin, 'policy.classifiers.builtin', cls.EMBUTIDOS.length);
     builtin.forEach((b, i) => enumeracao(b, `policy.classifiers.builtin[${i}]`, cls.EMBUTIDOS));
-    semRepetir(builtin, 'policy.classifiers.builtin');
     const ccustom = c0.custom === undefined ? [] : lista(c0.custom, 'policy.classifiers.custom', 32);
     ccustom.forEach((x, i) => {
       const c = `policy.classifiers.custom[${i}]`;
-      objeto(x, c, ['id', 'label', 'pattern', 'flags'], ['id', 'pattern']);
-      if (typeof x.id !== 'string' || !TOKEN.test(x.id)) falha(c + '.id', 'token inválido');
-      if (x.label !== undefined) texto(x.label, c + '.label', 64);
-      texto(x.pattern, c + '.pattern', 256);
+      objeto(x, c, ['id', 'label', 'pattern', 'flags'], ['id', 'label', 'pattern']);
+      token(x.id, c + '.id');
+      texto(x.label, c + '.label', 64);
       if (x.flags !== undefined && (typeof x.flags !== 'string' || !/^(?!.*(.).*\1)[imsu]*$/.test(x.flags))) falha(c + '.flags', 'só i, m, s e u, sem repetir');
-      if (cls.quantificadorAninhado(x.pattern)) falha(c + '.pattern', 'quantificador aninhado (retrocesso catastrófico)');
-      try {
-        new RegExp(x.pattern, 'g' + (x.flags || ''));
-      } catch (e) {
-        falha(c + '.pattern', 'expressão regular inválida');
-      }
-      if (new RegExp(x.pattern, x.flags || '').test('')) falha(c + '.pattern', 'casa com texto vazio');
+      texto(x.pattern, c + '.pattern', 256);
+      const motivo = R.motivoInseguro(x.pattern, x.flags || '');
+      if (motivo) falha(c + '.pattern', motivo);
     });
     const keywords = c0.keywords === undefined ? [] : lista(c0.keywords, 'policy.classifiers.keywords', 32);
     keywords.forEach((k, i) => {
       const c = `policy.classifiers.keywords[${i}]`;
       objeto(k, c, ['id', 'terms'], ['id', 'terms']);
-      if (typeof k.id !== 'string' || !TOKEN.test(k.id)) falha(c + '.id', 'token inválido');
-      lista(k.terms, c + '.terms', 64).forEach((t, j) => texto(t, `${c}.terms[${j}]`, 128));
-      if (k.terms.length === 0) falha(c + '.terms', 'vazio');
+      token(k.id, c + '.id');
+      lista(k.terms, c + '.terms', 64, 1).forEach((t, j) => texto(t, `${c}.terms[${j}]`, 128));
     });
     const idsCls = [...builtin, ...ccustom.map((x) => x.id), ...keywords.map((k) => k.id)];
     semRepetir(idsCls, 'policy.classifiers');
@@ -133,27 +152,18 @@
     regras.forEach((r, i) => {
       const c = `policy.rules[${i}]`;
       objeto(r, c, ['id', 'decision', 'apps', 'account', 'direction', 'actions', 'classifiers', 'message'], ['id', 'decision']);
-      if (typeof r.id !== 'string' || !TOKEN.test(r.id)) falha(c + '.id', 'token inválido');
+      token(r.id, c + '.id');
       enumeracao(r.decision, c + '.decision', DECISOES);
-      if (r.apps !== undefined) {
-        lista(r.apps, c + '.apps', 64).forEach((a, j) => {
-          if (typeof a !== 'string' || !TOKEN.test(a)) falha(`${c}.apps[${j}]`, 'token inválido');
-        });
-        if (r.apps.length === 0) falha(c + '.apps', 'vazio');
-      }
-      if (r.account !== undefined) {
-        lista(r.account, c + '.account', 3).forEach((a, j) => enumeracao(a, `${c}.account[${j}]`, CONTAS));
-        if (r.account.length === 0) falha(c + '.account', 'vazio');
-      }
+      const seletor = (nome, max, conferir) => {
+        if (r[nome] === undefined) return;
+        lista(r[nome], `${c}.${nome}`, max, 1).forEach((a, j) => conferir(a, `${c}.${nome}[${j}]`));
+        semRepetir(r[nome], `${c}.${nome}`);
+      };
+      seletor('apps', 320, token);
+      seletor('account', CONTAS.length, (a, onde) => enumeracao(a, onde, CONTAS));
       if (r.direction !== undefined) enumeracao(r.direction, c + '.direction', DIRECOES);
-      if (r.actions !== undefined) {
-        lista(r.actions, c + '.actions', ACOES.length).forEach((a, j) => enumeracao(a, `${c}.actions[${j}]`, ACOES));
-        if (r.actions.length === 0) falha(c + '.actions', 'vazio');
-      }
-      if (r.classifiers !== undefined) {
-        lista(r.classifiers, c + '.classifiers', 64).forEach((a, j) => enumeracao(a, `${c}.classifiers[${j}]`, idsCls));
-        if (r.classifiers.length === 0) falha(c + '.classifiers', 'vazio');
-      }
+      seletor('actions', ACOES.length, (a, onde) => enumeracao(a, onde, ACOES));
+      seletor('classifiers', idsCls.length || 1, (a, onde) => enumeracao(a, onde, idsCls));
       if (r.message !== undefined) texto(r.message, c + '.message', 512);
     });
     semRepetir(regras.map((r) => r.id), 'policy.rules');
@@ -243,9 +253,9 @@
       return { estado: 'ok', config: { orgId: g.orgId, deviceRef: g.deviceRef || null, report: rep, policy } };
     } catch (e) {
       if (!(e instanceof Recusa)) throw e;
-      return { estado: 'policy_invalid', motivo: e.message.slice(0, 256), report, orgId: typeof g.orgId === 'string' ? g.orgId.slice(0, 64) : null };
+      return { estado: 'policy_invalid', motivo: e.message.slice(0, 256), campo: e.campo.replace(/^policy\./, '').slice(0, 128), report, orgId: typeof g.orgId === 'string' ? g.orgId.slice(0, 64) : null };
     }
   }
 
-  return { SCHEMA, MODOS, DECISOES, CONTAS, DIRECOES, ACOES, validarPolitica, validarGerenciada, Recusa };
+  return { SCHEMA, MODOS, DECISOES, CONTAS, DIRECOES, ACOES, hostValido, validarPolitica, validarGerenciada, Recusa };
 });

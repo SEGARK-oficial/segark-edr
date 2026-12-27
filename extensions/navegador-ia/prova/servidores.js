@@ -9,6 +9,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PAGINA = path.join(__dirname, 'pagina');
+// React de verdade para a variante de envio por onKeyDown: o que o console já instala (web/node_modules)
+const MODULOS = process.env.PROVA_MODULOS || path.join(__dirname, '..', '..', '..', 'web', 'node_modules');
+const REACT = { '/react.js': 'react/umd/react.production.min.js', '/react-dom.js': 'react-dom/umd/react-dom.production.min.js' };
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
 function lerCorpo(req) {
@@ -33,8 +36,8 @@ function iniciarReceptor(porta, respostas) {
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end(respostas[url.searchParams.get('tipo')] || 'Resposta fictícia sem dados.');
     }
-    const arq = url.pathname === '/' || url.pathname === '/chat' ? 'chat.html' : path.basename(url.pathname);
-    const p = path.join(PAGINA, arq);
+    const arq = { '/': 'chat.html', '/chat': 'chat.html', '/variantes': 'variantes.html' }[url.pathname] || path.basename(url.pathname);
+    const p = REACT[url.pathname] ? path.join(MODULOS, REACT[url.pathname]) : path.join(PAGINA, arq);
     if (!fs.existsSync(p)) {
       res.writeHead(404);
       return res.end();

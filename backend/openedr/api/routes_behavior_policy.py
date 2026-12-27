@@ -375,7 +375,7 @@ def promotion_apply(
     }
 
 
-def _device_view(device: Device) -> dict[str, Any]:
+def _device_view(device: Device, containing: list[str]) -> dict[str, Any]:
     engine = _engine(device)
     sent = behavior_wire_version(device)
     return {
@@ -388,6 +388,8 @@ def _device_view(device: Device) -> dict[str, Any]:
         # Only an agent that announces v3 receives the response; the others get it rebaixada without any
         # (``compiler._behavior_downgraded_ref``).
         "receives_response": sent >= behavior.VERSION_RESPONSE,
+        # Rules whose ``contain_ai_instance`` this agent does not read (v4): the rest of the chunk still reaches it.
+        "containment_dropped": [] if sent >= behavior.VERSION_CONTAIN else containing,
         "reports_gate": "responseLatch" in engine,
         "engine": {k: engine[k] for k in RESPONSE_ATTRS if k in engine},
         "refused_by": parse_refused_by(engine.get("responseRefusedBy")),
@@ -404,7 +406,8 @@ def response_status(
     content = _reference(db, policy) if policy.published_version is not None else {}
     section = content.get("behavior") or {}
     devices = _policy_devices(db, policy)
-    views = [_device_view(d) for d in devices[:MAX_STATUS_DEVICES]]
+    containing = behavior.containing(section)
+    views = [_device_view(d, containing) for d in devices[:MAX_STATUS_DEVICES]]
     totals: Counter[str] = Counter()
     for view in views:
         for key in ("responseProposed", "responseRefused", "responseDryRunActions", "responseExecuted"):
@@ -421,6 +424,8 @@ def response_status(
         "promoted": behavior.promoted(section),
         "permitted": behavior.permitted(section),
         "actions": list(behavior.RESPONSE_ACTIONS),
+        # The rules the console offers ``contain_ai_instance`` for (sequences correlated by the agent instance).
+        "contain_rules": list(behavior.INSTANCE_SEQUENCE_RULES),
         "max_per_min_limit": behavior.RESPONSE_MAX_PER_MIN,
         "devices": views,
         "total": len(devices),

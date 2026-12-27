@@ -13,12 +13,17 @@ from pathlib import Path
 import pytest
 
 from openedr import ai_governance_policy as gp
+from openedr.ai_governance_risk import Exposure
+from openedr.ai_sensitive_paths import CREDENTIAL, classify
 
 FIXTURES = Path(__file__).parent / "fixtures"
 VECTORS = json.loads((FIXTURES / "ai_governance_vectors.json").read_text())["cases"]
 # linha de comando, caminho, servidor reservado e linhagem (22/12/2026): a cópia de
 # crates/core/46_app_control/corpus/governance_vectors.json do agente
 COMMAND_VECTORS = json.loads((FIXTURES / "ai_governance_command_vectors.json").read_text())["cases"]
+# risco da chamada (contrato §15): os casos de crates/core/46_app_control/governance_risk_tests.rs e um lote a mais de
+# caminhos, destinos e combinações, decididos pelo próprio ``decide_at_risk`` do agente (ver ``_origem``)
+RISK_VECTORS = json.loads((FIXTURES / "ai_governance_risk_vectors.json").read_text())["cases"]
 INST = "1a2b3c4d:4242:99001"
 NOW_VALID_V3 = {"versao_3"}
 
@@ -40,11 +45,15 @@ def _call(c: dict) -> gp.ToolCall:
         lineage_partial=c.get("lineage_partial") is True,
         resource_real=c.get("resource_real"),
         resource_view=c.get("resource_view"),
+        uid=c.get("uid"),
     )
 
 
 def _locks(case: dict) -> list[gp.Lock]:
-    return [gp.Lock(lock_id=x["lock_id"], scope=x["scope"], target=x.get("target")) for x in case.get("locks", [])]
+    return [
+        gp.Lock(x["lock_id"], x["scope"], x.get("target"), expires_at=x.get("expires_at"), uid=x.get("uid"))
+        for x in case.get("locks", [])
+    ]
 
 
 @pytest.mark.parametrize("case", VECTORS, ids=[c["name"] for c in VECTORS])
@@ -80,6 +89,85 @@ def test_command_lines_paths_and_lineage_decide_like_the_agent(case):
     v = gp.decide(gp.validate(case["policy"]), call, case["now"], _locks(case))
     v["binding_hash"] = gp.binding_hash(gp.binding_of(call, v, "tenant-demo", "device-0001"))
     assert {k: v.get(k) for k in exp if k != "valid"} == {k: x for k, x in exp.items() if k != "valid"}
+
+
+@pytest.mark.parametrize("case", RISK_VECTORS, ids=[c["name"] for c in RISK_VECTORS])
+def test_risk_raises_the_decision_like_the_agent(case):
+    exp = case["expected"]
+    if not exp["valid"]:
+        with pytest.raises(gp.PolicyError):
+            gp.validate(case["policy"])
+        return
+    policy = gp.validate(case["policy"])
+    if "call" not in case:
+        return
+    call, exposure = _call(case["call"]), Exposure(**case["exposure"])
+    v, evidence = gp.decide_at_risk(policy, call, case["now"], _locks(case), exposure)
+    v["binding_hash"] = gp.binding_hash(gp.binding_of(call, v, "tenant-demo", "device-0001"))
+    v["evidence"] = evidence
+    assert {k: v.get(k) for k in exp if k != "valid"} == {k: x for k, x in exp.items() if k != "valid"}
+    # o risco nunca afrouxa: a decisão com a exposição é, no mínimo, a de sem ela
+    rank = ("allow", "audit", "ask", "deny")
+    plain = gp.decide(policy, call, case["now"], _locks(case))
+    assert rank.index(v["decision"]) >= rank.index(plain["decision"])
+
+
+# os casos do teste ``credencial_por_qualquer_escrita`` de sensitive_paths.rs, mais um de cada cofre que falta lá
+@pytest.mark.parametrize(
+    "path",
+    [
+        "~/.ssh/id_rsa",
+        "\x02/.ssh/id_ed25519",
+        ".ssh/deploy_key",
+        "~/.ssh",
+        "~/.ssh/*",
+        "/home/ana/./x/../.ssh/id_rsa",
+        "~/.aws",
+        "~/.aws/*",
+        "~/.aws/cred*",
+        "~/.netr\x01",
+        "~/.gnupg",
+        "~/.gnupg/private-keys-v1.d/a.key",
+        "/ETC/shadow",
+        "/home/ana/.claude/.credentials.json",
+        "~/.config/gcloud",
+        "~/.config/google-chrome/Default/Login Data",
+        "~/.config/chromium/Default/Network/Cookies",
+        "~/.mozilla/firefox/a.default/logins.json",
+        r"C:\Users\ana\AppData\Local\Google\Chrome\User Data\Default\Login Data",
+        "~/.config/google-chrome/Default/Login Data For Account",
+        "~/.config/google-chrome/Default/Cookies",
+        "~/.mozilla/firefox/a.default/cookies.sqlite",
+        "~/.mozilla/firefox/a.default/key4.db",
+    ],
+)
+def test_the_credential_paths_of_the_agent(path):
+    assert classify(path) == CREDENTIAL
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "~/.ssh/config",
+        "~/.ssh/known_hosts",
+        "~/.ssh/id_rsa.pub",
+        "~/*",
+        "src/credentials",
+        "/srv/netrc.md",
+        "~/.gnupg/pubring.kbx",
+        "/tmp/perfil/Default/Login Data",
+        "src/logins.json",
+        "~/.config/google-chrome/Default",
+        ".aws/config",
+        ".claude",
+        "src/.sshx/a",
+        "",
+        "src/cookies.sqlite",
+        "/tmp/x/.mozilla/firefox/a.default/logins.json",
+    ],
+)
+def test_what_the_agent_does_not_take_for_a_credential(path):
+    assert classify(path) != CREDENTIAL
 
 
 @pytest.mark.parametrize(

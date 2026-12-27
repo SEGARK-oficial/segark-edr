@@ -7,19 +7,24 @@ Política ``app_control`` v2 (leitura e simulação: analista; salvar: administr
   v1 com a governança não aplicável, ou nada);
 * ``POST /api/ai/governance/policy/validate``: o esquema estrito do agente, com o campo que recusou;
 * ``POST /api/ai/governance/policy``: salvar uma nova revisão (``rev`` nova a cada mudança);
-* ``POST /api/ai/governance/simulate``: uma chamada fictícia pelo mesmo decisor do broker.
+* ``POST /api/ai/governance/simulate``: uma chamada fictícia pelo mesmo decisor do broker (``risk``: o que supor da
+  janela de injeção e da ferramenta alterada).
 
 Aprovações (leitura: analista; decidir: responder):
 
 * ``GET /api/ai/governance/approvals/pending``: as chamadas retidas (``ask``) à espera de decisão;
 * ``GET /api/ai/governance/approvals``: as decisões, com o estado (enviada, guardada no host, consumida, expirada);
 * ``POST /api/ai/governance/approvals``: aprovar ou recusar uma pendência pelo ``bindingHash`` que o operador viu;
-  com quatro olhos, a primeira aprovação espera um segundo operador independente.
+  com quatro olhos, a primeira aprovação espera um segundo operador independente;
+* ``GET|POST /api/ai/governance/changed-tools``: as ferramentas que mudaram e a política recusa ou observa, e a
+  aprovação da identidade nova.
 
 Trava da camada gateway (leitura: analista; travar e liberar: responder; liberar exige dois operadores):
 
 * ``GET|POST /api/ai/governance/locks``, ``GET /api/ai/governance/locks/{id}``,
-  ``POST /api/ai/governance/locks/{id}/unlock-request|unlock-approve|unlock-cancel``.
+  ``POST /api/ai/governance/locks/{id}/unlock-request|unlock-approve|unlock-cancel``;
+* ``GET /api/ai/governance/auto-locks``: as travas que o próprio agente aplicou e ainda valem;
+  ``POST /api/ai/governance/auto-locks/unlock-request`` pede a liberação, e o segundo operador confirma como nas outras.
 
 Registro e cobertura (analista): ``GET /api/ai/governance/calls``, ``/coverage`` e ``/hosts``. Data lake fora do ar:
 ``available: false``, nunca erro.
@@ -36,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from openedr import ai_governance as gov
 from openedr import ai_governance_policy as gp
+from openedr.ai_governance_risk import AUTO_LOCK_ID, Exposure
 from openedr.api.people import user_names
 from openedr.api.routes_devices import tenant_device
 from openedr.api.security import Principal, require_role
@@ -95,11 +101,20 @@ class SimLock(BaseModel):
     target: str | None = Field(default=None, max_length=128)
 
 
+class SimRisk(BaseModel):
+    """O que supor do risco da chamada (§15): no host, quem sabe é o broker."""
+
+    model_config = ConfigDict(extra="forbid")
+    injection: bool = False
+    tool_changed: bool = False
+
+
 class Simulate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     document: dict[str, Any] | None = None
     call: SimCall
     locks: list[SimLock] = Field(default_factory=list, max_length=16)
+    risk: SimRisk = Field(default_factory=SimRisk)
     at: datetime | None = None
 
 
@@ -182,7 +197,9 @@ def simulate(
         row = gov.current_policy(db, principal.tenant_id)
         policy = gov.check_document(row.document) if row else None
     now = int((body.at or utc_now()).astimezone(UTC).timestamp())
-    result = gov.simulate(policy, body.call.model_dump(), [x.model_dump() for x in body.locks], now)
+    result = gov.simulate(
+        policy, body.call.model_dump(), [x.model_dump() for x in body.locks], now, Exposure(**body.risk.model_dump())
+    )
     return {**result, "at": now, "policy": None if policy is None else {"rev": policy.rev, "version": policy.version}}
 
 
@@ -248,6 +265,47 @@ def decide_approval(
     return gov.approval_view(db, approval, names, principal.user.id)
 
 
+class ToolApproval(BaseModel):
+    """O que o operador viu: o host, a ferramenta com a identidade nova e o vínculo da chamada."""
+
+    model_config = ConfigDict(extra="forbid")
+    device_id: uuid.UUID
+    tool_key: str = Field(pattern=r"^tool-[0-9a-f]{24}-$")
+    binding_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.get("/changed-tools")
+def list_changed_tools(
+    device_id: uuid.UUID | None = None,
+    principal: Principal = Depends(require_role("analyst")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    device = _device_filter(db, principal, device_id)
+    try:
+        return gov.changed_tools(db, principal, device)
+    except ApiError as exc:
+        if not _unavailable(exc):
+            raise
+        return {"available": False, "items": [], "total": 0}
+
+
+@router.post("/changed-tools")
+def approve_changed_tool(
+    body: ToolApproval,
+    request: Request,
+    principal: Principal = Depends(require_role("responder")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    device = tenant_device(db, principal, body.device_id, lock=True)
+    approval = gov.approve_tool(
+        db, principal, device, body.tool_key, binding_hash=body.binding_hash, note=body.note, ip=client_ip(request)
+    )
+    db.commit()
+    names = user_names(db, principal.tenant_id, [approval.first_by, approval.second_by])
+    return gov.approval_view(db, approval, names, principal.user.id)
+
+
 # ----------------------------------------------------------------------------- trava
 
 
@@ -263,6 +321,11 @@ class LockCreate(BaseModel):
 class UnlockRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: str = Field(min_length=4, max_length=256)
+
+
+class AutoUnlockRequest(UnlockRequest):
+    device_id: uuid.UUID
+    lock_id: str = Field(pattern=f"^{AUTO_LOCK_ID.pattern}$")
 
 
 def _lock(db: Session, principal: Principal, lock_id: uuid.UUID, for_update: bool = False) -> AiGatewayLock:
@@ -311,6 +374,34 @@ def list_locks(
     total = db.execute(select(func.count()).select_from(base.subquery())).scalar_one()
     rows = db.execute(base.order_by(AiGatewayLock.created_at.desc()).limit(limit).offset(offset)).scalars().all()
     return {"items": [_lock_view(db, principal, r) for r in rows], "total": total, "limit": limit, "offset": offset}
+
+
+@router.get("/auto-locks")
+def list_auto_locks(
+    device_id: uuid.UUID | None = None,
+    principal: Principal = Depends(require_role("analyst")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    device = _device_filter(db, principal, device_id)
+    try:
+        return gov.auto_locks(db, principal.tenant_id, device)
+    except ApiError as exc:
+        if not _unavailable(exc):
+            raise
+        return {"available": False, "items": [], "total": 0}
+
+
+@router.post("/auto-locks/unlock-request")
+def request_auto_unlock(
+    body: AutoUnlockRequest,
+    request: Request,
+    principal: Principal = Depends(require_role("responder")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    device = tenant_device(db, principal, body.device_id, lock=True)
+    lock = gov.request_auto_unlock(db, principal, device, body.lock_id, _control_text(body.reason), client_ip(request))
+    db.commit()
+    return _lock_view(db, principal, lock)
 
 
 @router.post("/locks", status_code=201)

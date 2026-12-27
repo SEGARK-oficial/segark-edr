@@ -138,12 +138,6 @@ def test_any_refusal_refuses_the_whole_policy(mutate, path):
     assert exc.value.path == path, exc.value
 
 
-def test_nested_quantifier_detection():
-    assert bp.nested_quantifier("(a+)+") and bp.nested_quantifier("(x*)*") and bp.nested_quantifier("(\\d{1,3})+")
-    assert not bp.nested_quantifier("PROJ-X-[0-9]{4}")
-    assert not bp.nested_quantifier("(ab)+") and not bp.nested_quantifier("a+b*")
-
-
 # ============================================================================ decisão (§3), célula a célula
 
 
@@ -251,7 +245,7 @@ def test_coverage_gap_is_never_a_block():
     assert state(last_seen=now, reported="covered", managed=True, browser="firefox") == "unsupported_browser"
     assert state(last_seen=now, reported="audit_only", managed=True, mode="audit") == "audit_only"
     assert not set(bp.COVERAGE_STATES) & set(bp.DECISIONS)
-    assert set(bp.NO_COVERAGE) == set(bp.COVERAGE_STATES) - {"covered", "audit_only"}
+    assert set(bp.NO_COVERAGE) == set(bp.COVERAGE_STATES) - {"covered", "audit_only", "policy_stale"}
 
 
 # ============================================================================ API
@@ -644,7 +638,8 @@ def test_artifacts_force_install_and_carry_the_policy(api, org):
         ("mobileconfig", f"com.google.Chrome.extensions.{EXT_ID}"),
     ):
         r = api.post("/api/ai/browser/artifact", json={"format": fmt}, headers=auth(org["admin"]))
-        assert r.status_code == 200 and needle in r.text and "force_installed" in r.text, fmt
+        assert r.status_code == 200 and needle in r.text, fmt
+        assert ("ExtensionInstallForcelist" if fmt.endswith("_reg") else "force_installed") in r.text, fmt
         assert "COLE-AQUI-O-TOKEN-DE-INGESTAO" in r.text
 
 
@@ -682,6 +677,37 @@ def test_heartbeat_reason_keeps_only_the_field_path_and_counts_allowed(api, org,
     cov = api.get("/api/ai/browser/coverage", headers=auth(org["analyst"])).json()
     assert {i["state"] for i in cov["items"]} == {"policy_invalid"} and cov["covered"] == 0
     assert MARKER not in json.dumps(cov)
+
+
+def test_the_last_valid_policy_and_the_chosen_heartbeat_reach_the_console(api, org, gw):
+    token = _issue(api, org)
+    since = int(time.time() * 1000) - 86_400_000
+    beat = {
+        **_heartbeat("policy_stale"),
+        "reason": "rules[0].decision",
+        "policySince": since,
+        "heartbeatS": 3600,
+        "counts": {"allow": 1},
+    }
+    assert _post(gw, token, _batch(org, [beat])).status_code == 202
+    other = "9b0c6a2e-1111-4c2d-8e0f-000000000009"
+    lab = {"name": "chrome", "version": "110.0", "managed": True}
+    r = _post(gw, token, _batch(org, [_heartbeat("unsupported_browser")], installId=other, browser=lab))
+    assert r.status_code == 202, r.text
+    old = utc_now() - timedelta(seconds=1800)  # 3 × 300 s já passou; 3 × 3600 s, não
+    with session_scope() as db:
+        db.execute(
+            update(BrowserInstallation)
+            .where(BrowserInstallation.tenant_id == org["tenant"])
+            .values(last_heartbeat_at=old, last_seen_at=old)
+        )
+    cov = api.get("/api/ai/browser/coverage", headers=auth(org["analyst"])).json()
+    items = {i["install_id"]: i for i in cov["items"]}
+    stale = items["9b0c6a2e-1111-4c2d-8e0f-0123456789ab"]
+    assert (stale["state"], stale["covered"], stale["state_reason"]) == ("policy_stale", True, "rules[0].decision")
+    assert stale["heartbeat_s"] == 3600 and stale["policy_since"].startswith("20")
+    assert items[other]["state"] == "extension_inactive"  # sem intervalo relatado (0.6.0): vale o padrão
+    assert cov["catalog"] == {"apps": 38, "account": 0, "response": 0}
 
 
 def test_policy_reason_is_a_closed_set():

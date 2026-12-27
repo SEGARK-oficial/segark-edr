@@ -7,6 +7,7 @@ import {
   type BrowserAction,
   type BrowserDecisionItem,
   type BrowserPolicyPage,
+  type BrowserPolicySummary,
   type BrowserSimulation,
   type BrowserValidation,
   type Direction,
@@ -491,7 +492,7 @@ function PolicyView({ page, reload }: { page: BrowserPolicyPage; reload: () => v
                       ],
                       ['Domínios corporativos', s.corporate_domains.join(', ') || 'nenhum'],
                       ['Classificadores', s.classifiers.join(', ') || 'nenhum'],
-                      ['Apps próprios', s.custom_apps.map((a) => a.name).join(', ') || 'nenhum'],
+                      ['Apps próprios', s.custom_apps.length ? <CustomApps key="c" apps={s.custom_apps} /> : 'nenhum'],
                       ['Apps bloqueados', s.blocked_apps.join(', ') || 'nenhum'],
                       ['Sem regra', `com detecção: ${BROWSER_DECISION_LABEL[s.defaults.detected].toLowerCase()} · sem detecção: ${BROWSER_DECISION_LABEL[s.defaults.clean].toLowerCase()}`],
                       ['Limites', `texto até ${bytesText(s.limits.maxTextBytes)} · arquivo até ${bytesText(s.limits.maxFileBytes)}`],
@@ -538,6 +539,29 @@ function PolicyView({ page, reload }: { page: BrowserPolicyPage; reload: () => v
         </div>
       </div>
     </div>
+  );
+}
+
+const REACH: Record<'all' | 'some' | 'none', string> = {
+  all: 'lido pela extensão',
+  some: 'lido só em parte dos endereços',
+  none: 'não é lido: a extensão não roda nesses endereços; só dá para bloquear',
+};
+
+function CustomApps({ apps }: { apps: BrowserPolicySummary['custom_apps'] }) {
+  return (
+    <ul className="plain-list">
+      {apps.map((a) => (
+        <li key={a.id}>
+          {a.name}{' '}
+          <span className="muted small">
+            {REACH[a.reads]}
+            {a.reads !== 'none' && !a.account ? '; conta desconhecida' : ''}
+            {a.reads !== 'none' && !a.response ? '; resposta não lida' : ''}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -769,18 +793,28 @@ function ArtifactsCard({ page }: { page: BrowserPolicyPage }) {
   const [format, setFormat] = useState<ArtifactFormat>('linux_json');
   const [token, setToken] = useState('');
   const [heartbeat, setHeartbeat] = useState('300');
+  const [existing, setExisting] = useState('');
+  const [closePrivate, setClosePrivate] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const hb = Number(heartbeat);
   const hbOk = Number.isInteger(hb) && hb >= 60 && hb <= 3600;
+  const parsed = existing.trim() ? parseJsonObject(existing) : null;
+  const existingError = parsed && 'error' in parsed ? parsed.error : undefined;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setDone(null);
     try {
-      const file = await browserApi.artifact({ format, token: token.trim() || null, heartbeat_s: hb });
+      const file = await browserApi.artifact({
+        format,
+        token: token.trim() || null,
+        heartbeat_s: hb,
+        existing_settings: parsed && 'value' in parsed ? parsed.value : null,
+        close_private: closePrivate,
+      });
       const name = file.filename ?? `openedr-navegador.${format}`;
       saveBlob(file.blob, name);
       setDone(name);
@@ -813,6 +847,21 @@ function ArtifactsCard({ page }: { page: BrowserPolicyPage }) {
           <Field label="Intervalo do batimento (segundos)" hint="De 60 a 3600. Sem batimento por 3 intervalos, a instalação aparece como extensão inativa." error={hbOk ? undefined : 'De 60 a 3600.'}>
             <input value={heartbeat} onChange={(e) => setHeartbeat(e.target.value)} inputMode="numeric" />
           </Field>
+          <Field
+            label="ExtensionSettings que a empresa já distribui (JSON)"
+            hint={
+              format.endsWith('_reg')
+                ? 'Opcional: entra no arquivo junto com a extensão. Vazio: o arquivo usa a lista de instalação forçada e não toca no ExtensionSettings.'
+                : 'Cole se já existir: o navegador aceita um ExtensionSettings só, e o deste arquivo ficaria no lugar do atual.'
+            }
+            error={existingError}
+          >
+            <textarea value={existing} onChange={(e) => setExisting(e.target.value)} className="mono" rows={3} spellCheck={false} />
+          </Field>
+          <label className="check-inline">
+            <input type="checkbox" checked={closePrivate} onChange={(e) => setClosePrivate(e.target.checked)} /> Desligar a janela anônima e o modo convidado, onde a
+            extensão não roda
+          </label>
           <InlineError error={error} />
           {done ? (
             <p className="state state-success" role="status">
@@ -820,7 +869,7 @@ function ArtifactsCard({ page }: { page: BrowserPolicyPage }) {
             </p>
           ) : null}
           <div className="button-row">
-            <button type="submit" className="btn btn-primary" disabled={busy || !hbOk}>
+            <button type="submit" className="btn btn-primary" disabled={busy || !hbOk || !!existingError}>
               {busy ? 'Gerando…' : 'Baixar o artefato'}
             </button>
           </div>

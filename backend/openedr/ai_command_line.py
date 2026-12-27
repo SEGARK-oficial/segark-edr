@@ -11,7 +11,7 @@ Mudou lá, mude aqui: ``tests/fixtures/ai_governance_command_vectors.json`` é a
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
 
@@ -25,6 +25,7 @@ QUOTED = "\x02"  # desconhecido entre aspas (ou $HOME/$PWD): continua uma palavr
 PROCSUB = "\x03"  # substituição de processo
 _MARKER = re.compile(r"[\x00-\x03]")
 _TOKENS = re.compile(r"[\w.-]+")
+_CODE_PATHS = re.compile(r"[\w./~-]+")
 _BLANK = frozenset(" \t\n;&|()")
 _DIGITS = frozenset("0123456789")
 _NAME = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789")
@@ -169,6 +170,9 @@ def _permissive(seg: Segment, p: _Pattern) -> bool:
 @dataclass
 class Analysis:
     segments: list[Segment] = field(default_factory=list)
+    # Alvos de redirecionamento, valores de atribuição e caminhos citados em código embutido: nenhuma regra os compara,
+    # mas dizem que arquivo a linha toca (o risco da chamada, contrato §15).
+    files: list[str] = field(default_factory=list)
     incomplete: bool = False
 
     def restrictive(self, p: str, exact: bool) -> Hit:
@@ -187,6 +191,24 @@ class Analysis:
         if pat is None or self.incomplete or not self.segments:
             return False
         return all(s.derived or _permissive(s, pat) for s in self.segments)
+
+    def commands(self) -> Iterator[tuple[str, list[str]]]:
+        """Cada comando da linha com o executável conhecido: nome-base e argumentos."""
+        for s in self.segments:
+            name = _exe(s.words[0]) if s.words else None
+            if name is not None:
+                yield name, s.words[1:]
+
+    def paths(self) -> Iterator[str]:
+        """Tudo o que pode ser o caminho de um arquivo que a linha toca."""
+        for s in self.segments:
+            yield from s.words
+        yield from self.files
+
+
+def _code_paths(s: str) -> list[str]:
+    """Os caminhos escritos dentro de um código (``open('/x/y')``)."""
+    return [t for t in _CODE_PATHS.findall(s) if len(t.encode()) > 1 and "/" in t]
 
 
 def analyze(text: str) -> Analysis:
@@ -265,6 +287,7 @@ class _Reader:
         self.raws: list[_Raw] = []
         self.bodies: list[_Body] = []
         self.pending: list[_Heredoc] = []
+        self.files: list[str] = []  # ver ``Analysis.files``
         self.words = words
         self.broken = False
         self._next: dict[str, int] = {}
@@ -295,8 +318,10 @@ class _Reader:
             return _Cur(), nxt
         if nxt == _OUT:
             raw.changed |= text not in ("/dev/null", "/dev/stdout", "/dev/stderr")
+            self.files.append(text)
         elif nxt == _IN:
             raw.stdin_procsub |= PROCSUB in text
+            self.files.append(text)
         elif nxt == _HERE:
             raw.bodies.append(len(self.bodies))
             self.bodies.append(_Body(text, open=bool(_MARKER.search(text))))
@@ -311,6 +336,7 @@ class _Reader:
             # HOME e PWD contam como conhecidos no caminho do executável só se a linha não os troca
             if text.startswith(("HOME", "PWD")):
                 self.broken = True
+            self.files.append(text.split("=", 1)[1])
         else:
             raw.words.append(text)
         return _Cur(), _WORD
@@ -472,6 +498,7 @@ class _Reader:
         self.words = sub.words
         self.broken |= sub.broken
         self.bodies.extend(sub.bodies)
+        self.files.extend(sub.files)
         for r in sub.raws:
             r.bodies = [b + base for b in r.bodies]
             if len(self.raws) >= MAX_SEGMENTS:
@@ -702,6 +729,7 @@ class _Expander:
         r.list(False, depth)
         self.words = r.words
         self.out.incomplete |= r.broken
+        self.out.files.extend(r.files)
         for raw in r.raws:
             self.command(raw, [r.bodies[i] for i in raw.bodies], depth, derived, False)
 
@@ -737,8 +765,7 @@ class _Expander:
         elif name in _WRAPPERS:
             self._wrapped(name, args, *_WRAPPERS[name], depth)
 
-    @staticmethod
-    def _code(seg: Segment, raw: _Raw, bodies: list[_Body], lang: str, args: list[str]) -> None:
+    def _code(self, seg: Segment, raw: _Raw, bodies: list[_Body], lang: str, args: list[str]) -> None:
         first = _index(args, lambda a: not a.startswith("-"))
         if lang.endswith("awk"):
             inline = first
@@ -747,9 +774,11 @@ class _Expander:
             inline = None if at is None else at + 1
         if inline is not None:
             seg.code = frozenset(t for a in args for t in _tokens(a))
+            self.out.files.extend(p for a in args for p in _code_paths(a))
             seg.code_open = inline < len(args) and bool(_MARKER.search(args[inline]))
         elif first is None or PROCSUB in args[first]:
             seg.code = frozenset(t for b in bodies for t in _tokens(b.text))
+            self.out.files.extend(p for b in bodies for p in _code_paths(b.text))
             seg.code_open = (
                 raw.piped or raw.stdin_procsub or first is not None or any(b.open or b.expands for b in bodies)
             )

@@ -35,7 +35,7 @@ function byBrowser(d: BrowserCoverage) {
   const out = new Map<string, { covered: number; audit: number; none: number }>();
   for (const r of rows) {
     const cur = out.get(r.browser) ?? { covered: 0, audit: 0, none: 0 };
-    if (r.state === 'covered') cur.covered += 1;
+    if (r.state === 'covered' || r.state === 'policy_stale') cur.covered += 1;
     else if (r.state === 'audit_only') cur.audit += 1;
     else cur.none += 1;
     out.set(r.browser, cur);
@@ -54,17 +54,26 @@ export function BrowserCoverage() {
           { corporate: 0, personal: 0, unknown: 0 },
         );
         const audit = d.totals.audit_only ?? 0;
+        const stale = d.totals.policy_stale ?? 0;
         const states = COVERAGE_ORDER.filter((s) => (d.totals[s] ?? 0) > 0);
         return (
           <>
             <p className="ai-summary" role="status">
               {plural(d.covered, 'instalação coberta', 'instalações cobertas')}
-              {audit ? <> (das quais {formatNumber(audit)} só relatam)</> : null} · {plural(d.not_covered, 'sem cobertura', 'sem cobertura')}
+              {audit ? <> (das quais {formatNumber(audit)} só relatam)</> : null}
+              {stale ? <> · {plural(stale, 'instalação com política antiga', 'instalações com política antiga')}</> : null} · {plural(d.not_covered, 'sem cobertura', 'sem cobertura')}
             </p>
             <p className="muted small">
               Sem cobertura não é bloqueio: nesses navegadores a extensão não decide nada e o envio segue sem passar por ela. Digitar e a
               resposta do app só relatam, nunca retêm.
             </p>
+            {d.catalog.account < d.catalog.apps || d.catalog.response < d.catalog.apps ? (
+              <p className="muted small">
+                Coberto é o que se cola, envia e anexa. Dos {formatNumber(d.catalog.apps)} apps do catálogo, a extensão lê a conta em{' '}
+                {formatNumber(d.catalog.account)} e a resposta em {formatNumber(d.catalog.response)}: nos outros, a conta é desconhecida e a resposta não é
+                lida.
+              </p>
+            ) : null}
             {!d.inventory_available ? <LakeDown what="a lista de navegadores sem extensão (inventário de pacotes)" /> : null}
             <div className="ai-order-grid">
               <Card title="Por navegador" subtitle="Instalações que relatam e navegadores que o inventário do agente vê sem a extensão." flush>
@@ -161,9 +170,14 @@ export function BrowserCoverage() {
                           </td>
                           <td className="cell-stack">
                             <CoverageBadge state={i.state} />
-                            {i.state === 'policy_invalid' && i.state_reason ? (
+                            {(i.state === 'policy_invalid' || i.state === 'policy_stale') && i.state_reason ? (
                               <div className="cell-sub">
                                 campo <Mono>{i.state_reason}</Mono>
+                              </div>
+                            ) : null}
+                            {i.policy_since ? (
+                              <div className="cell-sub">
+                                desde <Time value={i.policy_since} />
                               </div>
                             ) : null}
                           </td>

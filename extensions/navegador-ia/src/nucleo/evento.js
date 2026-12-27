@@ -1,6 +1,6 @@
 // Evento à plataforma (contrato navegador-rede-dados §7): lista permitida de campos e valores. O service worker
 // passa TODO evento vindo do content script por aqui; campo fora da lista some, valor fora da enumeração recusa o
-// evento. Nas decisões, texto livre (conteúdo, nome de arquivo, caminho da URL, e-mail) não tem onde entrar. O único
+// evento. Medida de arquivo fora da faixa é ajustada, não recusa: perder o evento seria pior. Nas decisões, texto livre (conteúdo, nome de arquivo, caminho da URL, e-mail) não tem onde entrar. O único
 // texto que sai é o `content` do evento `conversation` (contrato da plataforma investigacao-conversas-ia §1.2), só no
 // modo `full` da política, já com os segredos mascarados e cortado no limite. Puro.
 (function (raiz, fabrica) {
@@ -19,10 +19,13 @@
   const MOTIVOS = ['rule', 'default_detected', 'default_clean', 'unsupported', 'app_blocked', 'stream_report_only'];
   const ACOES = ['type', 'paste', 'submit', 'attach', 'response_stream', 'navigate'];
   const SEM_SUPORTE = ['format', 'size', 'language', 'stream'];
-  const ESTADOS = ['covered', 'audit_only', 'mode_off', 'unmanaged_profile', 'policy_invalid', 'unsupported_browser'];
+  const ESTADOS = ['covered', 'audit_only', 'mode_off', 'unmanaged_profile', 'policy_stale', 'policy_invalid', 'unsupported_browser'];
   const TOKEN = /^[A-Za-z0-9_.:-]{1,64}$/;
   const HOST = /^[a-z0-9.-]{1,253}$/;
-  const MIME = /^[a-z0-9.+-]{1,40}\/[a-z0-9.+-]{1,80}$/;
+  const CATEGORIA = /^ai_[a-z0-9_]{1,60}$/;
+  const MIME = /^[a-z]{1,32}\/[a-z0-9.+-]{1,64}$/;
+  const DETECCOES_MAX = 100000;
+  const BYTES_MAX = Number.MAX_SAFE_INTEGER;
 
   function inteiroNaoNeg(v, max) {
     return Number.isInteger(v) && v >= 0 && v <= max;
@@ -43,7 +46,7 @@
   function appHostConta(e) {
     const app = e.app || {};
     if (typeof app.id !== 'string' || !TOKEN.test(app.id)) return null;
-    if (app.category !== null && app.category !== undefined && (typeof app.category !== 'string' || !/^ai_[a-z_]{1,32}$/.test(app.category))) return null;
+    if (app.category !== null && app.category !== undefined && (typeof app.category !== 'string' || !CATEGORIA.test(app.category))) return null;
     if (typeof e.host !== 'string' || !HOST.test(e.host)) return null;
     const conta = e.account || {};
     if (!['corporate', 'personal', 'unknown'].includes(conta.kind)) return null;
@@ -104,43 +107,33 @@
     if (e.kind !== 'decision') return null;
     if (!inteiroNaoNeg(e.at, 8.64e15)) return null;
     if (typeof e.id !== 'string' || !/^[0-9a-f-]{36}$/.test(e.id)) return null;
-    const app = e.app || {};
-    if (typeof app.id !== 'string' || !TOKEN.test(app.id)) return null;
-    if (app.category !== null && app.category !== undefined && (typeof app.category !== 'string' || !/^ai_[a-z_]{1,32}$/.test(app.category))) return null;
-    if (typeof e.host !== 'string' || !HOST.test(e.host)) return null;
-    const conta = e.account || {};
-    if (!['corporate', 'personal', 'unknown'].includes(conta.kind)) return null;
-    const account = { kind: conta.kind };
-    if (conta.kind === 'corporate') {
-      if (typeof conta.domain !== 'string' || !HOST.test(conta.domain)) return null;
-      account.domain = conta.domain;
-    }
+    const base = appHostConta(e);
+    if (!base) return null;
     if (!['input', 'output'].includes(e.direction)) return null;
     if (!ACOES.includes(e.action)) return null;
     if (!DECISOES.includes(e.decision) || !EFETIVAS.includes(e.effective) || !MOTIVOS.includes(e.reason)) return null;
     if (e.ruleId !== null && (typeof e.ruleId !== 'string' || !TOKEN.test(e.ruleId))) return null;
     const detections = [];
     for (const d of Array.isArray(e.detections) ? e.detections.slice(0, 64) : []) {
-      if (!d || typeof d.classifier !== 'string' || !TOKEN.test(d.classifier) || !inteiroNaoNeg(d.count, 1e6)) return null;
-      detections.push({ classifier: d.classifier, count: d.count });
+      if (!d || typeof d.classifier !== 'string' || !TOKEN.test(d.classifier) || !inteiroNaoNeg(d.count, BYTES_MAX)) return null;
+      detections.push({ classifier: d.classifier, count: Math.min(d.count, DETECCOES_MAX) });
     }
-    if (!inteiroNaoNeg(e.bytes, 1 << 30)) return null;
+    if (!inteiroNaoNeg(e.bytes, BYTES_MAX)) return null;
     let file = null;
     if (e.file) {
       const f = e.file;
-      if (typeof f.ext !== 'string' || !/^[a-z0-9]{0,10}$/.test(f.ext)) return null;
-      if (typeof f.mime !== 'string' || (f.mime !== '' && !MIME.test(f.mime))) return null;
-      if (!inteiroNaoNeg(f.bytes, 1 << 30)) return null;
-      file = { ext: f.ext, mime: f.mime, bytes: f.bytes };
+      if (!inteiroNaoNeg(f.bytes, BYTES_MAX)) return null;
+      const mime = String(f.mime || '').toLowerCase().split(';')[0].trim();
+      file = { ext: /^[a-z0-9]{1,16}$/.test(f.ext) ? f.ext : '', mime: MIME.test(mime) ? mime : '', bytes: f.bytes };
     }
     if (e.unsupported !== null && !SEM_SUPORTE.includes(e.unsupported)) return null;
     return {
       kind: 'decision',
       id: e.id,
       at: e.at,
-      app: { id: app.id, category: app.category || null },
-      host: e.host,
-      account,
+      app: base.app,
+      host: base.host,
+      account: base.account,
       direction: e.direction,
       action: e.action,
       decision: e.decision,
@@ -154,9 +147,14 @@
     };
   }
 
-  function batimento(at, estado, catalogRev, contagem, motivo) {
-    const b = { kind: 'heartbeat', at, state: ESTADOS.includes(estado) ? estado : 'policy_invalid', catalogRev, counts: { allow: contagem.allow | 0 } };
-    if (motivo) b.reason = String(motivo).slice(0, 256);
+  // `extra`: {motivo, intervaloS, desde}. `motivo` é só o caminho do campo recusado; `desde` é quando a última
+  // política válida entrou em vigor (só em `policy_stale`).
+  function batimento(at, estado, catalogRev, permitidos, extra) {
+    const b = { kind: 'heartbeat', at, state: ESTADOS.includes(estado) ? estado : 'policy_invalid', catalogRev, counts: { allow: permitidos | 0 } };
+    const x = extra || {};
+    if (x.motivo) b.reason = String(x.motivo).slice(0, 128);
+    if (x.intervaloS) b.heartbeatS = x.intervaloS;
+    if (estado === 'policy_stale' && x.desde) b.policySince = x.desde;
     return b;
   }
 
