@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { govApi, type LockReceipt, type LockScope, type LockView } from '../../api/aiGovernance';
+import { govApi, type AutoLock, type LockReceipt, type LockScope, type LockView } from '../../api/aiGovernance';
 import { useAuth } from '../../auth/AuthContext';
 import { CardTable } from '../../components/CardTable';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -10,7 +10,9 @@ import { useAsync } from '../../hooks/useAsync';
 import { MIN_POLL_MS, usePolling } from '../../hooks/usePolling';
 import { plural } from '../../lib/format';
 import { LiveAnnouncer, useChangeAnnouncement } from './LiveAnnouncer';
-import { LOCK_STATE_LABEL, LOCK_STATE_TONE, SCOPE_LABEL, reasonText } from './governanceLabels';
+import { AUTO_LOCK_CAUSE, LOCK_STATE_LABEL, LOCK_STATE_TONE, SCOPE_LABEL, reasonText } from './governanceLabels';
+import { LakeDown } from './LakeDown';
+import { ToolName } from './toolParts';
 import './ai.css';
 
 export function LocksTab() {
@@ -32,8 +34,9 @@ export function LocksTab() {
       <LiveAnnouncer text={announced} label="Mudanças das travas" />
       <p className="state state-info" role="note">
         A trava nega toda chamada nova de ferramenta no escopo, em qualquer canal mediado e em qualquer modo, e invalida as aprovações
-        pendentes. Ela não expira: liberar exige dois operadores. Chamadas fora do gateway (sem mediação) não são alcançadas.
+        pendentes. A trava de um operador não expira; a automática acaba sozinha. Liberar antes exige dois operadores. Chamadas fora do gateway (sem mediação) não são alcançadas.
       </p>
+      <AutoLocks onRequested={locks.reload} />
       <Card title="Travas" flush>
         <Loadable state={locks} skeleton="table">
           {(d) =>
@@ -68,6 +71,108 @@ export function LocksTab() {
       </Card>
       {auth.can('responder') ? <LockForm onDone={locks.reload} /> : <p className="muted small">{roleHint('responder', 'para travar')}</p>}
     </>
+  );
+}
+
+/** As travas que o agente aplicou sozinho e ainda valem. Sem nenhuma, a seção não aparece. */
+function AutoLocks({ onRequested }: { onRequested: () => void }) {
+  const auth = useAuth();
+  const locks = useAsync((signal) => govApi.autoLocks(signal), []);
+  usePolling(locks.reload, MIN_POLL_MS, (locks.data?.items.length ?? 0) > 0);
+  if (locks.data?.available && locks.data.items.length === 0) return null;
+  return (
+    <Card title="Travas automáticas em vigor" subtitle="O agente travou sozinho, pela reação a risco da política. Cada uma acaba no prazo." flush>
+      <Loadable state={locks} skeleton="table">
+        {(d) =>
+          !d.available ? (
+            <div className="ai-card-pad">
+              <LakeDown what="a lista de travas automáticas" />
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <CardTable className="table table-dense">
+                <caption className="sr-only">Travas automáticas em vigor, da mais recente</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Acaba</th>
+                    <th scope="col">Por quê</th>
+                    <th scope="col">Host</th>
+                    <th scope="col">Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.items.map((l) => (
+                    <AutoLockRow
+                      key={l.lock_id}
+                      l={l}
+                      responder={auth.can('responder')}
+                      onDone={() => {
+                        locks.reload();
+                        onRequested();
+                      }}
+                    />
+                  ))}
+                </tbody>
+              </CardTable>
+            </div>
+          )
+        }
+      </Loadable>
+    </Card>
+  );
+}
+
+function AutoLockRow({ l, responder, onDone }: { l: AutoLock; responder: boolean; onDone: () => void }) {
+  const why = `A chamada ${AUTO_LOCK_CAUSE[l.cause] ?? l.cause}`;
+  return (
+    <tr>
+      <td className="cell-stack">
+        <Time value={l.until} />
+        <div className="cell-sub">
+          travou <Time value={l.at} />
+        </div>
+      </td>
+      <td className="cell-main cell-stack">
+        {why}
+        <div className="cell-sub">
+          <ToolName s={{ tool: l.tool, server: l.server, server_version: null, client: l.client, channel: l.server === 'builtin' ? 'hook' : 'mcp_gateway' }} />
+        </div>
+      </td>
+      <td className="cell-stack">
+        <DeviceRef deviceId={l.device_id} hostname={l.hostname} />
+      </td>
+      <td className="cell-stack">
+        {l.scope === null ? (
+          <span className="muted small">Não dá para liberar antes: a chamada não trouxe a sessão.</span>
+        ) : responder ? (
+          <ConfirmButton
+            small
+            label="Pedir liberação…"
+            title="Liberar a trava automática antes do prazo"
+            confirmLabel="Pedir liberação"
+            description={
+              <>
+                <p>{why}. Confira a sessão antes: se houve injeção, o agente volta a usar ferramentas.</p>
+                <p>Outro operador precisa confirmar: só então a liberação vai ao host.</p>
+                <ul className="ai-confirm-target">
+                  <li>
+                    Host: <strong>{l.hostname ?? l.device_id}</strong>
+                  </li>
+                  <li>
+                    Escopo: <strong>{SCOPE_LABEL[l.scope]}</strong> <Mono>{l.target}</Mono>
+                  </li>
+                </ul>
+              </>
+            }
+            reason={{ label: 'Motivo da liberação', minLength: 4, maxLength: 256 }}
+            onConfirm={(reason) => govApi.requestAutoUnlock({ device_id: l.device_id, lock_id: l.lock_id, reason })}
+            onDone={onDone}
+          />
+        ) : (
+          <span className="muted small">{roleHint('responder', 'para liberar')}</span>
+        )}
+      </td>
+    </tr>
   );
 }
 
@@ -208,8 +313,13 @@ function LockRow({ l, onChange }: { l: LockView; onChange: () => void }) {
       <td className="cell-stack">
         <Badge tone={LOCK_STATE_TONE[l.state]}>{LOCK_STATE_LABEL[l.state]}</Badge>
         <div className="cell-sub">
-          <Time value={l.created_at} /> por {l.requested_by?.name ?? '—'}
+          <Time value={l.created_at} /> {l.automatic ? 'pelo próprio agente' : `por ${l.requested_by?.name ?? '—'}`}
         </div>
+        {l.automatic && l.state !== 'expired' && l.state !== 'released' ? (
+          <div className="cell-sub">
+            acaba sozinha <Time value={l.automatic.until} />
+          </div>
+        ) : null}
         {l.lock_action?.error && l.state === 'lock_failed' ? <div className="cell-sub">{l.lock_action.error}</div> : null}
       </td>
       <td className="cell-main cell-stack">
@@ -224,7 +334,7 @@ function LockRow({ l, onChange }: { l: LockView; onChange: () => void }) {
         </div>
       </td>
       <td className="cell-stack">
-        {l.reason}
+        {l.automatic ? `A chamada ${AUTO_LOCK_CAUSE[l.automatic.cause] ?? l.automatic.cause}` : l.reason}
         {l.order_id ? (
           <div className="cell-sub">
             ordem <Mono>{l.order_id}</Mono>
@@ -238,7 +348,7 @@ function LockRow({ l, onChange }: { l: LockView; onChange: () => void }) {
         ) : null}
       </td>
       <td className="cell-stack">
-        <ReceiptText r={l.lock_action?.receipt} />
+        {l.automatic ? <span className="muted">aplicada pelo agente</span> : <ReceiptText r={l.lock_action?.receipt} />}
         {unlockReceipt ? (
           <div className="cell-sub">
             liberação: <ReceiptText r={unlockReceipt} />

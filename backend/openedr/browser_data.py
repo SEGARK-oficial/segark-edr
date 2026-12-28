@@ -163,7 +163,8 @@ def policy_summary(policy: bp.Policy) -> dict[str, Any]:
         "mode": policy.mode,
         "corporate_domains": doc.get("corporateDomains", []),
         "custom_apps": [
-            {"id": a["id"], "name": a["name"], "hosts": a["hosts"]} for a in doc.get("apps", {}).get("custom", [])
+            {"id": a["id"], "name": a["name"], "hosts": a["hosts"], **bp.custom_app_reach(a)}
+            for a in doc.get("apps", {}).get("custom", [])
         ],
         "blocked_apps": doc.get("apps", {}).get("blocked", []),
         "classifiers": list(policy.classifier_ids),
@@ -456,9 +457,10 @@ _POLICY_FIELDS = frozenset(
         "keywords", "label", "pattern", "flags", "terms", "rules", "account", "direction", "actions", "decision",
         "message", "defaults", "detected", "clean", "unsupported", "format", "size", "language", "stream", "limits",
         "maxTextBytes", "maxFileBytes", "orgId", "deviceRef", "policy", "report", "url", "token", "heartbeatS",
+        "conversationCapture", "maxContentBytes", "accounts", "sha256",
     }
 )  # fmt: skip
-_PATH_PART = re.compile(r"([A-Za-z]+)((?:\[\d{1,4}\])*)")
+_PATH_PART = re.compile(r"([A-Za-z][A-Za-z0-9]*)((?:\[\d{1,4}\])*)")
 
 
 def policy_reason(text: str | None) -> str | None:
@@ -467,6 +469,7 @@ def policy_reason(text: str | None) -> str | None:
     if not text:
         return None
     head = re.split(r"[:\s]", text.strip(), maxsplit=1)[0]
+    head = head.removeprefix("policy.")  # a 0.6.0 cita o campo a partir da raiz do ``storage.managed``
     if head == "$":
         return "$"
     parts = head.split(".")
@@ -477,8 +480,30 @@ def policy_reason(text: str | None) -> str | None:
     return "outro"
 
 
+# ``state_reason`` guarda o campo recusado e, em ``policy_stale``, desde quando vale a política em uso: ``campo@ms``.
+def pack_reason(field: str | None, since_ms: int | None) -> str | None:
+    if since_ms is None:
+        return field
+    return f"{(field or '')[:112]}@{since_ms}"
+
+
+def unpack_reason(text: str | None) -> tuple[str | None, datetime | None]:
+    field, sep, ms = (text or "").rpartition("@")
+    if not sep or not ms.isdigit():
+        return text, None
+    return field or None, datetime.fromtimestamp(int(ms) / 1000, UTC)
+
+
+MAX_EPOCH_MS = 4_102_444_800_000  # 2100-01-01
+
+
 def _heartbeat_event(e: dict[str, Any], p: str) -> dict[str, Any]:
-    _keys(e, p, ("kind", "at", "state", "catalogRev", "reason", "counts"), ("kind", "at", "state"))
+    _keys(
+        e,
+        p,
+        ("kind", "at", "state", "catalogRev", "reason", "counts", "heartbeatS", "policySince"),
+        ("kind", "at", "state"),
+    )
     counts = {"allow": 0}
     if e.get("counts") is not None:
         c = _keys(e["counts"], f"{p}.counts", ("allow",), ())
@@ -486,6 +511,11 @@ def _heartbeat_event(e: dict[str, Any], p: str) -> dict[str, Any]:
     reason = e.get("reason")
     if reason is not None and not (isinstance(reason, str) and len(reason) <= 256 and not _CONTROL.search(reason)):
         raise BatchError(f"{p}.reason", "texto de até 256 caracteres, sem controle")
+    heartbeat_s = None
+    if e.get("heartbeatS") is not None:
+        heartbeat_s = _count(e["heartbeatS"], f"{p}.heartbeatS", bp.HEARTBEAT_S[1])
+        if heartbeat_s < bp.HEARTBEAT_S[0]:
+            raise BatchError(f"{p}.heartbeatS", f"inteiro de {bp.HEARTBEAT_S[0]} a {bp.HEARTBEAT_S[1]}")
     return {
         "kind": "heartbeat",
         "at": _count(e["at"], f"{p}.at"),
@@ -493,6 +523,10 @@ def _heartbeat_event(e: dict[str, Any], p: str) -> dict[str, Any]:
         "catalog_rev": _match(e.get("catalogRev"), f"{p}.catalogRev", _ID, nullable=True),
         "reason": policy_reason(reason),
         "counts": counts,
+        "heartbeat_s": heartbeat_s,
+        "policy_since": None
+        if e.get("policySince") is None
+        else _count(e["policySince"], f"{p}.policySince", MAX_EPOCH_MS),
     }
 
 
@@ -645,7 +679,9 @@ def ingest(db: Session, token: BrowserIngestToken, batch: dict[str, Any]) -> dic
         if e["kind"] == "heartbeat":
             inst.reported_state = e["state"]
             inst.allowed = int(inst.allowed or 0) + e["counts"]["allow"]
-            inst.state_reason = e["reason"]
+            inst.state_reason = pack_reason(e["reason"], e["policy_since"] if e["state"] == "policy_stale" else None)
+            if e["heartbeat_s"]:
+                inst.heartbeat_s = e["heartbeat_s"]
             inst.catalog_rev = e["catalog_rev"] or inst.catalog_rev
             inst.last_heartbeat_at = now
         elif e["kind"] == "decision":
@@ -733,6 +769,7 @@ def coverage(db: Session, tenant_id: uuid.UUID, now: datetime | None = None, lak
             mode=r.mode,
         )
         accounts = {k: int((r.accounts or {}).get(k, 0)) for k in bp.ACCOUNTS}
+        field, since = unpack_reason(r.state_reason)
         items.append(
             {
                 "install_id": r.install_id,
@@ -747,7 +784,9 @@ def coverage(db: Session, tenant_id: uuid.UUID, now: datetime | None = None, lak
                 "mode": r.mode,
                 "state": state,
                 "covered": state not in bp.NO_COVERAGE,
-                "state_reason": r.state_reason,
+                "state_reason": field,
+                "policy_since": iso(since) if since else None,
+                "heartbeat_s": r.heartbeat_s,
                 "accounts": accounts,
                 "unknown_account": accounts["unknown"] > 0 and accounts["corporate"] == 0 and accounts["personal"] == 0,
                 "dropped": int(r.dropped or 0),
@@ -798,6 +837,12 @@ def coverage(db: Session, tenant_id: uuid.UUID, now: datetime | None = None, lak
         "totals": totals,
         "covered": sum(1 for i in items if i["covered"]),
         "not_covered": sum(1 for i in items if not i["covered"]) + len(gaps),
+        # o que a extensão lê nos apps do catálogo: sem seletor conferido, a conta e a resposta não são lidas
+        "catalog": {
+            "apps": bp.CATALOG_APPS,
+            "account": bp.CATALOG_ACCOUNT_APPS,
+            "response": bp.CATALOG_RESPONSE_APPS,
+        },
     }
 
 
@@ -1023,19 +1068,69 @@ def _reg_value(value: Any) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _reg(root: str, ext_id: str, update_url: str, values: dict[str, Any]) -> str:
-    settings = {ext_id: {"installation_mode": "force_installed", "update_url": update_url}}
+_SETTINGS_KEY = re.compile(r"^(?:\*|update_url:\S{1,2048}|[a-p]{32}(?:,[a-p]{32})*)$")
+MAX_SETTINGS_BYTES = 64 * 1024
+# Nome do valor em ExtensionInstallForcelist: uma lista numerada, em que "1" é o que o cliente costuma já ter usado.
+FORCELIST_VALUE = "9400"
+
+
+def extension_settings(existing: dict[str, Any] | None, ext_id: str, update_url: str) -> dict[str, Any]:
+    """``ExtensionSettings`` com a nossa extensão forçada. ``existing``: o que o cliente já tem, preservado: a política
+    é um valor só, e gravar outro no lugar apagaria as regras das outras extensões."""
+    if existing is None:
+        existing = {}
+    if len(json.dumps(existing, ensure_ascii=False).encode()) > MAX_SETTINGS_BYTES:
+        raise ApiError(422, "invalid_extension_settings", f"ExtensionSettings acima de {MAX_SETTINGS_BYTES} bytes")
+    for k, v in existing.items():
+        if not _SETTINGS_KEY.fullmatch(k) or not isinstance(v, dict):
+            raise ApiError(
+                422,
+                "invalid_extension_settings",
+                f"ExtensionSettings: “{k[:64]}” não é um id de extensão com objeto",
+            )
+    own = {"installation_mode": "force_installed", "update_url": update_url}
+    return {**existing, ext_id: {**existing.get(ext_id, {}), **own}}
+
+
+def private_window_policies(browser: str) -> dict[str, Any]:
+    """Janela anônima e modo convidado desligados: a extensão gerenciada não roda neles."""
+    names = {"chrome": ["IncognitoModeAvailability"], "edge": ["InPrivateModeAvailability"]}
+    keys = names.get(browser) or [*names["chrome"], *names["edge"]]
+    return {**{k: 1 for k in keys}, "BrowserGuestModeEnabled": False}
+
+
+def _reg(
+    root: str,
+    ext_id: str,
+    update_url: str,
+    values: dict[str, Any],
+    existing: dict[str, Any] | None,
+    extra: dict[str, Any],
+) -> str:
     lines = [
         "Windows Registry Editor Version 5.00",
         "",
-        "; Instalação forçada da extensão gerenciada (ExtensionSettings) e a política dela (storage.managed).",
+        "; Instalação forçada da extensão gerenciada e a política dela (storage.managed).",
         "; Objetos aninhados vão como texto JSON, que o navegador converte pelo esquema da extensão.",
         "; Não verificado num Windows real.",
-        f"[{root}]",
-        f'"ExtensionSettings"={_reg_value(json.dumps(settings, separators=(",", ":")))}',
-        "",
-        f"[{root}\\3rdparty\\extensions\\{ext_id}\\policy]",
     ]
+    if existing is None:
+        lines += [
+            "; Pela lista ExtensionInstallForcelist, para não substituir o ExtensionSettings que já exista.",
+            f"[{root}\\ExtensionInstallForcelist]",
+            f'"{FORCELIST_VALUE}"={_reg_value(f"{ext_id};{update_url}")}',
+        ]
+    else:
+        settings = extension_settings(existing, ext_id, update_url)
+        lines += [
+            "; ExtensionSettings: o que foi informado, com a extensão acrescentada.",
+            f"[{root}]",
+            f'"ExtensionSettings"={_reg_value(json.dumps(settings, ensure_ascii=False, separators=(",", ":")))}',
+        ]
+    if extra:
+        lines += ["", "; Janela anônima e modo convidado desligados.", f"[{root}]"]
+        lines += [f'"{k}"={_reg_value(v)}' for k, v in extra.items()]
+    lines += ["", f"[{root}\\3rdparty\\extensions\\{ext_id}\\policy]"]
     for key, value in values.items():
         lines.append(f'"{key}"={_reg_value(value)}')
     return "\r\n".join(lines) + "\r\n"
@@ -1058,7 +1153,9 @@ def _plist(value: Any, indent: str) -> list[str]:
     return out
 
 
-def _mobileconfig(tenant_id: uuid.UUID, ext_id: str, update_url: str, values: dict[str, Any]) -> str:
+def _mobileconfig(
+    tenant_id: uuid.UUID, ext_id: str, settings: dict[str, Any], values: dict[str, Any], extra: dict[str, Any]
+) -> str:
     """Dois payloads: ``ExtensionSettings`` do Chrome e o domínio ``com.google.Chrome.extensions.<id>`` com cada
     valor embrulhado em ``state``/``value`` (a forma do MCX que o Chrome lê no macOS)."""
     base = uuid.uuid5(uuid.NAMESPACE_URL, f"openedr:browser:{tenant_id}")
@@ -1069,7 +1166,8 @@ def _mobileconfig(tenant_id: uuid.UUID, ext_id: str, update_url: str, values: di
             "PayloadIdentifier": f"com.segark.openedr.browser.chrome.{base}",
             "PayloadUUID": str(uuid.uuid5(base, "chrome")).upper(),
             "PayloadVersion": 1,
-            "ExtensionSettings": {ext_id: {"installation_mode": "force_installed", "update_url": update_url}},
+            "ExtensionSettings": settings,
+            **extra,
         },
         {
             "PayloadType": "com.apple.ManagedClient.preferences",
@@ -1105,33 +1203,52 @@ def artifact(
     report_url: str,
     token: str | None,
     heartbeat_s: int = bp.DEFAULT_HEARTBEAT_S,
+    existing: dict[str, Any] | None = None,
+    close_private: bool = False,
 ) -> tuple[str, str, str]:
-    """(nome do arquivo, tipo, conteúdo) do artefato de gestão. Sem token, o marcador ``COLE-AQUI-…`` no lugar."""
+    """(nome do arquivo, tipo, conteúdo) do artefato de gestão. Sem token, o marcador ``COLE-AQUI-…`` no lugar.
+    ``existing``: o ``ExtensionSettings`` que o cliente já distribui, preservado. ``close_private``: desliga a janela
+    anônima e o modo convidado."""
     s = get_settings()
     ext_id = s.browser_extension_id
     values = managed_values(tenant_id, policy, report_url, token, heartbeat_s)
     rev = re.sub(r"[^A-Za-z0-9_.-]", "_", str(policy.get("rev", "rev")))
     if fmt == "linux_json":
         doc = {
-            "ExtensionSettings": {
-                ext_id: {"installation_mode": "force_installed", "update_url": s.browser_extension_update_url}
-            },
+            "ExtensionSettings": extension_settings(existing, ext_id, s.browser_extension_update_url),
+            **(private_window_policies("linux") if close_private else {}),
             "3rdparty": {"extensions": {ext_id: values}},
         }
         body = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
         return f"openedr-navegador-{rev}.json", "application/json", body
     if fmt == "chrome_reg":
         body = _reg(
-            r"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome", ext_id, s.browser_extension_update_url, values
+            r"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome",
+            ext_id,
+            s.browser_extension_update_url,
+            values,
+            existing,
+            private_window_policies("chrome") if close_private else {},
         )
         return f"openedr-navegador-chrome-{rev}.reg", "text/plain", body
     if fmt == "edge_reg":
         body = _reg(
-            r"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge", ext_id, s.browser_extension_edge_update_url, values
+            r"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge",
+            ext_id,
+            s.browser_extension_edge_update_url,
+            values,
+            existing,
+            private_window_policies("edge") if close_private else {},
         )
         return f"openedr-navegador-edge-{rev}.reg", "text/plain", body
     if fmt == "mobileconfig":
-        body = _mobileconfig(tenant_id, ext_id, s.browser_extension_update_url, values)
+        body = _mobileconfig(
+            tenant_id,
+            ext_id,
+            extension_settings(existing, ext_id, s.browser_extension_update_url),
+            values,
+            private_window_policies("chrome") if close_private else {},
+        )
         return f"openedr-navegador-{rev}.mobileconfig", "application/x-apple-aspen-config", body
     raise ApiError(400, "invalid_format", f"formato: {', '.join(ARTIFACT_FORMATS)}")
 

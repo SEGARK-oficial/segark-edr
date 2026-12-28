@@ -87,6 +87,7 @@ export const UNSUPPORTED_LABEL: Record<Unsupported, string> = {
 export const COVERAGE_LABEL: Record<CoverageState, string> = {
   covered: 'Coberto',
   audit_only: 'Só relata',
+  policy_stale: 'Política antiga',
   unmanaged_profile: 'Sem cobertura',
   policy_invalid: 'Sem cobertura',
   extension_inactive: 'Sem cobertura',
@@ -98,6 +99,7 @@ export const COVERAGE_LABEL: Record<CoverageState, string> = {
 export const COVERAGE_WHY: Record<CoverageState, string> = {
   covered: 'política aplicada',
   audit_only: 'política em auditoria',
+  policy_stale: 'vale a última válida',
   unmanaged_profile: 'perfil não gerenciado',
   policy_invalid: 'política recusada pela extensão',
   extension_inactive: 'extensão inativa',
@@ -109,7 +111,8 @@ export const COVERAGE_NOTE: Record<CoverageState, string> = {
   covered: 'A extensão aplica a política nas ações de entrada que vê.',
   audit_only: 'A extensão relata o que faria; nada é alterado nem recusado.',
   unmanaged_profile: 'Perfil sem a política gerenciada: a extensão não recebeu política e não decide nada.',
-  policy_invalid: 'A extensão recusou a política inteira e não decide nada até uma revisão válida chegar.',
+  policy_stale: 'A extensão recusou a política nova e segue com a última válida. Corrija o campo e distribua de novo.',
+  policy_invalid: 'A extensão recusou a política e não tinha outra válida: não decide nada até uma revisão válida chegar.',
   extension_inactive: 'Sem batimento há mais de 3 intervalos: desligada, removida ou com o navegador fechado.',
   unsupported_browser: 'Fora do Chrome e do Edge 121 ou mais novos: a extensão não roda ali.',
   mode_off: 'A política está desligada: só o batimento chega.',
@@ -118,6 +121,7 @@ export const COVERAGE_NOTE: Record<CoverageState, string> = {
 export const COVERAGE_TONE: Record<CoverageState, Tone> = {
   covered: 'success',
   audit_only: 'info',
+  policy_stale: 'warning',
   unmanaged_profile: 'warning',
   policy_invalid: 'warning',
   extension_inactive: 'warning',
@@ -128,6 +132,7 @@ export const COVERAGE_TONE: Record<CoverageState, Tone> = {
 export const COVERAGE_ORDER: CoverageState[] = [
   'covered',
   'audit_only',
+  'policy_stale',
   'extension_inactive',
   'unmanaged_profile',
   'policy_invalid',

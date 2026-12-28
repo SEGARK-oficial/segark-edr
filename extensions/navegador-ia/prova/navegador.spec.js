@@ -593,7 +593,7 @@ test.describe('privacidade: o relatório à plataforma nunca leva conteúdo', ()
     for (const r of historicoPlataforma) {
       const l = JSON.parse(r.corpo);
       expect(Object.keys(l).sort()).toEqual(['browser', 'deviceRef', 'dropped', 'events', 'extension', 'installId', 'mode', 'orgId', 'policyRev', 'schema']);
-      for (const e of l.events) for (const k of Object.keys(e)) expect(permitidos.has(k) || (e.kind === 'heartbeat' && k === 'reason')).toBe(true);
+      for (const e of l.events) for (const k of Object.keys(e)) expect(permitidos.has(k) || (e.kind === 'heartbeat' && ['reason', 'heartbeatS', 'policySince'].includes(k))).toBe(true);
     }
     // e o receptor (o "provedor") recebeu de fato conteúdo: a prova não é vazia
     expect(historicoReceptor.filter((r) => r.rota === '/api/mensagem').length).toBeGreaterThan(5);

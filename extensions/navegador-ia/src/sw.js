@@ -1,41 +1,52 @@
 // Service worker da extensão gerenciada (contrato navegador-rede-dados §2, §4.5, §6 e §7).
 //
-// - Lê `storage.managed` (a política corporativa) e valida estritamente; política recusada = `policy_invalid`.
+// - Lê `storage.managed` (a política corporativa) e valida estritamente. Política recusada não desliga a proteção: a
+//   última válida continua valendo (`policy_stale`), inclusive o bloqueio de rede; sem nenhuma, `policy_invalid`.
 // - Calcula o estado de cobertura e o mostra no ícone; guarda o estado em `storage.session` (lido pela prova local).
 // - Aplica o bloqueio de app inteiro por regras dinâmicas do `declarativeNetRequest`.
-// - Recebe do content script os eventos de decisão (metadados), passa cada um pela lista permitida e envia em lote
-//   à plataforma com o token de ingestão. Batimento periódico por `chrome.alarms`.
+// - Recebe do content script os eventos de decisão (metadados), passa cada um pela lista permitida e põe na fila
+//   (nucleo/fila.js), que envia em lote à plataforma. Batimento periódico por `chrome.alarms`.
 // - Conversa (contrato da plataforma investigacao-conversas-ia §1.2 e §5): recebe o texto JÁ mascarado pelo content
 //   script, decide o modo efetivo pela seção `conversationCapture` (sem ela, nada), corta, calcula o hash e o id,
-//   passa pela lista permitida e põe na mesma fila. O lote respeita o teto do corpo da plataforma (256 KiB).
+//   passa pela lista permitida e põe na mesma fila, que não a grava em disco.
 'use strict';
 
-importScripts('ambiente.js', 'nucleo/classificadores.js', 'nucleo/politica.js', 'nucleo/decisor.js', 'nucleo/evento.js', 'nucleo/conversa.js');
+importScripts(
+  'ambiente.js',
+  'nucleo/regex.js',
+  'nucleo/classificadores.js',
+  'nucleo/politica.js',
+  'nucleo/decisor.js',
+  'nucleo/evento.js',
+  'nucleo/conversa.js',
+  'nucleo/fila.js',
+);
 
-const { politica: P, evento: E, conversa: Cv } = globalThis.OEDR;
+const { politica: P, evento: E, conversa: Cv, fila: Fila } = globalThis.OEDR;
 const AMB = globalThis.OEDR_AMBIENTE;
 
-const FILA_MAX = 500;
-const LOTE_MAX = 200;
-const LOTE_BYTES = 200 * 1024; // abaixo do teto de 256 KiB do corpo na plataforma
 const ENVIADOS_GUARDADOS = 100;
 const ALARME = 'oedr-batimento';
 const DNR_BASE = 1000;
+const COM_COBERTURA = ['covered', 'audit_only', 'policy_stale'];
 
-let estadoAtual = null; // {estado, motivo, config, report, orgId}
+let estadoAtual = null; // {estado, motivo, campo, config, report, orgId, desde}
 let catalogo = null;
-let fila = [];
-let dropped = 0;
-let perdidasConversa = 0; // eventos de conversa perdidos desde o último enfileirado (vai em `droppedBefore`)
-let contagem = { allow: 0 };
 let carregando = null;
 let envioAgendado = null;
+
+const chave = (area, nome) => ({
+  ler: async () => (await chrome.storage[area].get(nome))[nome] || null,
+  gravar: (v) => chrome.storage[area].set({ [nome]: v }),
+});
+const fila = Fila.criar({ disco: chave('local', 'fila'), memoria: chave('session', 'filaConversa'), enviar: postar, aoConfirmar: registrarEnvio });
 
 const TITULOS = {
   covered: 'OpenEDR: coberto',
   audit_only: 'OpenEDR: só relata (modo auditoria)',
   mode_off: 'OpenEDR: sem cobertura (política desligada)',
   unmanaged_profile: 'OpenEDR: sem cobertura (perfil não gerenciado)',
+  policy_stale: 'OpenEDR: política nova recusada; vale a última política válida',
   policy_invalid: 'OpenEDR: sem cobertura (política inválida)',
   unsupported_browser: 'OpenEDR: sem cobertura (navegador sem suporte)',
 };
@@ -69,6 +80,7 @@ async function detectarNavegador() {
   }
   const maior = parseInt(versao, 10) || 0;
   const aceitos = AMB.laboratorio ? AMB.navegadores.concat(['chromium']) : AMB.navegadores;
+  versao = /^\d{1,6}(\.\d{1,6}){0,3}$/.test(versao) ? versao : '0';
   return { nome, versao, suportado: aceitos.includes(nome) && maior >= AMB.versaoMinima };
 }
 
@@ -84,7 +96,7 @@ async function aplicarDnr(config, estado) {
   const atuais = await chrome.declarativeNetRequest.getDynamicRules();
   const remover = atuais.map((r) => r.id);
   const adicionar = [];
-  if (config && estado === 'covered') {
+  if (config && config.policy.mode === 'enforce' && COM_COBERTURA.includes(estado)) {
     const cat = await lerCatalogo();
     const todos = config.policy.apps.custom.concat(cat.apps);
     let id = DNR_BASE;
@@ -104,104 +116,141 @@ async function aplicarDnr(config, estado) {
 }
 
 async function mostrar(estado) {
-  const sem = !['covered', 'audit_only'].includes(estado);
-  await chrome.action.setBadgeText({ text: sem ? '!' : estado === 'audit_only' ? 'AUD' : '' });
-  if (sem) await chrome.action.setBadgeBackgroundColor({ color: '#b42318' });
+  const sem = !COM_COBERTURA.includes(estado);
+  const alerta = sem || estado === 'policy_stale';
+  await chrome.action.setBadgeText({ text: alerta ? '!' : estado === 'audit_only' ? 'AUD' : '' });
+  if (alerta) await chrome.action.setBadgeBackgroundColor({ color: sem ? '#b42318' : '#b54708' });
   await chrome.action.setTitle({ title: TITULOS[estado] || 'OpenEDR' });
+}
+
+// A última política válida, com a data em que entrou em vigor. O token não é gravado: sem um `report` válido na
+// configuração atual, a extensão decide mas não tem a quem relatar.
+const guardada = chave('local', 'ultimaPolitica');
+
+async function lembrarPolitica(orgId, policy) {
+  const antes = await guardada.ler();
+  if (antes && antes.orgId === orgId && JSON.stringify(antes.policy) === JSON.stringify(policy)) return antes.em;
+  const em = Date.now();
+  await guardada.gravar({ orgId, policy, em });
+  return em;
+}
+
+async function ultimaValida(v, gerenciada) {
+  const g = await guardada.ler();
+  if (!g || (typeof gerenciada.orgId === 'string' && gerenciada.orgId !== g.orgId)) return null;
+  try {
+    const policy = P.validarPolitica(g.policy); // de novo: a extensão pode ter mudado de versão
+    return { em: g.em, config: { orgId: g.orgId, deviceRef: typeof gerenciada.deviceRef === 'string' ? gerenciada.deviceRef.slice(0, 128) : null, report: v.report || null, policy } };
+  } catch (e) {
+    return null;
+  }
 }
 
 async function carregar() {
   let gerenciada = {};
   try {
-    gerenciada = await chrome.storage.managed.get(null);
+    // só a variante de laboratório traz a política no pacote (scripts/build-lab.mjs)
+    gerenciada = (AMB.laboratorio && AMB.gerenciada) || (await chrome.storage.managed.get(null)) || {};
   } catch (e) {
     gerenciada = {};
   }
   const v = P.validarGerenciada(gerenciada);
   const navegador = await detectarNavegador();
+  let config = v.estado === 'ok' ? v.config : null;
+  let desde = null;
+  if (config) desde = await lembrarPolitica(config.orgId, gerenciada.policy);
+  else if (v.estado === 'policy_invalid') {
+    const u = await ultimaValida(v, gerenciada);
+    if (u && u.config.policy.mode !== 'off') {
+      config = u.config;
+      desde = u.em;
+    }
+  } else await chrome.storage.local.remove('ultimaPolitica'); // deixou de ser gerenciado: nada vale
   let estado;
-  let motivo = null;
-  if (v.estado !== 'ok') {
-    estado = v.estado;
-    motivo = v.motivo || null;
-  } else if (!navegador.suportado) {
-    estado = 'unsupported_browser';
-    motivo = `${navegador.nome} ${navegador.versao}`;
-  } else if (v.config.policy.mode === 'off') {
-    estado = 'mode_off';
-  } else if (v.config.policy.mode === 'audit') {
-    estado = 'audit_only';
-  } else {
-    estado = 'covered';
-  }
-  const config = v.estado === 'ok' ? v.config : null;
+  if (!config) estado = v.estado;
+  else if (!navegador.suportado) estado = 'unsupported_browser';
+  else if (v.estado !== 'ok') estado = 'policy_stale';
+  else estado = { off: 'mode_off', audit: 'audit_only' }[config.policy.mode] || 'covered';
+  const motivo = v.motivo || (estado === 'unsupported_browser' ? `${navegador.nome} ${navegador.versao}` : null);
   const report = config ? config.report : v.report || null;
-  estadoAtual = { estado, motivo, config, report, orgId: config ? config.orgId : v.orgId || null, deviceRef: config ? config.deviceRef : null, navegador };
+  const orgId = config ? config.orgId : v.orgId || null;
+  const antes = estadoAtual;
+  estadoAtual = { estado, motivo, campo: v.campo || null, config, report, orgId, desde, deviceRef: config ? config.deviceRef : null, navegador };
   const regrasDnr = await aplicarDnr(config, estado);
   await mostrar(estado);
+  if (!antes || antes.orgId !== orgId) await fila.carregar(orgId);
   const sessao = await chrome.storage.session.get(['ultimoEstado']);
   await chrome.storage.session.set({
     estado,
     motivo,
+    campo: v.campo || null,
+    desde,
     policyRev: config ? config.policy.rev : null,
     mode: config ? config.policy.mode : null,
     navegador,
     regrasDnr,
-    gerenciada: Object.keys(gerenciada || {}).sort(),
+    gerenciada: Object.keys(gerenciada).sort(),
   });
   if (report) {
-    const periodo = Math.max(1, Math.round(report.heartbeatS / 60));
-    await chrome.alarms.create(ALARME, { periodInMinutes: periodo });
-    if (sessao.ultimoEstado !== estado) {
-      await chrome.storage.session.set({ ultimoEstado: estado });
-      enfileirar(E.batimento(Date.now(), estado, (await lerCatalogo()).rev, contagem, motivo), true);
-    }
+    await ligarAlarme(Math.max(1, Math.round(report.heartbeatS / 60)));
+    const assinatura = [estado, v.campo || '', config ? config.policy.rev : ''].join('|');
+    if (sessao.ultimoEstado !== assinatura) {
+      await chrome.storage.session.set({ ultimoEstado: assinatura });
+      await bater();
+      agendar(0, true);
+    } else agendar(300);
   } else {
     await chrome.alarms.clear(ALARME);
   }
   return estadoAtual;
 }
 
+// O service worker reinicia a cada evento depois de ~30 s parado: recriar o alarme a cada partida empurraria o
+// batimento para sempre.
+async function ligarAlarme(periodo) {
+  const a = await chrome.alarms.get(ALARME);
+  if (a && a.periodInMinutes === periodo) return;
+  await chrome.alarms.create(ALARME, { periodInMinutes: periodo });
+}
+
 function pronto() {
-  if (!carregando) carregando = carregar().catch((e) => {
-    carregando = null;
-    throw e;
-  });
+  if (!carregando) recarregar();
   return carregando;
 }
 
 function recarregar() {
-  carregando = null;
-  return pronto();
+  const novo = (carregando || Promise.resolve()).catch(() => {}).then(carregar);
+  carregando = novo;
+  novo.catch(() => {
+    if (carregando === novo) carregando = null;
+  });
+  return novo;
 }
 
-function enfileirar(evento, imediato) {
-  fila.push(evento);
-  while (fila.length > FILA_MAX) {
-    const fora = fila.shift();
-    dropped++;
-    if (fora && fora.kind === 'conversation') perdidasConversa++;
-  }
-  if (envioAgendado) clearTimeout(envioAgendado);
-  envioAgendado = setTimeout(enviar, imediato ? 0 : 300);
-}
-
-async function enviar() {
-  envioAgendado = null;
+async function bater() {
   const st = estadoAtual;
-  if (!st || !st.report || fila.length === 0) return;
-  const lote = [];
-  let tamanho = 1024; // cabeçalho do lote
-  for (const e of fila) {
-    if (lote.length >= LOTE_MAX) break;
-    const b = new TextEncoder().encode(JSON.stringify(e)).length + 1;
-    if (lote.length > 0 && tamanho + b > LOTE_BYTES) break;
-    lote.push(e);
-    tamanho += b;
-  }
+  const rev = (await lerCatalogo()).rev;
+  await fila.acrescentar(E.batimento(Date.now(), st.estado, rev, fila.tomarPermitidos(), { motivo: st.campo, intervaloS: st.report.heartbeatS, desde: st.desde }));
+}
+
+let forcarEnvio = false;
+function agendar(ms, forcar) {
+  forcarEnvio = forcarEnvio || !!forcar;
+  if (envioAgendado) clearTimeout(envioAgendado);
+  envioAgendado = setTimeout(() => {
+    const f = forcarEnvio;
+    envioAgendado = null;
+    forcarEnvio = false;
+    if (estadoAtual && estadoAtual.report) fila.drenar(f);
+  }, ms);
+}
+
+async function postar(eventos, dropped) {
+  const st = estadoAtual;
+  if (!st || !st.report || !st.orgId) return { status: 0 };
   const corpo = E.lote(
     {
-      orgId: st.orgId || 'desconhecida',
+      orgId: st.orgId,
       deviceRef: st.deviceRef,
       installId: await idInstalacao(),
       extensionId: chrome.runtime.id,
@@ -213,28 +262,32 @@ async function enviar() {
       mode: st.config ? st.config.policy.mode : null,
       dropped,
     },
-    lote,
+    eventos,
   );
+  let r;
   try {
-    const r = await fetch(st.report.url + '/api/ext/browser/events', {
+    r = await fetch(st.report.url + '/api/ext/browser/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.report.token },
       body: JSON.stringify(corpo),
       credentials: 'omit',
       cache: 'no-store',
     });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    fila = fila.slice(lote.length);
-    dropped = 0;
-    const s = await chrome.storage.session.get(['enviados']);
-    // o registro local (lido pela prova) não guarda o texto da conversa, só o tamanho
-    const resumo = lote.map((e) => (e.kind === 'conversation' && 'content' in e ? Object.assign({}, e, { content: undefined, contentBytes: e.content.length }) : e));
-    const enviados = (s.enviados || []).concat(resumo).slice(-ENVIADOS_GUARDADOS);
-    await chrome.storage.session.set({ enviados, ultimoEnvio: Date.now(), ultimoErroEnvio: null });
-    if (fila.length) enviar();
   } catch (e) {
     await chrome.storage.session.set({ ultimoErroEnvio: String(e && e.message).slice(0, 128) });
+    return { status: 0 };
   }
+  if (!r.ok) await chrome.storage.session.set({ ultimoErroEnvio: 'HTTP ' + r.status });
+  const espera = Number(r.headers.get('retry-after'));
+  return { status: r.status, esperaMs: espera > 0 ? espera * 1000 : 0 };
+}
+
+async function registrarEnvio(eventos) {
+  const s = await chrome.storage.session.get(['enviados']);
+  // o registro local (lido pela prova) não guarda o texto da conversa, só o tamanho
+  const resumo = eventos.map((e) => (e.kind === 'conversation' && 'content' in e ? Object.assign({}, e, { content: undefined, contentBytes: e.content.length }) : e));
+  const enviados = (s.enviados || []).concat(resumo).slice(-ENVIADOS_GUARDADOS);
+  await chrome.storage.session.set({ enviados, ultimoEnvio: Date.now(), ultimoErroEnvio: null });
 }
 
 chrome.runtime.onMessage.addListener((msg, remetente, responder) => {
@@ -243,23 +296,25 @@ chrome.runtime.onMessage.addListener((msg, remetente, responder) => {
   if (msg.tipo === 'contexto') {
     pronto()
       .then(async (st) => {
-        if (st.estado !== 'covered' && st.estado !== 'audit_only') return responder({ ativo: false, estado: st.estado });
+        if (!COM_COBERTURA.includes(st.estado)) return responder({ ativo: false, estado: st.estado });
         responder({ ativo: true, estado: st.estado, politica: st.config.policy, catalogo: await lerCatalogo() });
       })
       .catch(() => responder({ ativo: false, estado: 'erro' }));
     return true;
   }
   if (msg.tipo === 'evento') {
-    pronto().then((st) => {
-      if (st.estado !== 'covered' && st.estado !== 'audit_only') return;
+    pronto().then(async (st) => {
+      if (!COM_COBERTURA.includes(st.estado) || !st.report) return;
       const e = E.sanear(msg.evento);
-      if (e) enfileirar(e);
+      if (!e) return;
+      await fila.acrescentar(e);
+      agendar(300);
     });
     return false;
   }
   if (msg.tipo === 'conversa') {
     pronto().then(async (st) => {
-      if (st.estado !== 'covered' && st.estado !== 'audit_only') return;
+      if (!COM_COBERTURA.includes(st.estado) || !st.report) return;
       const captura = st.config.policy.conversationCapture;
       if (!captura || captura.mode === 'off') return;
       const d = msg.dados || {};
@@ -279,24 +334,21 @@ chrome.runtime.onMessage.addListener((msg, remetente, responder) => {
           redactions: Array.isArray(d.redactions) ? d.redactions : [],
           contentLenOriginal: d.contentLenOriginal,
           stream: d.stream,
-          droppedBefore: perdidasConversa,
+          droppedBefore: 0, // a fila preenche
         });
         if (!ev) return; // a conta está em `off`
         const e = E.sanear(ev);
-        if (!e) {
-          perdidasConversa++;
-          return;
-        }
-        perdidasConversa = 0;
-        enfileirar(e);
+        if (!e) return fila.perdeuConversa();
+        await fila.acrescentar(e);
+        agendar(300);
       } catch (x) {
-        perdidasConversa++;
+        fila.perdeuConversa();
       }
     });
     return false;
   }
   if (msg.tipo === 'permitido') {
-    contagem.allow++;
+    pronto().then(() => fila.permitido());
     return false;
   }
   return false;
@@ -306,14 +358,17 @@ chrome.alarms.onAlarm.addListener((a) => {
   if (a.name !== ALARME) return;
   pronto().then(async (st) => {
     if (!st.report) return;
-    enfileirar(E.batimento(Date.now(), st.estado, (await lerCatalogo()).rev, contagem, st.motivo), true);
-    contagem = { allow: 0 };
+    await bater();
+    await fila.drenar();
   });
 });
 
 chrome.storage.onChanged.addListener((mudancas, area) => {
   if (area === 'managed') recarregar();
 });
+
+// o que fica em `storage.local` (fila de metadados e a última política) é só da extensão, não das páginas
+if (chrome.storage.local.setAccessLevel) chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => {});
 
 chrome.runtime.onInstalled.addListener(() => recarregar());
 chrome.runtime.onStartup.addListener(() => recarregar());

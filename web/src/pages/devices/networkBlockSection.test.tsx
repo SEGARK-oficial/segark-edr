@@ -450,6 +450,22 @@ describe('Alertas de resposta com ação de rede', () => {
     expect(screen.queryByRole('button', { name: 'Bloquear este IP no host' })).toBeNull();
   });
 
+  it('an order to end the AI agent is in progress, not a failure, and the receipt says what was closed', () => {
+    const base = { stage: 'ordered', instance: '4242:99', detection_id: 'det-1', total: 0, confirmed: 0, spared: 0, alive: 0, complete: false };
+    const card = (outcome: string, containment: object) => (
+      <ResponseActionCard alert={alertWith({ response_outcome: outcome, response: { action: 'contain-ai-instance', containment } })} />
+    );
+    const { container, rerender } = render(card('ordered', base));
+    expect(container).toHaveTextContent('Encerramento do agente de IA');
+    expect(container).toHaveTextContent('Em andamento');
+    expect(container).toHaveTextContent(/nada foi encerrado ainda/);
+    expect(container).not.toHaveTextContent('0 de 0');
+    rerender(card('partial', { ...base, stage: 'done', total: 4, confirmed: 2, spared: 1, alive: 1 }));
+    expect(container).toHaveTextContent('2 de 4 encerrados · 1 poupado · 1 ainda vivo');
+    expect(container).not.toHaveTextContent(/nada foi encerrado ainda/);
+    expect(() => rerender(card('contained', { stage: 'done', instance: {}, detection_id: [] }))).not.toThrow();
+  });
+
   it('sem resposta ativa nada aparece, e valores estranhos não derrubam', () => {
     const { container } = render(<ResponseActionCard alert={alertWith({})} />);
     expect(container).toBeEmptyDOMElement();

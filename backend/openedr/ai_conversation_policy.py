@@ -293,18 +293,26 @@ def account_hash(email: str) -> str:
 
 
 def for_extension(
-    section: dict[str, Any], groups: list[dict[str, Any]], names: set[str] | frozenset[str], rev: str
+    section: dict[str, Any],
+    groups: list[dict[str, Any]],
+    names: set[str] | frozenset[str],
+    rev: str,
+    identifies: bool = False,
 ) -> dict[str, Any]:
     """O objeto injetado na política gerenciada da extensão (canal próprio da 4A), com os modos do agente:
 
     * ``mode`` = o do grupo; ``off`` se ``sources`` não inclui ``extension``;
     * ``maxContentBytes`` = o da política, até 64 KiB (o lote da extensão é menor);
     * ``accounts``: as exclusões só por usuário com e-mail viram o SHA-256 da conta (nunca o nome). As exclusões com
-      ``clients`` ou ``cwd_prefixes`` não valem no navegador (não há cliente de IA local nem diretório)."""
+      ``clients`` ou ``cwd_prefixes`` não valem no navegador (não há cliente de IA local nem diretório);
+    * exclusão por usuário que o navegador não tem como reconhecer nunca vira conteúdo capturado: com um usuário sem
+      e-mail (login, uid, SID), ou se nenhum app da política lê a conta (``identifies``), o modo cai para ``metadata``
+      para todos. Onde a conta é lida, a extensão faz o mesmo enquanto ela for desconhecida (``modoEfetivo``)."""
     mode = group_mode(section, groups, names)
     if section["sources"] is not None and "extension" not in section["sources"]:
         mode = "off"
     accounts: dict[str, str] = {}
+    unresolved = False
     for x in section["exclusions"]:
         if x.get("clients") or x.get("cwd_prefixes") or _RANK[x["mode"]] >= _RANK[mode]:
             continue
@@ -312,6 +320,10 @@ def for_extension(
             if "@" in u:
                 h = account_hash(u)
                 accounts[h] = strictest(accounts.get(h, x["mode"]), x["mode"])
+            else:
+                unresolved = True
+    if unresolved or (accounts and not identifies):
+        mode = strictest(mode, "metadata")
     return {
         "rev": rev,
         "mode": mode,

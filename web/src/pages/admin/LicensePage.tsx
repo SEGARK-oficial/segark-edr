@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { AdminSections, type AdminSection } from '../../components/AdminSections';
 import { isApiError } from '../../api/client';
@@ -12,6 +12,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { formatNumber } from '../../lib/format';
 import { AirgapCard, BundleCard, InstallationCard, MaintenanceCard, UsageReportCard } from './LicenseOffline';
+import { LicenseSyncCard, SyncChoice, SyncSummary } from './LicenseSync';
 import { admissionText, FLEET_PROTECTED, STATE_ROWS } from './seatText';
 import './license.css';
 
@@ -343,6 +344,9 @@ function SummaryCard({ l }: { l: LicenseStatus }) {
         items={[
           ['Agentes cobertos', `${formatNumber(l.seats)}${l.license_seats && l.license_seats < l.seats ? ` (licença: ${formatNumber(l.license_seats)}; vale o mínimo gratuito)` : ''}`],
           ['Validade', expiry],
+          ...(l.sync && l.state !== 'none'
+            ? [['Portal SEGARK', <SyncSummary key="sync" sync={l.sync} />] as [ReactNode, ReactNode]]
+            : []),
           [
             'Carência',
             l.state === 'grace' && l.grace_until ? (
@@ -467,8 +471,9 @@ function Preview({ p }: { p: LicensePreview }) {
   );
 }
 
-function LicenseDialog({ replacing, onClose, onSaved }: { replacing: boolean; onClose: () => void; onSaved: (l: LicenseStatus) => void }) {
+function LicenseDialog({ replacing, sync, onClose, onSaved }: { replacing: boolean; sync?: LicenseStatus['sync']; onClose: () => void; onSaved: (l: LicenseStatus) => void }) {
   const [token, setToken] = useState('');
+  const [connected, setConnected] = useState(sync?.default_enabled ?? false);
   const [preview, setPreview] = useState<LicensePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -492,7 +497,7 @@ function LicenseDialog({ replacing, onClose, onSaved }: { replacing: boolean; on
     setBusy(true);
     setError(null);
     try {
-      onSaved(await licenseApi.install(token.trim()));
+      onSaved(await licenseApi.install(token.trim(), sync ? connected : undefined));
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -509,7 +514,9 @@ function LicenseDialog({ replacing, onClose, onSaved }: { replacing: boolean; on
         >
           <textarea
             className="license-token mono"
-            rows={6}
+            rows={4}
+            disabled={busy}
+            aria-invalid={!!known}
             value={token}
             spellCheck={false}
             autoComplete="off"
@@ -529,6 +536,7 @@ function LicenseDialog({ replacing, onClose, onSaved }: { replacing: boolean; on
           <InlineError error={error} />
         )}
         {preview ? <Preview p={preview} /> : null}
+        {sync ? <SyncChoice sync={sync} value={connected} disabled={busy} onChange={setConnected} /> : null}
         {preview && replacing ? <p className="muted small">A licença atual será substituída por esta.</p> : null}
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
@@ -565,6 +573,14 @@ export function LicensePage() {
   const [dialog, setDialog] = useState(false);
   const l = status.data;
   const installed = !!l && l.state !== 'none';
+  const { reload } = status;
+  useEffect(() => {
+    if (!l?.sync?.enabled || dialog) return;
+    const { running, next_at: next } = l.sync;
+    const delay = running || !next ? 5000 : Math.max(5000, Math.min(60_000, Date.parse(next) - Date.now() + 2000));
+    const handle = window.setInterval(reload, delay);
+    return () => window.clearInterval(handle);
+  }, [l?.sync, dialog, reload]);
   const current = SECTIONS.find((item) => item.id === params.get('section')) ?? SECTIONS[0];
   const section = current.id;
   const update = (next: LicenseStatus) => status.setData(() => next);
@@ -615,6 +631,7 @@ export function LicensePage() {
                 ) : null}
                 {section === 'management' ? (
                   <>
+                    <LicenseSyncCard license={data} onChange={update} />
                     <LicenseDetails l={data} actions={installed ? (
                       <ConfirmButton
                         label="Remover licença"
@@ -647,7 +664,7 @@ export function LicensePage() {
         </Loadable>
       </AdminSections>
       {dialog && l ? (
-        <LicenseDialog replacing={installed} onClose={() => setDialog(false)} onSaved={(next) => {
+        <LicenseDialog replacing={installed} sync={l.sync} onClose={() => setDialog(false)} onSaved={(next) => {
           setDialog(false);
           notify('success', 'Licença salva.');
           update(next);

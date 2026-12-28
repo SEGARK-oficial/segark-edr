@@ -42,7 +42,7 @@ incidente e nada é feito no host (sem encerrar processo, bloquear ou pôr em qu
 ### 1.1 v2 (modo por regra) e v3 (permissão de resposta e trava)
 
 Contrato do agente §1.2 e §1.3; espelho em `openedr/policy/behavior.py`. A versão do fio (`v`) **vem do conteúdo**,
-nunca é escolhida à mão: com qualquer resposta = 3, com `rules` = 2, sem = 1.
+nunca é escolhida à mão: com `contain_ai_instance` = 4 (§1.1.1), com outra resposta = 3, com `rules` = 2, sem = 1.
 
 ```json
 {"v": 3, "mode": "shadow", "disabled_rules": [],
@@ -68,13 +68,35 @@ nunca é escolhida à mão: com qualquer resposta = 3, com `rules` = 2, sem = 1.
   recusaria a política **inteira**. O chunk rebaixado é outra entrada do CAS, a política guardada não muda, e o
   gateway recompila o dispositivo quando o anúncio muda (`behavior_v2_announced`/`behavior_v3_announced` na chave).
 - Nada é executado no host só por esta política: o portão do agente (`MOTOR_COMPORTAMENTAL.md` §13.1) decide, com o
-  dry-run por padrão, e nesta versão do agente não há executor (`responseExecuted` = 0).
+  dry-run por padrão. `kill_process` ainda não tem executor (`no_executor`).
 - **Como gravar** pela API (o console usa as telas da §1.2): `POST /api/policies/{id}/versions` com
   `{"content": {"behavior": {...}}, "note": "..."}` numa política Proteção contra ameaças e depois
   `POST /api/policies/{id}/versions/{n}/publish`. O conteúdo inteiro de `behavior` é a fonte; `GET` da versão
   devolve o normalizado (com `v` derivado e os padrões de `response` explícitos). Leitura auxiliar:
   `behavior.promoted(chunk)` (regras em `alert` e versão), `behavior.permitted(chunk)` (regra → versão e ações) e
   `behavior.response_latch(chunk)` (a trava como o agente a lê).
+
+#### 1.1.1 v4: conter o agente de IA
+
+Contrato do agente §1.4. A v4 é a v3 com mais uma ação em `rules.<id>.response`: `contain_ai_instance`, que encerra o
+agente de IA de onde veio a detecção (a raiz da instância e os filhos dela).
+
+- **Versão.** Só a presença da ação faz o `v` valer 4. A política que não a usa sai com os mesmos bytes de antes.
+- **Quem recebe.** Quem anuncia `4`. Quem lê até a v3 recebe o mesmo chunk sem essa ação (`behavior.to_v3`), e a tela mostra
+  as regras afetadas (`devices[].containment_dropped`).
+- **Regra de sequência.** O agente só aceita a ação de uma sequência correlacionada pela instância do agente de IA; das
+  outras, recusa com `not_instance`. A console a oferece só para as de `behavior.INSTANCE_SEQUENCE_RULES`, a lista do pacote
+  de 24/12/2026. Atualize-a quando o pacote ganhar outra.
+- **Fora do dry-run** o agente do Linux exige também o aceite de prevenção assinado. O do Windows só simula, qualquer que
+  seja a política: a tela mostra o `responseDryRun` que cada dispositivo informa.
+- **Resultado** (`RESPONSE:<regra>`, `openedr/alerts.py`): `audit` (simulação), `ordered` (em andamento: o sensor entregou o
+  pedido e nada foi encerrado ainda), `contained`, `partial`, `failed` e `refused`, com o motivo. O pedido e o resultado são
+  dois alertas com a mesma `detection_id`.
+- **O manifesto leva sempre o `device_id`**: o responder recusa a contenção sem ele. O assinador nunca assina um manifesto
+  sem dispositivo (`signer/src/policy.rs`, `signer/tests/policy.rs`).
+- **O assinador** valida o chunk com o parser do agente: atualize `signer/vendor` antes de publicar uma v4, ou o manifesto
+  fica `failed`.
+- **Não verificado:** a contenção automática com um agente de IA real.
 
 ### 1.2 Telas de promoção e de resposta (console)
 

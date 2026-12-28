@@ -44,11 +44,14 @@ describe('Licença', () => {
     expect(screen.getByRole('link', { name: /Ver opções de capacidade/ })).toHaveAttribute('href', 'https://www.segark.com/pt-br/portal/edr/capacity');
   });
 
-  it('validates a pasted license, previews it and saves only after confirming', async () => {
+  it.each([true, false])('previews locally and saves the selected sync mode (%s) only on confirmation', async (connected) => {
     const user = userEvent.setup();
     const mock = installFetch([
       ...sessionRoutes('admin'),
-      ['GET', '/api/license', () => json(200, status())],
+      ['GET', '/api/license', () => json(200, status({ sync: {
+        allowed: true, enabled: false, default_enabled: true, running: false, next_at: null, validated_at: null,
+        sent_at: null, pending_seq: null, error: null, overdue: false,
+      } }))],
       [
         'PUT',
         '/api/license',
@@ -80,6 +83,9 @@ describe('Licença', () => {
     renderApp('/license');
     await user.click(await screen.findByRole('button', { name: 'Adicionar licença' }));
     const dialog = screen.getByRole('dialog');
+    const choice = within(dialog).getByRole('checkbox', { name: /Sincronizar a licença/ });
+    expect(choice).toBeChecked();
+    if (!connected) await user.click(choice);
     await user.click(within(dialog).getByLabelText('Token da licença'));
     await user.paste(TOKEN);
     await user.click(within(dialog).getByRole('button', { name: 'Validar' }));
@@ -95,7 +101,7 @@ describe('Licença', () => {
     await waitFor(() => expect(mock.to('PUT', '/api/license')).toHaveLength(2));
     const saved = mock.to('PUT', '/api/license')[1];
     expect(saved.query.get('dry_run')).toBeNull();
-    expect(saved.body).toEqual({ token: TOKEN });
+    expect(saved.body).toEqual({ token: TOKEN, sync_enabled: connected });
     expect(await screen.findByText('Ativa', { selector: '.license-summary .badge' })).toBeInTheDocument();
     expect(screen.getByText('Conteúdo antimalware (assinaturas e atualizações)')).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Gestão da licença' }));

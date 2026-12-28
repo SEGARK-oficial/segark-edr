@@ -77,7 +77,21 @@ export interface SeatView {
   enforcement: SeatEnforcement;
 }
 
+export interface LicenseSync {
+  allowed: boolean;
+  enabled: boolean;
+  default_enabled: boolean;
+  running: boolean;
+  next_at: string | null;
+  validated_at: string | null;
+  sent_at: string | null;
+  pending_seq: number | null;
+  error: string | null;
+  overdue: boolean;
+}
+
 export interface LicenseStatus {
+  sync?: LicenseSync;
   state: LicenseState;
   /** Why the stored license does not verify (state invalid): absent, unknown_kid, invalid… */
   error: string | null;
@@ -270,7 +284,9 @@ export const licenseApi = {
   status: (signal?: AbortSignal) => api.get<LicenseStatus>('/api/license', {}, signal),
   preview: (token: string) =>
     api.request<{ preview: LicensePreview }>('PUT', '/api/license', { body: { token }, query: { dry_run: true } }),
-  install: (token: string) => api.request<LicenseStatus>('PUT', '/api/license', { body: { token } }),
+  install: (token: string, syncEnabled?: boolean) =>
+    api.request<LicenseStatus>('PUT', '/api/license', { body: { token, sync_enabled: syncEnabled } }),
+  setSync: (enabled: boolean) => api.request<LicenseStatus>('PUT', '/api/license/sync', { body: { enabled } }),
   remove: () => api.delete<LicenseStatus>('/api/license'),
   /** The seat-admission switch. ``observe`` with a date schedules the switch; ``observe`` alone is the rollback. */
   /** Postpone the end of the observation window by ``days`` (audited). */

@@ -4,7 +4,7 @@
  * observations, `policy/shadow_measure.py`, or the one the agent repository's `medir.py` writes), and the
  * response latch, dry-run, ceiling and per-rule permissions with each device's response gate state.
  *
- * Content (`content.behavior`, policy v3): `rules.<OEDR-BHV-NNNN> = {mode, version, response?}` (`response` only with
+ * Content (`content.behavior`, policy v4): `rules.<OEDR-BHV-NNNN> = {mode, version, response?}` (`response` only with
  * `mode: "alert"`) and `response = {enabled, dry_run, max_per_min}` (safe defaults: off, dry-run, 5). Saving is a new
  * policy version: the promotion through its own endpoint (it checks the proposal and audits the decision), the
  * response through `POST /api/policies/{id}/versions`; publishing is always the separate
@@ -14,7 +14,8 @@ import { api, seg } from './client';
 import type { PolicyContent, PolicyVersion, RiskyChange } from './policies';
 
 export type RuleMode = 'off' | 'shadow' | 'alert';
-export type ResponseAction = 'kill_process';
+/** `contain_ai_instance` (v4): end the AI agent the detection came from. */
+export type ResponseAction = 'kill_process' | 'contain_ai_instance';
 
 export interface RuleOverride {
   mode: RuleMode;
@@ -168,6 +169,8 @@ export interface ResponseDevice {
   policy_version_sent: number;
   /** The platform sends it the v3 chunk (the agent announces 3); otherwise it gets no response at all. */
   receives_response: boolean;
+  /** Rules whose containment this agent does not read (it announces up to v3); absent on an older backend. */
+  containment_dropped?: string[];
   /** The agent reports the response gate (`responseLatch`). */
   reports_gate: boolean;
   engine: ResponseEngine;
@@ -181,6 +184,8 @@ export interface ResponseStatus {
   promoted: Record<string, number>;
   permitted: Record<string, { version: number; actions: ResponseAction[] }>;
   actions: ResponseAction[];
+  /** The sequence rules that can carry `contain_ai_instance`; absent on an older backend. */
+  contain_rules?: string[];
   max_per_min_limit: number;
   devices: ResponseDevice[];
   total: number;

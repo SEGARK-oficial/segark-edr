@@ -68,6 +68,7 @@ def overview(principal: Principal = Depends(require_role("analyst")), db: Sessio
             "exec_trust": d["exec_trust"],
             "dropped_rules": d["dropped_rules"],
             "state": d["state"],
+            "app_control_native": d["app_control_native"],
         }
         for d in delivery
     ]

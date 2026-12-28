@@ -122,7 +122,13 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from openedr import ai_conversation_policy, ai_governance_policy, release_rings, vendor_revocations
+from openedr import (
+    ai_conversation_policy,
+    ai_governance_policy,
+    app_control_native,
+    release_rings,
+    vendor_revocations,
+)
 from openedr.models import (
     AiGovernancePolicy,
     AvSuppression,
@@ -776,9 +782,8 @@ def gate_ransomguard(chunk: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     return {**chunk, "mode": "audit", "rollback": False}, True
 
 
-# Agent contract docs/contratos/comportamental.md §1.2 and §1.3: ``<policy behaviorPolicyVersions="1,2,3">``.
-BEHAVIOR_V2 = "2"
-BEHAVIOR_V3 = "3"
+# Agent contract docs/contratos/comportamental.md §1.2 to §1.4: ``<policy behaviorPolicyVersions="1,2,3,4">``.
+BEHAVIOR_VERSIONS = ("2", "3", "4")
 
 
 def behavior_versions_announced(device: Device) -> frozenset[int]:
@@ -787,7 +792,7 @@ def behavior_versions_announced(device: Device) -> frozenset[int]:
     policy = (device.status_snapshot or {}).get("policy")
     raw = policy.get("behaviorPolicyVersions") if isinstance(policy, dict) else None
     tokens = [v.strip() for v in raw.split(",")] if isinstance(raw, str) else []
-    return frozenset({behavior.VERSION_V1} | {int(t) for t in tokens if t in (BEHAVIOR_V2, BEHAVIOR_V3)})
+    return frozenset({behavior.VERSION_V1} | {int(t) for t in tokens if t in BEHAVIOR_VERSIONS})
 
 
 def behavior_v2_announced(device: Device) -> bool:
@@ -802,8 +807,14 @@ def behavior_v3_announced(device: Device) -> bool:
     return behavior.VERSION_RESPONSE in behavior_versions_announced(device)
 
 
+def behavior_v4_announced(device: Device) -> bool:
+    """The device's agent reads the ``behavior`` chunk v4 (``contain_ai_instance``): it announces ``4``. The others
+    receive the chunk without that action."""
+    return behavior.VERSION_CONTAIN in behavior_versions_announced(device)
+
+
 def behavior_wire_version(device: Device) -> int:
-    """The highest ``behavior`` chunk version the platform sends this device (3, 2 or 1)."""
+    """The highest ``behavior`` chunk version the platform sends this device (4 to 1)."""
     return max(behavior_versions_announced(device))
 
 
@@ -811,7 +822,8 @@ def _behavior_downgraded_ref(
     db: Session, resolved: dict[str, "Resolved"], cache: ChunkCache | None, versions: frozenset[int]
 ) -> tuple[str, str, int] | None:
     """The ``behavior`` chunk of the effective threat protection policy rebaixado to what the agent reads
-    (``behavior.for_versions``: v3 without any response = v2, without per-rule modes = v1), or None when the shared
+    (``behavior.for_versions``: v4 without the containment = v3, without any response = v2, without per-rule modes =
+    v1), or None when the shared
     chunk already fits."""
     r = resolved.get("threat_protection")
     target = max(versions)
@@ -1196,7 +1208,21 @@ def app_control_versions_announced(device: Device) -> frozenset[int]:
     raw = policy.get(APP_CONTROL_VERSIONS_ATTR) if isinstance(policy, dict) else None
     if not isinstance(raw, str) or len(raw) > 64:
         return frozenset()
-    return frozenset(v for v in ai_governance_policy.announced_versions(raw) if v in (1, 2, 3))
+    known = app_control_native.VERSIONS if app_control_native.announced(device) else {1, 2, 3}
+    return frozenset(v for v in ai_governance_policy.announced_versions(raw) if v in known)
+
+
+# Contrato do agente governanca-ativa.md §15.6: ``<policy aiGovernanceRisk="1">``.
+RISK_ATTR = "aiGovernanceRisk"
+
+
+def risk_announced(device: Device) -> bool:
+    """O agente lê ``governance.risk`` e ``managed_config.<cliente>.forbid_bypass`` (``aiGovernanceRisk`` 1 ou mais).
+    Sem o anúncio os dois saem do documento antes de assinar: o esquema estrito de um agente anterior recusaria a
+    política inteira."""
+    policy = (device.status_snapshot or {}).get("policy")
+    raw = policy.get(RISK_ATTR) if isinstance(policy, dict) else None
+    return isinstance(raw, str) and raw.isdecimal() and len(raw) <= 3 and int(raw) >= 1
 
 
 def current_app_control(db: Session, tenant_id: uuid.UUID) -> AiGovernancePolicy | None:
@@ -1214,17 +1240,20 @@ def current_app_control(db: Session, tenant_id: uuid.UUID) -> AiGovernancePolicy
 
 
 def app_control_chunk(
-    document: dict[str, Any], versions: frozenset[int], capture: dict[str, Any] | None = None
+    document: dict[str, Any],
+    versions: frozenset[int],
+    capture: dict[str, Any] | None = None,
+    at_risk: bool = False,
 ) -> dict[str, Any] | None:
     """O chunk ``app_control`` de um agente que anuncia ``versions``: a v3 (``exec_trust``) só a quem anuncia 3, a v2 a
     quem anuncia 2, a projeção v1 a quem anuncia só 1, nada a quem não anuncia (``ai_governance_policy.delivery_for``).
     O documento passa de novo pelo esquema estrito do agente (o assinador o recusaria pelo mesmo motivo); inválido =
-    nada, com aviso no log.
+    nada, com aviso no log. ``at_risk`` (:func:`risk_announced`): sem ele, a prevenção com risco fica de fora.
 
     Captura de conversas (investigação de conversas, §5): ``governance.conversation_capture`` sai do documento e volta
     só como ``capture``, já resolvida para o dispositivo por ``conversation_capture_for`` (``None``: o agente não a
     anuncia e o parser dele recusaria o chunk inteiro). ``conversation_capture_groups`` é da plataforma e nunca vai."""
-    delivered = ai_governance_policy.delivery_for(document, versions)["document"]
+    delivered = ai_governance_policy.delivery_for(document, versions, at_risk)["document"]
     if delivered is None:
         return None
     delivered = {k: v for k, v in delivered.items() if k != ai_conversation_policy.GROUPS}
@@ -1259,18 +1288,33 @@ def conversation_capture_announced(device: Device) -> bool:
 CONVERSATION_POLICY_ATTR = "aiConversationPolicy"
 
 
-def conversation_policy_only(device: Device) -> bool:
-    """O agente aplica a política de captura e nada mais do ``app_control``: recebe :func:`conversation_only_chunk`."""
+def _conversation_policy_announced(device: Device) -> bool:
     policy = (device.status_snapshot or {}).get("policy")
     raw = policy.get(CONVERSATION_POLICY_ATTR) if isinstance(policy, dict) else None
-    return isinstance(raw, str) and raw.strip() == "1" and not app_control_versions_announced(device)
+    return isinstance(raw, str) and raw.strip() == "1"
+
+
+def conversation_policy_only(device: Device) -> bool:
+    """O agente aplica a política de captura e nada mais do ``app_control``: recebe :func:`conversation_only_chunk`."""
+    return _conversation_policy_announced(device) and not app_control_versions_announced(device)
+
+
+def conversation_policy_native(device: Device) -> bool:
+    """O Windows com o controle de aplicativos nativo (``appControlNative="1"``) recebe o documento inteiro, e a captura
+    vai dentro dele: esse agente anuncia ``aiConversationPolicy``, não ``aiConversationCapture``."""
+    return (
+        app_control_native.announced(device)
+        and _conversation_policy_announced(device)
+        and 2 in app_control_versions_announced(device)
+    )
 
 
 def conversation_policy_supported(device: Device) -> bool:
-    """O agente obedece à política de captura, por um dos dois caminhos: a seção dentro da v2/v3 que ele já lê
-    (``aiConversationCapture``) ou o documento reduzido."""
-    versions = app_control_versions_announced(device)
-    return conversation_policy_only(device) or (conversation_capture_announced(device) and bool(versions & {2, 3}))
+    """O agente obedece à política de captura: a seção dentro da v2/v3 que ele já lê (``aiConversationCapture``, ou
+    :func:`conversation_policy_native`) ou o documento reduzido."""
+    if conversation_policy_only(device) or conversation_policy_native(device):
+        return True
+    return conversation_capture_announced(device) and bool(app_control_versions_announced(device) & {2, 3})
 
 
 def conversation_only_chunk(rev: str, capture: dict[str, Any]) -> dict[str, Any]:
@@ -1292,6 +1336,12 @@ def conversation_only_chunk(rev: str, capture: dict[str, Any]) -> dict[str, Any]
     return document
 
 
+def _with_capture(document: dict[str, Any], capture: dict[str, Any]) -> dict[str, Any]:
+    """Uma v1 que precisa levar a captura (só existe na v2): as regras de aplicativos dela com a governança neutra."""
+    neutral = conversation_only_chunk(document["rev"], capture)["governance"]
+    return {**document, "v": 2, "governance": neutral}
+
+
 def conversation_sources_announced(device: Device) -> frozenset[str]:
     """As fontes que o agente diz capturar (``aiConversationSources="transcript,hook,gateway"``)."""
     policy = (device.status_snapshot or {}).get("policy")
@@ -1305,8 +1355,9 @@ def conversation_capture_for(db: Session, device: Device, document: dict[str, An
     """``governance.conversation_capture`` resolvida para ``device`` (o modo reduzido pelos grupos dele), ou None
     quando não vai: o agente não a anuncia, o assinador ainda não a conhece (``conversation_capture_signed``: o parser
     vendorizado do agente recusaria o chunk) ou o documento não tem ``governance`` (v1: vale o padrão do agente; o
-    documento reduzido de ``conversation_policy_only`` leva a seção assim mesmo, com as reduções por grupo)."""
-    only = conversation_policy_only(device)
+    documento reduzido de ``conversation_policy_only`` e o do Windows com o mecanismo nativo levam a seção assim mesmo,
+    com as reduções por grupo)."""
+    only = conversation_policy_only(device) or conversation_policy_native(device)
     if not get_settings().conversation_capture_signed or not (only or conversation_capture_announced(device)):
         return None
     if not only and not isinstance(document.get("governance"), dict):
@@ -1340,7 +1391,7 @@ def capture_policy_waits(db: Session, device: Device, manifest: DevicePolicy) ->
     válida continua, e "nada mudou" é a resposta certa."""
     if manifest.status == "signed":
         return False
-    if not conversation_policy_only(device):
+    if not (conversation_policy_only(device) or conversation_policy_native(device)):
         if not conversation_policy_supported(device) or not _chunk_with_capture(db, manifest.chunks):
             return False
         signed = manifest.document if isinstance(manifest.document, dict) else {}
@@ -1356,7 +1407,15 @@ def _app_control_ref(db: Session, device: Device, cache: ChunkCache | None) -> t
     row = current_app_control(db, device.tenant_id)
     capture = conversation_capture_for(db, device, row.document) if row is not None else None
     only = conversation_policy_only(device)
-    key = ("app_control", str(device.tenant_id), only, tuple(sorted(versions)), json.dumps(capture, sort_keys=True))
+    at_risk = risk_announced(device)
+    key = (
+        "app_control",
+        str(device.tenant_id),
+        only,
+        at_risk,
+        tuple(sorted(versions)),
+        json.dumps(capture, sort_keys=True),
+    )
     if cache is not None and key in cache:
         cached = cache[key]
         return cached[0] if cached else None
@@ -1365,7 +1424,9 @@ def _app_control_ref(db: Session, device: Device, cache: ChunkCache | None) -> t
     elif only:
         content = conversation_only_chunk(row.rev, capture) if capture is not None else None
     else:
-        content = app_control_chunk(row.document, versions, capture)
+        content = app_control_chunk(row.document, versions, capture, at_risk)
+        if content is not None and capture is not None and "governance" not in content:
+            content = _with_capture(content, capture)
     ref = None
     if content is not None:
         blob = canonical_bytes(content)
@@ -1392,6 +1453,7 @@ def compile_inputs(device: Device) -> tuple[Any, ...]:
         scan_options_announced(device),
         behavior_v2_announced(device),
         behavior_v3_announced(device),
+        behavior_v4_announced(device),
         ml_kinds_announced(device),
         exec_gate_announced(device),
         device_control_versions_announced(device),
@@ -1400,6 +1462,8 @@ def compile_inputs(device: Device) -> tuple[Any, ...]:
         pack.pack_gates(device.status_snapshot),
         conversation_capture_announced(device),
         conversation_policy_only(device),
+        risk_announced(device),
+        app_control_native.announced(device),
     )
 
 
@@ -1442,8 +1506,8 @@ def compile_device(
         gated_ref = _ransomguard_gated_ref(db, resolved, cache)
         if gated_ref is not None:
             refs = [r for r in refs if r[0] != "ransomguard"] + [gated_ref]
-    if "behavior" in kinds and not behavior_v3_announced(device):
-        # Never a response to an agent that does not announce v3; never per-rule modes to one without v2.
+    if "behavior" in kinds and not behavior_v4_announced(device):
+        # Never the containment to an agent without v4, a response without v3, nor per-rule modes without v2.
         down_ref = _behavior_downgraded_ref(db, resolved, cache, behavior_versions_announced(device))
         if down_ref is not None:
             refs = [r for r in refs if r[0] != "behavior"] + [down_ref]

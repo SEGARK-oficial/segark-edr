@@ -1,4 +1,5 @@
 import type { Decision, GovMode } from '../../api/aiGovernance';
+import { AUTO_LOCK_LABEL, RISK_ACTION_LABEL, RISK_TITLE, duration } from './governanceLabels';
 
 /**
  * A política de ferramentas como formulário. O formulário nunca reconstrói o documento: cada mudança altera só o campo
@@ -40,8 +41,21 @@ export type Channel = 'hook' | 'mcp_gateway';
 export type Fallback = 'allow' | 'deny';
 export type RiskClass = 'low' | 'high';
 
+/** Reação a risco (contrato do agente §15). Ausente no documento = tudo desligado. */
+export type RiskAction = 'off' | 'audit' | 'ask' | 'deny';
+export type RiskSignal = 'injection' | 'tool_change';
+export interface RiskForm {
+  injection: { action: RiskAction; window_s: number };
+  tool_change: { action: RiskAction };
+  auto_lock: { mode: GovMode; ttl_s: number };
+}
+export const RISK_ACTIONS: RiskAction[] = ['off', 'audit', 'ask', 'deny'];
+
 export interface PolicyForm {
   mode: GovMode;
+  risk: RiskForm;
+  /** Em quais clientes a configuração gerenciada proíbe o modo que pula as permissões. */
+  forbidBypass: Record<HookClient, boolean>;
   /** Em quais clientes a política instala o gancho; sem nenhum, só o gateway MCP consulta estas regras. */
   hooks: Record<HookClient, boolean>;
   /** O que acontece com a chamada quando o serviço de decisão do host não responde. */
@@ -81,7 +95,16 @@ export function readForm(doc: Doc): PolicyForm | null {
     const v = obj(obj(g.contingency)[ch])[risk];
     return v === 'allow' || v === 'deny' ? v : base;
   };
+  const risk = obj(g.risk);
+  const [injection, change, lock] = [obj(risk.injection), obj(risk.tool_change), obj(risk.auto_lock)];
+  const seconds = (v: unknown) => (typeof v === 'number' ? v : 900);
   return {
+    risk: {
+      injection: { action: RISK_ACTIONS.find((a) => a === injection.action) ?? 'off', window_s: seconds(injection.window_s) },
+      tool_change: { action: RISK_ACTIONS.find((a) => a === change.action) ?? 'off' },
+      auto_lock: { mode: (['audit', 'enforce'] as const).find((m) => m === lock.mode) ?? 'off', ttl_s: seconds(lock.ttl_s) },
+    },
+    forbidBypass: { claude_code: obj(managed.claude_code).forbid_bypass === true, codex: obj(managed.codex).forbid_bypass === true },
     hooks: { claude_code: obj(managed.claude_code).hook === true, codex: obj(managed.codex).hook === true },
     contingency: {
       hook: { low: fallback('hook', 'low', 'allow'), high: fallback('hook', 'high', 'deny') },
@@ -122,6 +145,21 @@ export const setHook = (doc: Doc, client: HookClient, on: boolean) =>
     const managed = obj(g.managed_config);
     return { ...g, managed_config: { ...managed, [client]: { ...obj(managed[client]), hook: on } } };
   });
+/** Desligar devolve o documento sem a chave: um agente que não a conhece não perde nada. */
+export const setForbidBypass = (doc: Doc, client: HookClient, on: boolean) =>
+  withGov(doc, (g) => {
+    const managed = obj(g.managed_config);
+    const { forbid_bypass: _drop, ...rest } = obj(managed[client]);
+    return { ...g, managed_config: { ...managed, [client]: on ? { ...rest, forbid_bypass: true } : rest } };
+  });
+/** Muda uma reação. Com todas desligadas, `risk` sai do documento. */
+export const setRisk = <K extends keyof RiskForm>(doc: Doc, key: K, patch: Partial<RiskForm[K]>) =>
+  withGov(doc, (g) => {
+    const risk: Doc = { ...obj(g.risk), [key]: { ...(key === 'auto_lock' ? { mode: 'off' } : { action: 'off' }), ...obj(obj(g.risk)[key]), ...patch } };
+    const on = Object.values(risk).some((v) => (obj(v).action ?? obj(v).mode ?? 'off') !== 'off');
+    const { risk: _drop, ...rest } = g;
+    return on ? { ...rest, risk } : rest;
+  });
 export const setContingency = (doc: Doc, channel: Channel, risk: RiskClass, v: Fallback) =>
   withGov(doc, (g) => {
     const c = obj(g.contingency);
@@ -144,6 +182,9 @@ export function policyWarnings(f: PolicyForm): string[] {
   }
   if (f.mode === 'enforce' && has('allow', 'high')) {
     out.push('Com o serviço de decisão parado, há ações de alto risco que seguem sem aprovação.');
+  }
+  if (f.mode === 'enforce' && (['ask', 'deny'].includes(f.risk.injection.action) || f.risk.auto_lock.mode === 'enforce')) {
+    out.push('O sinal de injeção pode errar: antes de reter, negar ou travar, deixe em Auditar e veja as chamadas marcadas.');
   }
   return out;
 }
@@ -274,6 +315,23 @@ export function describeChanges(
         if (x !== y) out.push({ text: `Serviço parado (${words.channel[ch]}, ${words.risk[risk]}): ${words.decision[x]} → ${words.decision[y]}`, weight: weigh(x, y) });
       }
     }
+    for (const c of HOOK_CLIENTS) {
+      if (a.forbidBypass[c.id] !== b.forbidBypass[c.id]) {
+        out.push({ text: `Modo sem permissões no ${c.name}: ${b.forbidBypass[c.id] ? 'passa a ser proibido' : 'deixa de ser proibido'}`, weight: b.forbidBypass[c.id] ? 'restrict' : 'relax' });
+      }
+    }
+    for (const k of ['injection', 'tool_change'] as const) {
+      const [x, y] = [a.risk[k].action, b.risk[k].action];
+      if (x !== y) out.push({ text: `${RISK_TITLE[k]}: ${RISK_ACTION_LABEL[x]} → ${RISK_ACTION_LABEL[y]}`, weight: weigh(x, y) });
+    }
+    if (a.risk.auto_lock.mode !== b.risk.auto_lock.mode) {
+      const [x, y] = [a.risk.auto_lock.mode, b.risk.auto_lock.mode];
+      out.push({ text: `${RISK_TITLE.auto_lock}: ${AUTO_LOCK_LABEL[x]} → ${AUTO_LOCK_LABEL[y]}`, weight: weigh(x, y) });
+    }
+    // o prazo do sinal também conta para a trava, mesmo sem a elevação
+    const watching = b.risk.injection.action !== 'off' || b.risk.auto_lock.mode !== 'off';
+    if (a.risk.injection.window_s !== b.risk.injection.window_s && watching) out.push({ text: `${RISK_TITLE.injection}: vale por ${duration(b.risk.injection.window_s)}` });
+    if (a.risk.auto_lock.ttl_s !== b.risk.auto_lock.ttl_s && b.risk.auto_lock.mode !== 'off') out.push({ text: `${RISK_TITLE.auto_lock}: dura ${duration(b.risk.auto_lock.ttl_s)}` });
     const raw = (d: Doc) => new Map(rulesOf(obj(d.governance)).map((r) => [String(r.id), r]));
     const [ra, rb] = [raw(before), raw(after)];
     for (const r of b.rules) {
@@ -288,12 +346,12 @@ export function describeChanges(
     const hidden = (g: Doc, k: string): unknown => {
       if (k === 'managed_config') {
         const m = obj(g[k]);
-        return Object.fromEntries(Object.entries(m).map(([c, v]) => [c, isObj(v) && HOOK_CLIENTS.some((x) => x.id === c) ? { ...v, hook: undefined } : v]).filter(([, v]) => !isObj(v) || Object.values(v).some((x) => x !== undefined)));
+        return Object.fromEntries(Object.entries(m).map(([c, v]) => [c, isObj(v) && HOOK_CLIENTS.some((x) => x.id === c) ? { ...v, hook: undefined, forbid_bypass: undefined } : v]).filter(([, v]) => !isObj(v) || Object.values(v).some((x) => x !== undefined)));
       }
       return g[k];
     };
     for (const k of new Set([...Object.keys(ga), ...Object.keys(gb)])) {
-      if (['mode', 'unknown', 'rules', 'contingency'].includes(k)) continue;
+      if (['mode', 'unknown', 'rules', 'contingency', 'risk'].includes(k)) continue;
       if (!same(hidden(ga, k) ?? {}, hidden(gb, k) ?? {})) out.push({ text: `Mudou no JSON: governance.${k}` });
     }
   }

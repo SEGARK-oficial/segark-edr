@@ -10,12 +10,15 @@ simulação decide como o broker decide.
   enumeração desconhecida ou regra malformada recusam **a política inteira** (o agente manteria a anterior).
 * :func:`decide` — a ordem fixa do §4: trava; modo ``off`` ou sem ``governance``; argumentos acima do teto; servidor
   fixado com versão conhecida fora da lista; regras vigentes (o desconhecido casa só em regra restritiva); maior
-  especificidade, empate pela mais restritiva e depois pela ordem do documento; ``unknown.<canal>``; modo ``audit``
-  (``deny`` → ``would_deny``, ``ask`` → ``would_ask``, exceto a trava).
+  especificidade, empate pela mais restritiva e depois pela ordem do documento; ``unknown.<canal>``; risco, só com
+  ``governance.risk`` e só para cima (§15, :mod:`openedr.ai_governance_risk`); modo ``audit`` (``deny`` →
+  ``would_deny``, ``ask`` → ``would_ask``, exceto a trava). :func:`decide_at_risk` diz também o que corroboraria a trava
+  local.
 * :func:`binding_hash` — ``sha256`` do JSON canônico do vínculo (§6.1).
 * :func:`project_v1` / :func:`delivery_for` — o rebaixamento do §13: a v2 só a quem anuncia ``2`` em
   ``appControlPolicyVersions``; aos demais, o documento sem ``governance`` (v1) e as regras de governança marcadas
-  como não aplicáveis neste host.
+  como não aplicáveis neste host. ``governance.risk`` e ``managed_config.<cliente>.forbid_bypass`` só vão a quem anuncia
+  ``aiGovernanceRisk`` (:func:`without_risk`): um agente anterior recusaria a política inteira.
 * v3 (contrato ``docs/contratos/confianca-exec.md`` §4.1 e §5): a v1 com ``governance`` e ``exec_trust`` opcionais e os
   seletores ``script_sha256`` e ``provenance`` (só na v3). :func:`delivery_for` manda a v3 só a quem anuncia ``3``;
   aos demais vai a projeção v2/v1 sem ``exec_trust`` e sem as regras que usam os seletores da v3 (cobertura reduzida,
@@ -31,7 +34,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from openedr import ai_command_line as cmdline
+from openedr import ai_governance_risk as risk
 from openedr.ai_command_line import Hit
+from openedr.ai_sensitive_paths import lexical_path
 
 MAX_POLICY_BYTES = 512 * 1024
 MAX_RULES = 4096  # regras de execução (v1)
@@ -60,6 +65,10 @@ LATE = ("report", "contain")
 INSTALLER_FAMILIES = ("dpkg", "rpm", "apk", "pacman")
 PROVENANCES = ("trusted_base", "installer", *(f"installer:{f}" for f in INSTALLER_FAMILIES))
 V3_ONLY_MATCH_KEYS = ("script_sha256", "provenance")
+
+# prevenção com risco (24/12/2026, §15): só vão a quem anuncia ``aiGovernanceRisk``
+RISK = "risk"
+FORBID_BYPASS = "forbid_bypass"
 
 MODES = ("off", "audit", "enforce")
 EXEC_ACTIONS = ("allow", "monitor", "block")
@@ -410,6 +419,30 @@ def _approval(a: Any, path: str) -> dict[str, Any]:
     return {"ttl_s": ttl, "four_eyes": four}
 
 
+def _risk(raw: Any) -> dict[str, Any] | None:
+    """``governance.risk`` (§15.1) com os padrões aplicados; ausente ou ``null`` = ``None`` (nada muda na decisão)."""
+    if raw is None:
+        return None
+    path = "governance.risk"
+    r = _exact(raw, path, {"injection", "tool_change", "auto_lock"})
+    injection = _exact(r.get("injection", {"action": "off"}), f"{path}.injection", {"action", "window_s"}, ("action",))
+    change = _exact(r.get("tool_change", {"action": "off"}), f"{path}.tool_change", {"action"}, ("action",))
+    lock = _exact(r.get("auto_lock", {"mode": "off"}), f"{path}.auto_lock", {"mode", "ttl_s"}, ("mode",))
+    return {
+        "injection": {
+            "action": _one_of(injection["action"], risk.ACTIONS, f"{path}.injection.action"),
+            "window_s": _uint(
+                injection.get("window_s", risk.DEFAULT_S), f"{path}.injection.window_s", risk.MIN_S, risk.MAX_S
+            ),
+        },
+        "tool_change": {"action": _one_of(change["action"], risk.ACTIONS, f"{path}.tool_change.action")},
+        "auto_lock": {
+            "mode": _one_of(lock["mode"], risk.LOCK_MODES, f"{path}.auto_lock.mode"),
+            "ttl_s": _uint(lock.get("ttl_s", risk.DEFAULT_S), f"{path}.auto_lock.ttl_s", risk.MIN_S, risk.MAX_S),
+        },
+    }
+
+
 def _scalar_small(v: Any) -> bool:
     return len(json.dumps(v, ensure_ascii=False, separators=(",", ":")).encode()) <= 1024
 
@@ -482,6 +515,7 @@ def _validate_governance(g: Any) -> dict[str, Any]:
             "tools",
             "rules",
             "conversation_capture",
+            RISK,
         },
         ("mode", "unknown", "contingency"),
     )
@@ -506,9 +540,10 @@ def _validate_governance(g: Any) -> dict[str, Any]:
     mc = _exact(g.get("managed_config", {}), "governance.managed_config", {"claude_code", "codex"})
     for client, conf in mc.items():
         cp = f"governance.managed_config.{client}"
-        _exact(conf, cp, {"hook", "allow_managed_hooks_only"})
+        _exact(conf, cp, {"hook", "allow_managed_hooks_only", FORBID_BYPASS})
         for k, v in conf.items():
             _bool(v, f"{cp}.{k}")
+    risk_cfg = _risk(g.get(RISK))
     servers_in = g.get("servers", [])
     tools_in = g.get("tools", [])
     rules_in = g.get("rules", [])
@@ -612,6 +647,8 @@ def _validate_governance(g: Any) -> dict[str, Any]:
         "tools": tools,
         "rules": rules,
         "conversation_capture": capture,
+        "risk": risk_cfg,
+        "forbid_bypass": [c for c in mc if mc[c].get(FORBID_BYPASS) is True],
     }
 
 
@@ -814,6 +851,31 @@ def project_v1(doc: dict[str, Any]) -> dict[str, Any]:
     return project(doc, 1)[0]
 
 
+def without_risk(doc: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """O documento sem ``governance.risk`` e sem ``managed_config.<cliente>.forbid_bypass``, para o agente que não
+    anuncia ``aiGovernanceRisk`` (esquema estrito: ele recusaria a política inteira e ficaria na anterior). Sem esses
+    campos, devolve o mesmo objeto. O segundo valor diz se algo que valeria ficou de fora."""
+    gov = doc.get("governance")
+    if not isinstance(gov, dict):
+        return doc, False
+    managed = gov.get("managed_config")
+    clients = managed if isinstance(managed, dict) else {}
+    forbids = [c for c, conf in clients.items() if isinstance(conf, dict) and FORBID_BYPASS in conf]
+    if RISK not in gov and not forbids:
+        return doc, False
+    r = gov.get(RISK) if isinstance(gov.get(RISK), dict) else {}
+    used = any(clients[c][FORBID_BYPASS] is True for c in forbids) or any(
+        isinstance(part, dict) and part.get("action", part.get("mode")) != "off" for part in r.values()
+    )
+    out = {k: v for k, v in gov.items() if k != RISK}
+    if forbids:
+        out["managed_config"] = {
+            c: {k: v for k, v in conf.items() if k != FORBID_BYPASS} if c in forbids else conf
+            for c, conf in clients.items()
+        }
+    return {**doc, "governance": out}, used
+
+
 def announced_versions(value: Any) -> frozenset[int]:
     """``appControlPolicyVersions="1,2"`` → ``{1, 2}`` (lixo é ignorado)."""
     out = set()
@@ -824,12 +886,16 @@ def announced_versions(value: Any) -> frozenset[int]:
     return frozenset(out)
 
 
-def delivery_for(doc: dict[str, Any], versions: frozenset[int]) -> dict[str, Any]:
+def delivery_for(doc: dict[str, Any], versions: frozenset[int], at_risk: bool = False) -> dict[str, Any]:
     """O que vai a um host que anuncia ``versions``: a v3 a quem anuncia ``3``; a v2 a quem anuncia ``2`` (a projeção
     v2 de uma v3, sem ``exec_trust``); a projeção v1 a quem anuncia só ``1``; ou nada (o agente não conhece a política
     ``app_control``). ``governance`` e ``exec_trust`` dizem se a parte se aplica neste host (``applies``), se existe e
     ficou de fora (``not_applicable``: cobertura reduzida) ou se a política não a tem (``absent``);
-    ``dropped_rules`` são as regras com seletores da v3 que a projeção tirou."""
+    ``dropped_rules`` são as regras com seletores da v3 que a projeção tirou. ``at_risk``: o host anuncia
+    ``aiGovernanceRisk``; sem isso a prevenção com risco sai do documento (:func:`without_risk`) e ``risk`` diz que
+    ficou de fora."""
+    plain, has_risk = without_risk(doc)
+    doc = doc if at_risk else plain
     v = doc.get("v")
     has_gov = v in (2, 3) and isinstance(doc.get("governance"), dict)
     has_et = v == 3 and isinstance(doc.get("exec_trust"), dict)
@@ -840,6 +906,7 @@ def delivery_for(doc: dict[str, Any], versions: frozenset[int]) -> dict[str, Any
     if v == 3 and 3 in versions:
         return {
             "version": 3,
+            "risk": state(has_risk, at_risk),
             "governance": state(has_gov, True),
             "exec_trust": state(has_et, True),
             "dropped_rules": [],
@@ -848,6 +915,7 @@ def delivery_for(doc: dict[str, Any], versions: frozenset[int]) -> dict[str, Any
     if v != 3 and 2 in versions:
         return {
             "version": v,
+            "risk": state(has_risk, at_risk),
             "governance": state(has_gov, True),
             "exec_trust": "absent",
             "dropped_rules": [],
@@ -858,6 +926,7 @@ def delivery_for(doc: dict[str, Any], versions: frozenset[int]) -> dict[str, Any
         projected, dropped = project(doc, to)
         return {
             "version": to,
+            "risk": state(has_risk, at_risk and to == 2),
             "governance": state(has_gov, to == 2),
             "exec_trust": state(has_et, False),
             "dropped_rules": dropped,
@@ -865,6 +934,7 @@ def delivery_for(doc: dict[str, Any], versions: frozenset[int]) -> dict[str, Any
         }
     return {
         "version": None,
+        "risk": state(has_risk, False),
         "governance": state(has_gov, False),
         "exec_trust": state(has_et, False),
         "dropped_rules": [],
@@ -988,23 +1058,6 @@ def normalize(call: ToolCall, gov: dict[str, Any] | None) -> dict[str, Any] | No
     }
 
 
-def lexical_path(p: str) -> str:
-    """Caminho sem ``//``, ``/./`` e ``..`` (só o texto; link simbólico é ``resource_real``)."""
-    absolute = p.startswith("/")
-    out: list[str] = []
-    for c in p.split("/"):
-        if c in ("", "."):
-            continue
-        if c == "..":
-            if out and out[-1] != "..":
-                out.pop()
-                continue
-            if absolute:
-                continue
-        out.append(c)
-    return ("/" if absolute else "") + "/".join(out)
-
-
 def _pathlike(s: str) -> bool:
     return "/" in s and "://" not in s
 
@@ -1015,7 +1068,13 @@ class _Facts:
 
     def __init__(self, call: ToolCall, n: dict[str, Any]) -> None:
         self.call, self.n = call, n
+        self.builtin = call.server == BUILTIN_SERVER
         self._command: list[cmdline.Analysis | None] = []
+
+    def command(self) -> cmdline.Analysis | None:
+        """A linha de comando da chamada, se os argumentos trazem uma."""
+        pointer = next((p for p in ("/command", "/cmd") if json_pointer(self.call.args, p) is not _MISSING), None)
+        return self._analysis(pointer) if pointer else None
 
     def command_pointer(self, pointer: str) -> str | None:
         if self.n["action"] in ("read", "write"):
@@ -1157,6 +1216,13 @@ class Lock:
     lock_id: str
     scope: str  # ai_instance | ai_session | host
     target: str | None = None
+    # Fim da trava local que o próprio agente aplicou (§15.4); a da resposta a incidente não tem. A local só vale para o
+    # usuário que a causou.
+    expires_at: int | None = None
+    uid: int | None = None
+
+    def active(self, call: ToolCall, now: int) -> bool:
+        return (self.expires_at is None or now < self.expires_at) and (self.uid is None or self.uid == call.uid)
 
     def covers(self, instance: str | None, session: str | None) -> bool:
         if self.scope == "host":
@@ -1177,7 +1243,7 @@ def _verdict(
 ) -> dict[str, Any]:
     mode = gov["mode"] if gov else "enforce"
     effective = decision
-    if mode == "audit" and decision == "deny" and reason != "locked":
+    if mode == "audit" and decision == "deny" and reason not in ("locked", risk.AUTO_LOCKED):
         effective = "would_deny"
     elif mode == "audit" and decision == "ask":
         effective = "would_ask"
@@ -1198,19 +1264,34 @@ def _verdict(
 def decide(
     policy: Policy | None, call: ToolCall, now: int, locks: tuple[Lock, ...] | list[Lock] = ()
 ) -> dict[str, Any]:
-    """A decisão única do §4 (``decide`` de governance.rs), na mesma ordem e com as mesmas razões."""
+    """A decisão única do §4 (``decide`` de governance.rs), na mesma ordem e com as mesmas razões. Sem exposição
+    conhecida, o risco não muda nada."""
+    return decide_at_risk(policy, call, now, locks, risk.Exposure())[0]
+
+
+def decide_at_risk(
+    policy: Policy | None,
+    call: ToolCall,
+    now: int,
+    locks: tuple[Lock, ...] | list[Lock],
+    exposure: risk.Exposure,
+) -> tuple[dict[str, Any], str | None]:
+    """:func:`decide` com o que se sabe do risco da chamada. O segundo valor é o fato da própria chamada que, com a
+    janela aberta e ``auto_lock`` ligado, justifica travar a sessão (§15.4): no host, quem trava é o broker."""
     gov = policy.governance if policy else None
     rev = policy.rev if policy and gov is not None else None
     n = normalize(call, gov)
-    for lock in locks:
-        if lock.covers_call(call):
-            v = _verdict("deny", "locked", gov, n, rev)
-            v["lock_id"] = lock.lock_id
-            return v
+    covering = [x for x in locks if x.active(call, now) and x.covers_call(call)]
+    if covering:
+        # com mais de uma, a da resposta a incidente é a que se informa
+        lock = min(covering, key=lambda x: x.expires_at is not None)
+        v = _verdict("deny", "locked" if lock.expires_at is None else risk.AUTO_LOCKED, gov, n, rev)
+        v["lock_id"] = lock.lock_id
+        return v, None
     if gov is None or gov["mode"] == "off":
-        return _verdict("allow", "governance_off", None, n, rev)
+        return _verdict("allow", "governance_off", None, n, rev), None
     if n is None:
-        return _verdict("deny", "args_too_large", gov, None, rev)
+        return _verdict("deny", "args_too_large", gov, None, rev), None
     server = gov["servers"].get(call.server)
     if (
         server
@@ -1218,32 +1299,41 @@ def decide(
         and server["versions"] is not None
         and call.server_version not in server["versions"]
     ):
-        return _verdict("deny", "server_version_mismatch", gov, n, rev)
+        return _verdict("deny", "server_version_mismatch", gov, n, rev), None
     facts = _Facts(call, n)
-    best: tuple[dict[str, Any], list[str]] | None = None
-    for rule in gov["rules"]:
-        if rule["expires"] is not None and now >= rule["expires"]:
+    rule: dict[str, Any] | None = None
+    unknown_fields: list[str] = []
+    for candidate in gov["rules"]:
+        if candidate["expires"] is not None and now >= candidate["expires"]:
             continue
-        unknown = _rule_matches(rule["match"], rule["decision"], facts)
+        unknown = _rule_matches(candidate["match"], candidate["decision"], facts)
         if unknown is None:
             continue
-        if best is None or (rule["specificity"], _RANK[rule["decision"]]) > (
-            best[0]["specificity"],
-            _RANK[best[0]["decision"]],
+        if rule is None or (candidate["specificity"], _RANK[candidate["decision"]]) > (
+            rule["specificity"],
+            _RANK[rule["decision"]],
         ):
-            best = (rule, unknown)
-    if best is not None:
-        rule, unknown = best
-        v = _verdict(rule["decision"], "rule", gov, n, rev)
-        v["rule_id"] = rule["id"]
-        v["unknown_fields"] = unknown
-        if v["effective"] == "ask":
-            v["approval"] = rule["approval"] or gov["approval"]
-        return v
-    v = _verdict(gov["unknown"].get(call.channel, "deny"), "unknown_default", gov, n, rev)
+            rule, unknown_fields = candidate, unknown
+    if rule is not None:
+        decision, reason = rule["decision"], "rule"
+    else:
+        decision, reason = gov["unknown"].get(call.channel, "deny"), "unknown_default"
+    # a regra vencida já ficou de fora: exceção na que casou é exceção vigente
+    exempt = rule is not None and rule["exception"] is not None
+    evidence = None
+    if gov["risk"] is not None and exposure != risk.Exposure():
+        if exposure.injection and not exempt and gov["risk"]["auto_lock"]["mode"] != "off":
+            evidence = risk.corroboration(facts)
+        up = risk.raised(gov["risk"], decision, exempt, exposure, facts)
+        if up is not None:
+            decision, reason = up
+    v = _verdict(decision, reason, gov, n, rev)
+    v["rule_id"] = rule["id"] if rule is not None else None
+    v["unknown_fields"] = unknown_fields
     if v["effective"] == "ask":
-        v["approval"] = gov["approval"]
-    return v
+        # só regra ``ask`` traz aprovação própria: a decisão que subiu usa a da governança
+        v["approval"] = (rule["approval"] if rule is not None else None) or gov["approval"]
+    return v, evidence
 
 
 def binding_of(call: ToolCall, verdict: dict[str, Any], org: str, device: str) -> dict[str, Any]:
@@ -1268,7 +1358,8 @@ def binding_of(call: ToolCall, verdict: dict[str, Any], org: str, device: str) -
 
 
 def rule_approval(policy: Policy | None, rule_id: str | None) -> dict[str, Any] | None:
-    """As exigências de aprovação da regra (ou o padrão da governança, para ``unknown_default``)."""
+    """As exigências de aprovação da regra, ou o padrão da governança: sem regra (``unknown_default``) e quando a
+    chamada subiu pelo risco (§15), porque só regra ``ask`` traz aprovação própria."""
     if policy is None or policy.governance is None:
         return None
     gov = policy.governance

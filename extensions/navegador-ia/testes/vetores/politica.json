@@ -1,0 +1,1778 @@
+{
+ "nota": "Casos dos dois validadores da política do navegador: extensions/navegador-ia/src/nucleo/politica.js e backend/openedr/browser_data_policy.py. `campo` nulo = aceita; senão, o campo recusado.",
+ "base": {
+  "schema": "openedr.browser-data-policy/v1",
+  "rev": "v-1",
+  "mode": "enforce",
+  "corporateDomains": [
+   "empresa.example"
+  ],
+  "apps": {
+   "custom": [
+    {
+     "id": "chat_interno",
+     "name": "Chat interno",
+     "category": "ai_chat",
+     "hosts": [
+      "chat.empresa.example"
+     ]
+    }
+   ],
+   "blocked": [
+    "poe_web"
+   ]
+  },
+  "classifiers": {
+   "builtin": [
+    "cpf",
+    "secret_key"
+   ],
+   "custom": [
+    {
+     "id": "projeto",
+     "label": "Projeto",
+     "pattern": "PROJ-[0-9]{4}",
+     "flags": "i"
+    }
+   ],
+   "keywords": [
+    {
+     "id": "sigilo",
+     "terms": [
+      "USO INTERNO"
+     ]
+    }
+   ]
+  },
+  "rules": [
+   {
+    "id": "r1",
+    "decision": "mask",
+    "apps": [
+     "chat_interno"
+    ],
+    "account": [
+     "unknown"
+    ],
+    "direction": "input",
+    "actions": [
+     "paste",
+     "submit"
+    ],
+    "classifiers": [
+     "cpf",
+     "projeto"
+    ],
+    "message": "Remova os dados."
+   }
+  ],
+  "defaults": {
+   "detected": "report",
+   "clean": "allow"
+  },
+  "unsupported": {
+   "format": "report",
+   "size": "report",
+   "language": "report",
+   "stream": "report"
+  },
+  "limits": {
+   "maxTextBytes": 65536,
+   "maxFileBytes": 1048576
+  },
+  "conversationCapture": {
+   "mode": "metadata",
+   "maxContentBytes": 4096,
+   "rev": "c-1",
+   "accounts": [
+    {
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "mode": "off"
+    }
+   ]
+  }
+ },
+ "casos": [
+  {
+   "nome": "documento completo",
+   "troca": [],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "só o obrigatório",
+   "troca": [],
+   "remove": [
+    [
+     "corporateDomains"
+    ],
+    [
+     "apps"
+    ],
+    [
+     "classifiers"
+    ],
+    [
+     "rules"
+    ],
+    [
+     "limits"
+    ],
+    [
+     "conversationCapture"
+    ]
+   ],
+   "campo": null
+  },
+  {
+   "nome": "campo desconhecido na raiz",
+   "troca": [
+    [
+     [
+      "extra"
+     ],
+     1
+    ]
+   ],
+   "remove": [],
+   "campo": "extra"
+  },
+  {
+   "nome": "schema de outra versão",
+   "troca": [
+    [
+     [
+      "schema"
+     ],
+     "openedr.browser-data-policy/v2"
+    ]
+   ],
+   "remove": [],
+   "campo": "schema"
+  },
+  {
+   "nome": "sem mode",
+   "troca": [],
+   "remove": [
+    [
+     "mode"
+    ]
+   ],
+   "campo": "mode"
+  },
+  {
+   "nome": "mode desconhecido",
+   "troca": [
+    [
+     [
+      "mode"
+     ],
+     "bloquear"
+    ]
+   ],
+   "remove": [],
+   "campo": "mode"
+  },
+  {
+   "nome": "mode que não é texto",
+   "troca": [
+    [
+     [
+      "mode"
+     ],
+     [
+      "enforce"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "mode"
+  },
+  {
+   "nome": "rev no limite",
+   "troca": [
+    [
+     [
+      "rev"
+     ],
+     "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "rev com 65 caracteres",
+   "troca": [
+    [
+     [
+      "rev"
+     ],
+     "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    ]
+   ],
+   "remove": [],
+   "campo": "rev"
+  },
+  {
+   "nome": "rev com espaço",
+   "troca": [
+    [
+     [
+      "rev"
+     ],
+     "revisão 1"
+    ]
+   ],
+   "remove": [],
+   "campo": "rev"
+  },
+  {
+   "nome": "rev vazia",
+   "troca": [
+    [
+     [
+      "rev"
+     ],
+     ""
+    ]
+   ],
+   "remove": [],
+   "campo": "rev"
+  },
+  {
+   "nome": "rev numérica",
+   "troca": [
+    [
+     [
+      "rev"
+     ],
+     7
+    ]
+   ],
+   "remove": [],
+   "campo": "rev"
+  },
+  {
+   "nome": "domínio em dois níveis",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     [
+      "a.empresa.example",
+      "outra.example"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "domínio repetido",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     [
+      "empresa.example",
+      "empresa.example"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "corporateDomains[1]"
+  },
+  {
+   "nome": "domínio de um rótulo só",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     [
+      "empresa"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "corporateDomains[0]"
+  },
+  {
+   "nome": "IP como domínio corporativo",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     [
+      "127.0.0.1"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "corporateDomains[0]"
+  },
+  {
+   "nome": "domínio em maiúsculas",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     [
+      "Empresa.example"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "corporateDomains[0]"
+  },
+  {
+   "nome": "domínio com quebra de linha",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     [
+      "empresa.example\n"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "corporateDomains[0]"
+  },
+  {
+   "nome": "65 domínios",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     [
+      "d0.example",
+      "d1.example",
+      "d2.example",
+      "d3.example",
+      "d4.example",
+      "d5.example",
+      "d6.example",
+      "d7.example",
+      "d8.example",
+      "d9.example",
+      "d10.example",
+      "d11.example",
+      "d12.example",
+      "d13.example",
+      "d14.example",
+      "d15.example",
+      "d16.example",
+      "d17.example",
+      "d18.example",
+      "d19.example",
+      "d20.example",
+      "d21.example",
+      "d22.example",
+      "d23.example",
+      "d24.example",
+      "d25.example",
+      "d26.example",
+      "d27.example",
+      "d28.example",
+      "d29.example",
+      "d30.example",
+      "d31.example",
+      "d32.example",
+      "d33.example",
+      "d34.example",
+      "d35.example",
+      "d36.example",
+      "d37.example",
+      "d38.example",
+      "d39.example",
+      "d40.example",
+      "d41.example",
+      "d42.example",
+      "d43.example",
+      "d44.example",
+      "d45.example",
+      "d46.example",
+      "d47.example",
+      "d48.example",
+      "d49.example",
+      "d50.example",
+      "d51.example",
+      "d52.example",
+      "d53.example",
+      "d54.example",
+      "d55.example",
+      "d56.example",
+      "d57.example",
+      "d58.example",
+      "d59.example",
+      "d60.example",
+      "d61.example",
+      "d62.example",
+      "d63.example",
+      "d64.example"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "corporateDomains"
+  },
+  {
+   "nome": "corporateDomains nulo",
+   "troca": [
+    [
+     [
+      "corporateDomains"
+     ],
+     null
+    ]
+   ],
+   "remove": [],
+   "campo": "corporateDomains"
+  },
+  {
+   "nome": "app sem nome",
+   "troca": [],
+   "remove": [
+    [
+     "apps",
+     "custom",
+     0,
+     "name"
+    ]
+   ],
+   "campo": "apps.custom[0].name"
+  },
+  {
+   "nome": "nome com emoji conta por caractere",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "name"
+     ],
+     "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "nome com 129 caracteres",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "name"
+     ],
+     "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].name"
+  },
+  {
+   "nome": "nome com caractere de controle",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "name"
+     ],
+     "Chat\tinterno"
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].name"
+  },
+  {
+   "nome": "categoria com dígito",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "category"
+     ],
+     "ai_chat2"
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "categoria comprida",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "category"
+     ],
+     "ai_cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "categoria fora de ai_",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "category"
+     ],
+     "chat"
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].category"
+  },
+  {
+   "nome": "categoria nula",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "category"
+     ],
+     null
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].category"
+  },
+  {
+   "nome": "host IPv4 e localhost",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     [
+      "127.0.0.1",
+      "localhost"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "host de um rótulo só",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     [
+      "intranet"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].hosts[0]"
+  },
+  {
+   "nome": "host com esquema",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     [
+      "https://chat.empresa.example"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].hosts[0]"
+  },
+  {
+   "nome": "host com porta",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     [
+      "chat.empresa.example:8443"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].hosts[0]"
+  },
+  {
+   "nome": "host repetido",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     [
+      "chat.empresa.example",
+      "chat.empresa.example"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].hosts[1]"
+  },
+  {
+   "nome": "host com rótulo de 64",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     [
+      "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.example"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].hosts[0]"
+  },
+  {
+   "nome": "host com dígito de largura inteira",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     [
+      "１27.0.0.1"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].hosts[0]"
+  },
+  {
+   "nome": "app sem host",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "hosts"
+     ],
+     []
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].hosts"
+  },
+  {
+   "nome": "seletores",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "accountSelector"
+     ],
+     "#conta"
+    ],
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "responseSelector"
+     ],
+     ".resposta"
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "seletor vazio",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom",
+      0,
+      "accountSelector"
+     ],
+     ""
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[0].accountSelector"
+  },
+  {
+   "nome": "app repetido",
+   "troca": [
+    [
+     [
+      "apps",
+      "custom"
+     ],
+     [
+      {
+       "id": "chat_interno",
+       "name": "Chat interno",
+       "category": "ai_chat",
+       "hosts": [
+        "chat.empresa.example"
+       ]
+      },
+      {
+       "id": "chat_interno",
+       "name": "Chat interno",
+       "category": "ai_chat",
+       "hosts": [
+        "chat.empresa.example"
+       ]
+      }
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.custom[1]"
+  },
+  {
+   "nome": "64 bloqueados",
+   "troca": [
+    [
+     [
+      "apps",
+      "blocked"
+     ],
+     [
+      "app0",
+      "app1",
+      "app2",
+      "app3",
+      "app4",
+      "app5",
+      "app6",
+      "app7",
+      "app8",
+      "app9",
+      "app10",
+      "app11",
+      "app12",
+      "app13",
+      "app14",
+      "app15",
+      "app16",
+      "app17",
+      "app18",
+      "app19",
+      "app20",
+      "app21",
+      "app22",
+      "app23",
+      "app24",
+      "app25",
+      "app26",
+      "app27",
+      "app28",
+      "app29",
+      "app30",
+      "app31",
+      "app32",
+      "app33",
+      "app34",
+      "app35",
+      "app36",
+      "app37",
+      "app38",
+      "app39",
+      "app40",
+      "app41",
+      "app42",
+      "app43",
+      "app44",
+      "app45",
+      "app46",
+      "app47",
+      "app48",
+      "app49",
+      "app50",
+      "app51",
+      "app52",
+      "app53",
+      "app54",
+      "app55",
+      "app56",
+      "app57",
+      "app58",
+      "app59",
+      "app60",
+      "app61",
+      "app62",
+      "app63"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "65 bloqueados",
+   "troca": [
+    [
+     [
+      "apps",
+      "blocked"
+     ],
+     [
+      "app0",
+      "app1",
+      "app2",
+      "app3",
+      "app4",
+      "app5",
+      "app6",
+      "app7",
+      "app8",
+      "app9",
+      "app10",
+      "app11",
+      "app12",
+      "app13",
+      "app14",
+      "app15",
+      "app16",
+      "app17",
+      "app18",
+      "app19",
+      "app20",
+      "app21",
+      "app22",
+      "app23",
+      "app24",
+      "app25",
+      "app26",
+      "app27",
+      "app28",
+      "app29",
+      "app30",
+      "app31",
+      "app32",
+      "app33",
+      "app34",
+      "app35",
+      "app36",
+      "app37",
+      "app38",
+      "app39",
+      "app40",
+      "app41",
+      "app42",
+      "app43",
+      "app44",
+      "app45",
+      "app46",
+      "app47",
+      "app48",
+      "app49",
+      "app50",
+      "app51",
+      "app52",
+      "app53",
+      "app54",
+      "app55",
+      "app56",
+      "app57",
+      "app58",
+      "app59",
+      "app60",
+      "app61",
+      "app62",
+      "app63",
+      "app64"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.blocked"
+  },
+  {
+   "nome": "bloqueado repetido",
+   "troca": [
+    [
+     [
+      "apps",
+      "blocked"
+     ],
+     [
+      "poe_web",
+      "poe_web"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "apps.blocked[1]"
+  },
+  {
+   "nome": "classificador de cartão",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "builtin"
+     ],
+     [
+      "card"
+     ]
+    ],
+    [
+     [
+      "rules"
+     ],
+     []
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "embutido desconhecido",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "builtin"
+     ],
+     [
+      "rg"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.builtin[0]"
+  },
+  {
+   "nome": "embutido repetido",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "builtin"
+     ],
+     [
+      "cpf",
+      "cpf",
+      "cpf",
+      "cpf",
+      "cpf",
+      "cpf",
+      "cpf",
+      "cpf"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.builtin"
+  },
+  {
+   "nome": "id repetido entre embutido e palavra",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "keywords",
+      0,
+      "id"
+     ],
+     "cpf"
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers[3]"
+  },
+  {
+   "nome": "sem a seção, a regra cita qualquer embutido",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "classifiers"
+     ],
+     [
+      "jwt",
+      "email"
+     ]
+    ]
+   ],
+   "remove": [
+    [
+     "classifiers"
+    ]
+   ],
+   "campo": null
+  },
+  {
+   "nome": "seção sem builtin não declara nenhum",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "classifiers"
+     ],
+     [
+      "cpf"
+     ]
+    ]
+   ],
+   "remove": [
+    [
+     "classifiers",
+     "builtin"
+    ]
+   ],
+   "campo": "rules[0].classifiers[0]"
+  },
+  {
+   "nome": "padrão sem rótulo",
+   "troca": [],
+   "remove": [
+    [
+     "classifiers",
+     "custom",
+     0,
+     "label"
+    ]
+   ],
+   "campo": "classifiers.custom[0].label"
+  },
+  {
+   "nome": "bandeira repetida",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "custom",
+      0,
+      "flags"
+     ],
+     "ii"
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.custom[0].flags"
+  },
+  {
+   "nome": "bandeira g",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "custom",
+      0,
+      "flags"
+     ],
+     "g"
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.custom[0].flags"
+  },
+  {
+   "nome": "bandeira nula",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "custom",
+      0,
+      "flags"
+     ],
+     null
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.custom[0].flags"
+  },
+  {
+   "nome": "padrão que retrocede demais",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "custom",
+      0,
+      "pattern"
+     ],
+     "(a|aa)+$"
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.custom[0].pattern"
+  },
+  {
+   "nome": "padrão que casa com vazio",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "custom",
+      0,
+      "pattern"
+     ],
+     "a*"
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.custom[0].pattern"
+  },
+  {
+   "nome": "padrão com 257 caracteres",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "custom",
+      0,
+      "pattern"
+     ],
+     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.custom[0].pattern"
+  },
+  {
+   "nome": "padrão malformado",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "custom",
+      0,
+      "pattern"
+     ],
+     "(["
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.custom[0].pattern"
+  },
+  {
+   "nome": "lista de termos vazia",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "keywords",
+      0,
+      "terms"
+     ],
+     []
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.keywords[0].terms"
+  },
+  {
+   "nome": "termo com quebra de linha",
+   "troca": [
+    [
+     [
+      "classifiers",
+      "keywords",
+      0,
+      "terms"
+     ],
+     [
+      "uso\ninterno"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "classifiers.keywords[0].terms[0]"
+  },
+  {
+   "nome": "decisão desconhecida",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "decision"
+     ],
+     "quarentena"
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].decision"
+  },
+  {
+   "nome": "campo desconhecido na regra",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "campo"
+     ],
+     1
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].campo"
+  },
+  {
+   "nome": "102 apps na regra",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "apps"
+     ],
+     [
+      "app0",
+      "app1",
+      "app2",
+      "app3",
+      "app4",
+      "app5",
+      "app6",
+      "app7",
+      "app8",
+      "app9",
+      "app10",
+      "app11",
+      "app12",
+      "app13",
+      "app14",
+      "app15",
+      "app16",
+      "app17",
+      "app18",
+      "app19",
+      "app20",
+      "app21",
+      "app22",
+      "app23",
+      "app24",
+      "app25",
+      "app26",
+      "app27",
+      "app28",
+      "app29",
+      "app30",
+      "app31",
+      "app32",
+      "app33",
+      "app34",
+      "app35",
+      "app36",
+      "app37",
+      "app38",
+      "app39",
+      "app40",
+      "app41",
+      "app42",
+      "app43",
+      "app44",
+      "app45",
+      "app46",
+      "app47",
+      "app48",
+      "app49",
+      "app50",
+      "app51",
+      "app52",
+      "app53",
+      "app54",
+      "app55",
+      "app56",
+      "app57",
+      "app58",
+      "app59",
+      "app60",
+      "app61",
+      "app62",
+      "app63",
+      "app64",
+      "app65",
+      "app66",
+      "app67",
+      "app68",
+      "app69",
+      "app70",
+      "app71",
+      "app72",
+      "app73",
+      "app74",
+      "app75",
+      "app76",
+      "app77",
+      "app78",
+      "app79",
+      "app80",
+      "app81",
+      "app82",
+      "app83",
+      "app84",
+      "app85",
+      "app86",
+      "app87",
+      "app88",
+      "app89",
+      "app90",
+      "app91",
+      "app92",
+      "app93",
+      "app94",
+      "app95",
+      "app96",
+      "app97",
+      "app98",
+      "app99",
+      "app100",
+      "app101"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "app repetido na regra",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "apps"
+     ],
+     [
+      "x",
+      "x"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].apps[1]"
+  },
+  {
+   "nome": "lista de apps vazia na regra",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "apps"
+     ],
+     []
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].apps"
+  },
+  {
+   "nome": "conta repetida na regra",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "account"
+     ],
+     [
+      "unknown",
+      "unknown"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].account[1]"
+  },
+  {
+   "nome": "ação repetida na regra",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "actions"
+     ],
+     [
+      "paste",
+      "paste"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].actions[1]"
+  },
+  {
+   "nome": "ação desconhecida",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "actions"
+     ],
+     [
+      "navigate"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].actions[0]"
+  },
+  {
+   "nome": "classificador não declarado",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "classifiers"
+     ],
+     [
+      "cnpj"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].classifiers[0]"
+  },
+  {
+   "nome": "classificador repetido na regra",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "classifiers"
+     ],
+     [
+      "cpf",
+      "cpf"
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].classifiers[1]"
+  },
+  {
+   "nome": "mensagem com quebra de linha",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "message"
+     ],
+     "Linha 1\nLinha 2"
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].message"
+  },
+  {
+   "nome": "mensagem com emoji no limite",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "message"
+     ],
+     "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "mensagem com 513 caracteres",
+   "troca": [
+    [
+     [
+      "rules",
+      0,
+      "message"
+     ],
+     "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[0].message"
+  },
+  {
+   "nome": "regra repetida",
+   "troca": [
+    [
+     [
+      "rules"
+     ],
+     [
+      {
+       "id": "r1",
+       "decision": "mask",
+       "apps": [
+        "chat_interno"
+       ],
+       "account": [
+        "unknown"
+       ],
+       "direction": "input",
+       "actions": [
+        "paste",
+        "submit"
+       ],
+       "classifiers": [
+        "cpf",
+        "projeto"
+       ],
+       "message": "Remova os dados."
+      },
+      {
+       "id": "r1",
+       "decision": "mask",
+       "apps": [
+        "chat_interno"
+       ],
+       "account": [
+        "unknown"
+       ],
+       "direction": "input",
+       "actions": [
+        "paste",
+        "submit"
+       ],
+       "classifiers": [
+        "cpf",
+        "projeto"
+       ],
+       "message": "Remova os dados."
+      }
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "rules[1]"
+  },
+  {
+   "nome": "defaults sem clean",
+   "troca": [],
+   "remove": [
+    [
+     "defaults",
+     "clean"
+    ]
+   ],
+   "campo": "defaults.clean"
+  },
+  {
+   "nome": "unsupported sem stream",
+   "troca": [],
+   "remove": [
+    [
+     "unsupported",
+     "stream"
+    ]
+   ],
+   "campo": "unsupported.stream"
+  },
+  {
+   "nome": "limites mínimos",
+   "troca": [
+    [
+     [
+      "limits"
+     ],
+     {
+      "maxTextBytes": 1024,
+      "maxFileBytes": 1024
+     }
+    ]
+   ],
+   "remove": [],
+   "campo": null
+  },
+  {
+   "nome": "limite abaixo do mínimo",
+   "troca": [
+    [
+     [
+      "limits",
+      "maxTextBytes"
+     ],
+     1023
+    ]
+   ],
+   "remove": [],
+   "campo": "limits.maxTextBytes"
+  },
+  {
+   "nome": "limite fracionário",
+   "troca": [
+    [
+     [
+      "limits",
+      "maxTextBytes"
+     ],
+     2048.5
+    ]
+   ],
+   "remove": [],
+   "campo": "limits.maxTextBytes"
+  },
+  {
+   "nome": "limite booleano",
+   "troca": [
+    [
+     [
+      "limits",
+      "maxFileBytes"
+     ],
+     true
+    ]
+   ],
+   "remove": [],
+   "campo": "limits.maxFileBytes"
+  },
+  {
+   "nome": "limite em texto",
+   "troca": [
+    [
+     [
+      "limits",
+      "maxFileBytes"
+     ],
+     "65536"
+    ]
+   ],
+   "remove": [],
+   "campo": "limits.maxFileBytes"
+  },
+  {
+   "nome": "captura com modo desconhecido",
+   "troca": [
+    [
+     [
+      "conversationCapture",
+      "mode"
+     ],
+     "tudo"
+    ]
+   ],
+   "remove": [],
+   "campo": "conversationCapture.mode"
+  },
+  {
+   "nome": "captura sem rev",
+   "troca": [],
+   "remove": [
+    [
+     "conversationCapture",
+     "rev"
+    ]
+   ],
+   "campo": "conversationCapture.rev"
+  },
+  {
+   "nome": "captura acima do teto",
+   "troca": [
+    [
+     [
+      "conversationCapture",
+      "maxContentBytes"
+     ],
+     65537
+    ]
+   ],
+   "remove": [],
+   "campo": "conversationCapture.maxContentBytes"
+  },
+  {
+   "nome": "conta com hash em maiúsculas",
+   "troca": [
+    [
+     [
+      "conversationCapture",
+      "accounts",
+      0,
+      "sha256"
+     ],
+     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    ]
+   ],
+   "remove": [],
+   "campo": "conversationCapture.accounts[0].sha256"
+  },
+  {
+   "nome": "conta repetida na captura",
+   "troca": [
+    [
+     [
+      "conversationCapture",
+      "accounts"
+     ],
+     [
+      {
+       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "mode": "off"
+      },
+      {
+       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "mode": "metadata"
+      }
+     ]
+    ]
+   ],
+   "remove": [],
+   "campo": "conversationCapture.accounts[1]"
+  }
+ ]
+}

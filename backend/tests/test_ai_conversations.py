@@ -197,8 +197,9 @@ def test_extension_gets_the_agents_modes(api):
             ],
         }
     )
-    ext = acp.for_extension(s, [], set(), "r1")
+    ext = acp.for_extension(s, [], set(), "r1", identifies=True)
     assert ext["maxContentBytes"] == 65536
+    assert ext["mode"] == "metadata"  # “maria” (login) não é reconhecível no navegador: ninguém tem conteúdo capturado
     assert ext["accounts"] == [{"sha256": _sha("maria.souza@empresa.example"), "mode": "off"}]
     assert "maria" not in json.dumps(ext)
     only_agent = acp.validate({"mode": "full", "sources": ["transcript", "hook", "gateway"]})
@@ -783,12 +784,19 @@ def test_browser_artifact_carries_the_capture_section_resolved_for_the_group(api
 
     r = api.post("/api/ai/browser/policy", json={"document": browser_policy()}, headers=auth(org["admin"]))
     assert r.status_code == 201, r.text
+    reads = browser_policy("bdp-com-conta")
+    reads["apps"]["custom"][0]["hosts"] = ["empresa.chatgpt.com"]  # app próprio que a extensão lê, com accountSelector
     section = {"mode": "full", "exclusions": [{"id": "u", "mode": "off", "users": ["maria.souza@empresa.example"]}]}
     groups = [{"id": "g", "group": "Juridico", "mode": "metadata"}]
     doc = _app_control(section, groups)
     r = api.post("/api/ai/governance/policy", json={"document": doc}, headers=auth(org["admin"]))
     assert r.status_code in (200, 201), r.text
     out = {}
+    r = api.post("/api/ai/browser/artifact", json={"format": "linux_json"}, headers=auth(org["admin"]))
+    capture = json.loads(r.text)["3rdparty"]["extensions"][EXT_ID]["policy"]["conversationCapture"]
+    assert capture["mode"] == "metadata"  # exclusão por usuário e nenhum app em que a conta é lida
+    r = api.post("/api/ai/browser/policy", json={"document": reads}, headers=auth(org["admin"]))
+    assert r.status_code == 201, r.text
     for group in (None, "Juridico"):
         r = api.post(
             "/api/ai/browser/artifact", json={"format": "linux_json", "group": group}, headers=auth(org["admin"])

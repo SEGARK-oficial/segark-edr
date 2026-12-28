@@ -25,6 +25,7 @@ from openedr import (
     deletion,
     device_users,
     hunt,
+    license_sync,
     licensing,
     loss_history,
     reputation,
@@ -290,18 +291,22 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level)
     settings.require_console_secret()  # fail closed before serving anything
-    task = asyncio.create_task(_expiry_loop())
+    tasks = [asyncio.create_task(_expiry_loop())]
+    if settings.license_sync_enabled:
+        tasks.append(asyncio.create_task(license_sync.worker()))
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
     title="SEGARK EDR management API",
-    version="1.7.0",
+    version="1.7.1",
     lifespan=_lifespan,
     docs_url=None,
     redoc_url=None,

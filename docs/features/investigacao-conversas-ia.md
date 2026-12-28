@@ -233,6 +233,8 @@ já resolvida para o host (organização, grupo e exclusões), assinado pelo cam
 
 - Quem nunca recebeu a política não captura: espera. Enquanto o manifesto não está assinado, o gateway responde
   `503 policy_pending` em vez de "nada mudou". No Linux é igual até a primeira captura do host ser assinada.
+- O agente que também anuncia `appControlNative="1"` recebe o documento inteiro, com a mesma captura dentro
+  (`docs/features/governanca-ativa-ia.md` §2.3).
 - O agente do Windows anterior a esse anúncio captura no padrão, `full`, mesmo com a organização em `off`. A console
   conta esses hosts (`unsupported`) e não afirma que a escolha vale neles.
 
@@ -241,6 +243,16 @@ política gerenciada o canal próprio da 4A, `conversationCapture: {"mode", "max
 [{"sha256", "mode"}]}`, com os **mesmos modos** (`full`, `metadata`, `off`) resolvidos para o grupo:
 `maxContentBytes` é o da seção limitado a 65 536; as exclusões por usuário com e-mail viram o SHA-256 do e-mail em
 minúsculas; sem `extension` em `sources`, o modo é `off`. A extensão sem a seção não captura conteúdo (política da 4A).
+
+**Exclusão por usuário e conta que o navegador não conhece.** Quem não se sabe quem é pode ser quem foi excluído, então
+não há conteúdo capturado nesse caso, só metadado. A regra vale nos dois lados:
+
+- na plataforma, o modo cai para `metadata` para todos quando a exclusão só por usuário traz alguém sem e-mail (login,
+  uid, SID: o navegador não tem como reconhecê-lo) ou quando nenhum app da política lê a conta (`accountSelector` num
+  app próprio em que a extensão roda; os apps do catálogo ainda não têm). Isso protege também a extensão 0.6.0;
+- na extensão 0.7.0, com `accounts` na política, cada evento sem o e-mail da conta vai como `metadata`.
+
+Uma exclusão com `clients` ou `cwd_prefixes` continua fora do navegador.
 
 ## 6. Retenção e LGPD
 

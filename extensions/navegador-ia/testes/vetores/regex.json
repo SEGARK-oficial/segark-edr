@@ -1,0 +1,835 @@
+{
+ "nota": "Análise dos padrões da política: src/nucleo/regex.js e backend/openedr/browser_regex.py devolvem o mesmo número de passos ou o mesmo motivo.",
+ "casos": [
+  {
+   "padrao": "PROJ-X-[0-9]{4}",
+   "flags": "",
+   "passos": 11
+  },
+  {
+   "padrao": "(a|aa)+$",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "((a+)b?)+$",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "(a+)+$",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "(a+)+",
+   "flags": "",
+   "passos": 3
+  },
+  {
+   "padrao": "(x*)*",
+   "flags": "",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "(\\w+\\d)+$",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "(?:a?b?)*",
+   "flags": "",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "x*x*x*y",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "([a-z]+,)+;",
+   "flags": "",
+   "passos": 8224
+  },
+  {
+   "padrao": ".*foo.*bar",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "senha.*\\d+",
+   "flags": "",
+   "passos": 518
+  },
+  {
+   "padrao": "\\w+\\s+\\w+",
+   "flags": "",
+   "passos": 1025
+  },
+  {
+   "padrao": "[\\w.-]+\\.interno\\.local",
+   "flags": "",
+   "passos": 3840
+  },
+  {
+   "padrao": "[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\\.)+[a-z]{2,}",
+   "flags": "",
+   "passos": 8753
+  },
+  {
+   "padrao": "(?:\\d{1,3}\\.){3}\\d{1,3}",
+   "flags": "",
+   "passos": 22
+  },
+  {
+   "padrao": "\\b[A-Z]{2,4}-\\d{4,10}\\b",
+   "flags": "",
+   "passos": 27
+  },
+  {
+   "padrao": "(foo|foobar)baz",
+   "flags": "",
+   "passos": 15
+  },
+  {
+   "padrao": "(a|b|ab)*c",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "(?<![\\w.])\\d{6,8}(?![\\w.])",
+   "flags": "",
+   "passos": 13
+  },
+  {
+   "padrao": "(?:[0-9A-F]{2}:)+[0-9A-F]{2}",
+   "flags": "",
+   "passos": 1536
+  },
+  {
+   "padrao": "(.)\\1",
+   "flags": "",
+   "motivo": "escape fora do subconjunto: \\1"
+  },
+  {
+   "padrao": "(?<nome>a)",
+   "flags": "",
+   "motivo": "grupo fora do subconjunto"
+  },
+  {
+   "padrao": "(?=ab)c",
+   "flags": "",
+   "motivo": "olhar em volta com mais de um caractere"
+  },
+  {
+   "padrao": "\\p{L}+",
+   "flags": "",
+   "motivo": "escape fora do subconjunto: \\p"
+  },
+  {
+   "padrao": "[a-z",
+   "flags": "",
+   "motivo": "classe sem fechamento"
+  },
+  {
+   "padrao": "[[a]",
+   "flags": "",
+   "motivo": "colchete dentro da classe: escreva \\["
+  },
+  {
+   "padrao": "a{2,1}",
+   "flags": "",
+   "motivo": "repetição invertida"
+  },
+  {
+   "padrao": "a{,3}",
+   "flags": "",
+   "motivo": "chave fora de repetição: escreva \\{"
+  },
+  {
+   "padrao": "a++",
+   "flags": "",
+   "motivo": "quantificador sobre quantificador"
+  },
+  {
+   "padrao": "a**",
+   "flags": "",
+   "motivo": "quantificador sobre quantificador"
+  },
+  {
+   "padrao": "^\\d+$",
+   "flags": "",
+   "passos": 514
+  },
+  {
+   "padrao": "(?i)a",
+   "flags": "",
+   "motivo": "grupo fora do subconjunto"
+  },
+  {
+   "padrao": "contrato n[º°] ?\\d+",
+   "flags": "",
+   "passos": 15
+  },
+  {
+   "padrao": "a|",
+   "flags": "",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "",
+   "flags": "",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "\\",
+   "flags": "",
+   "motivo": "barra no fim do padrão"
+  },
+  {
+   "padrao": "[\\d-x]",
+   "flags": "",
+   "motivo": "faixa com classe"
+  },
+  {
+   "padrao": "[z-a]",
+   "flags": "",
+   "motivo": "faixa inválida"
+  },
+  {
+   "padrao": "[a&&b]",
+   "flags": "",
+   "motivo": "operador de conjunto na classe"
+  },
+  {
+   "padrao": "😀",
+   "flags": "",
+   "motivo": "caractere fora do plano básico"
+  },
+  {
+   "padrao": "\\u00e7\\u00e3o\\d",
+   "flags": "",
+   "passos": 4
+  },
+  {
+   "padrao": "(?:(?:ab){1,40}c){1,40}d",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "(?:x{0,99}|a)x{0,99}y",
+   "flags": "",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "a{1001}",
+   "flags": "",
+   "motivo": "repetição acima de 1000"
+  },
+  {
+   "padrao": "senha[a-z]+k",
+   "flags": "i",
+   "passos": 517
+  },
+  {
+   "padrao": "(\\u0061{2,}){0,40}a+?b{2}",
+   "flags": "is",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "((ab+?(?:[a-c-]\\b)+){1,3}\\d+?\\d{2,}){0,40}",
+   "flags": "is",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "ab*\\w+(^{1,3}ab+)",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[^a](((\\b++)+(?:^*?)+?)){2}",
+   "flags": "is",
+   "motivo": "quantificador sobre quantificador"
+  },
+  {
+   "padrao": "b*(?:(?:\\b?(é{2}){2,}|.)*?(?<!a)?|a+?)",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "(x{1,3}(([ab]*a{2}[a-c-]+)+)[\\w.-]{2})+?",
+   "flags": "is",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "é?$(?:((?:a?[a+?)*?\\u0061{2,})){1,3}",
+   "flags": "i",
+   "motivo": "classe sem fechamento"
+  },
+  {
+   "padrao": "\\s{2}((?:[[a])\\s*(?<!a)?)*[ab]",
+   "flags": "is",
+   "motivo": "colchete dentro da classe: escreva \\["
+  },
+  {
+   "padrao": "$+.a{2,}",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "\\s+?[\\w.-]?",
+   "flags": "",
+   "passos": 2
+  },
+  {
+   "padrao": "^*?[^a]{1,3}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "${0,40}",
+   "flags": "s",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[\\w.-]*[a-c-]*",
+   "flags": "s",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": ".{0,40}",
+   "flags": "",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "[a-c-]\\b^",
+   "flags": "is",
+   "passos": 3
+  },
+  {
+   "padrao": "$*?(\\u0061){1,3}",
+   "flags": "s",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[a-c-]{0,40}(?<!a)*?",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "(\\w|ab*(?:[\\w.-]{0,40})x)(b*^x+)*?[^a]*?",
+   "flags": "s",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "\\b{2,}^*?",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "x(?:^*?[^a]?){0,40}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[ab]\\d{1,3}ab",
+   "flags": "s",
+   "passos": 9
+  },
+  {
+   "padrao": "[\\w.-]{1,3}",
+   "flags": "is",
+   "passos": 1
+  },
+  {
+   "padrao": "\\s{1,3}",
+   "flags": "is",
+   "passos": 1
+  },
+  {
+   "padrao": "(?:a+?\\w)?(?:[ab]{2,}^*)+[^a]",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "((${2}[a-c-])+^*?){1,3}",
+   "flags": "s",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "(?<!a)^{1,3}.*",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "\\u0061+\\u0061{2}(b^)?",
+   "flags": "",
+   "passos": 769
+  },
+  {
+   "padrao": "\\u0061{2}([a-c-]{2}^)+?(?<!a)",
+   "flags": "is",
+   "passos": 1028
+  },
+  {
+   "padrao": "(\\w*.\\d*)\\w*",
+   "flags": "i",
+   "passos": 515
+  },
+  {
+   "padrao": "(?:.(?:^?)+?)+",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "a{2}ab(x*)",
+   "flags": "i",
+   "passos": 5
+  },
+  {
+   "padrao": "\\d{0,40}",
+   "flags": "i",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "[ab]+\\w{1,3}[a-c-]*?",
+   "flags": "",
+   "passos": 513
+  },
+  {
+   "padrao": "^++^{2,}x",
+   "flags": "s",
+   "motivo": "quantificador sobre quantificador"
+  },
+  {
+   "padrao": "(\\s){2,}$*(?:$?(?<!a)?)",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "\\u0061{2}",
+   "flags": "s",
+   "passos": 2
+  },
+  {
+   "padrao": "\\s{0,40}",
+   "flags": "i",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "\\b(?<!a)(?:\\s{2,})",
+   "flags": "is",
+   "passos": 4
+  },
+  {
+   "padrao": "é{2,}.+?[^a]+?",
+   "flags": "s",
+   "motivo": "retrocesso demais: o padrão pode travar a página"
+  },
+  {
+   "padrao": "(?:(((?<!a)*))){1,3}",
+   "flags": "i",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[a-c-]a{2,}",
+   "flags": "",
+   "passos": 3
+  },
+  {
+   "padrao": "[a-c-]?é+?",
+   "flags": "i",
+   "passos": 3
+  },
+  {
+   "padrao": "x{2,}b{2,}",
+   "flags": "s",
+   "passos": 513
+  },
+  {
+   "padrao": "(?<!a)?\\w{1,3}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": ".{2}(?:(?:(?<!a)++)*)((?<!a))",
+   "flags": "is",
+   "motivo": "quantificador sobre quantificador"
+  },
+  {
+   "padrao": "(?:(a{2}^{2,}\\s{0,40})\\d{2,}){2}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "((?<!a)+?)++",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "((([^a]+)[a-c-]*)*){1,3}",
+   "flags": "",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "(?:^){2,}(?<!a)*?.",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "${2}.{1,3}(?:(\\s(\\d*\\s*?^)*?)|\\d\\b{2,}ab*)+?",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "(((ab{2,}^{2,})+)+?a)*${0,40}\\u0061{0,40}",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "(?:\\w+\\w{0,40}\\u0061)?(?<!a)+",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "ab(\\w?)+[ab]{0,40}",
+   "flags": "",
+   "motivo": "repetição de um grupo que pode ser vazio"
+  },
+  {
+   "padrao": "[a-c-]{2}",
+   "flags": "",
+   "passos": 2
+  },
+  {
+   "padrao": "(\\b?){2,}(?<!a)*?ab*",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[a-c-]a+$?",
+   "flags": "i",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "é.+((?:a{3,2}^{2,}|..+?\\s)+[ab]){1,3}",
+   "flags": "is",
+   "motivo": "repetição invertida"
+  },
+  {
+   "padrao": "^{2,}ab",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "(é[a-c-]|é?.{2,})",
+   "flags": "i",
+   "passos": 7
+  },
+  {
+   "padrao": "\\b(?:($[a-c-]+){2,}ab*)*.*?",
+   "flags": "i",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "(x*?a{2}|.{1,3}(\\d+?){2,}\\b+?)",
+   "flags": "i",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "x(?:[\\w.-]{0,40}|[a-c-]*)*?",
+   "flags": "i",
+   "motivo": "repetição de um grupo que pode ser vazio"
+  },
+  {
+   "padrao": "x{2,}^{1,3}\\w{2,}",
+   "flags": "s",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "ab+é{1,3}",
+   "flags": "s",
+   "passos": 514
+  },
+  {
+   "padrao": "ab[a-c-]ab{0,40}",
+   "flags": "i",
+   "passos": 5
+  },
+  {
+   "padrao": "(\\w{1,3}(x|.)^){2,}",
+   "flags": "s",
+   "passos": 121
+  },
+  {
+   "padrao": "((?:\\u0061)*?(?:$?a+?)+?){1,3}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "([a-c-]+?((?:\\u0061\\d)*?(\\s?){2})?ab{2})*?",
+   "flags": "i",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "[a-c-]\\b{1,3}",
+   "flags": "s",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "\\d{1,3}a",
+   "flags": "s",
+   "passos": 7
+  },
+  {
+   "padrao": "(^|x?b{1,3}){0,40}",
+   "flags": "i",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "(?:b*?[ab]x{0,40})é{0,40}((^)+?[\\w.-]|[\\w.-]ab)",
+   "flags": "s",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[^a]{0,40}",
+   "flags": "i",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "(?:(([a-c-])[^a]{2}))a+?",
+   "flags": "is",
+   "passos": 4
+  },
+  {
+   "padrao": "[a-c-]++\\b+x+?",
+   "flags": "s",
+   "motivo": "quantificador sobre quantificador"
+  },
+  {
+   "padrao": "\\d{1,3}(?<!a)+",
+   "flags": "s",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "ab?([a-c-]+?)+",
+   "flags": "i",
+   "passos": 6
+  },
+  {
+   "padrao": "(\\u0061$)\\s*?",
+   "flags": "s",
+   "passos": 3
+  },
+  {
+   "padrao": "é{0,40}[ab][\\w.-]{2,}",
+   "flags": "s",
+   "passos": 84
+  },
+  {
+   "padrao": "\\d{1,3}x+",
+   "flags": "i",
+   "passos": 7
+  },
+  {
+   "padrao": "x{0,40}b+?",
+   "flags": "",
+   "passos": 82
+  },
+  {
+   "padrao": "\\s*?\\w{0,40}",
+   "flags": "s",
+   "motivo": "casa com texto vazio"
+  },
+  {
+   "padrao": "ab{2}[ab]*?\\u0061",
+   "flags": "",
+   "passos": 516
+  },
+  {
+   "padrao": "[ab]{0,40}é+?\\u0061{1,3}",
+   "flags": "",
+   "passos": 594
+  },
+  {
+   "padrao": "($+){2,}",
+   "flags": "",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "((^{1,3}^([\\w.-]{1,3}))x){1,3}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[a-c-]a",
+   "flags": "is",
+   "passos": 2
+  },
+  {
+   "padrao": "ab*?(?:[a-c-]{2}(?:a\\w){1,3}|(^{1,3})*?){0,40}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "[^a]?\\b{0,40}",
+   "flags": "i",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "(((?:\\w+é{1,3}|^*?)+\\b{1,3}(?<!a)?)*)b{1,3}",
+   "flags": "is",
+   "motivo": "quantificador sobre âncora"
+  },
+  {
+   "padrao": "\\b[a-c-]{2,}[\\w.-]*",
+   "flags": "is",
+   "passos": 3
+  },
+  {
+   "padrao": "[^a]{2}",
+   "flags": "is",
+   "passos": 2
+  },
+  {
+   "padrao": "(?:\\u0061\\d)?[^a]{1,3}",
+   "flags": "",
+   "passos": 4
+  },
+  {
+   "padrao": "[a-c-]{2}^",
+   "flags": "",
+   "passos": 4
+  },
+  {
+   "padrao": "\\w{2}[a-c-]*?",
+   "flags": "s",
+   "passos": 2
+  },
+  {
+   "padrao": "\\w{1,3}",
+   "flags": "i",
+   "passos": 1
+  },
+  {
+   "padrao": "$(?:a)+",
+   "flags": "s",
+   "passos": 2
+  },
+  {
+   "padrao": "[^a]+?(?:((?<!a)x{1,3}))+?",
+   "flags": "s",
+   "passos": 771
+  },
+  {
+   "padrao": "[ab]*?[^a][^a]",
+   "flags": "",
+   "passos": 770
+  },
+  {
+   "padrao": "[a-c-]{1,3}",
+   "flags": "s",
+   "passos": 1
+  },
+  {
+   "padrao": "ab*ab([a-c-]?|b^)",
+   "flags": "i",
+   "passos": 772
+  },
+  {
+   "padrao": "(?:a{1,3})[\\w.-]x{0,40}",
+   "flags": "s",
+   "passos": 7
+  },
+  {
+   "padrao": "ab{0,40}a*?",
+   "flags": "",
+   "passos": 3
+  },
+  {
+   "padrao": "ab+?[a-c-][\\w.-]*",
+   "flags": "i",
+   "passos": 514
+  },
+  {
+   "padrao": "(?<!a)b",
+   "flags": "",
+   "passos": 2
+  },
+  {
+   "padrao": "\\d*?(?:b+)\\d?",
+   "flags": "is",
+   "passos": 515
+  },
+  {
+   "padrao": "([ab]{2,}a){1,3}",
+   "flags": "s",
+   "passos": 1533
+  },
+  {
+   "padrao": ".+?\\u0061ab{2}",
+   "flags": "is",
+   "passos": 1280
+  },
+  {
+   "padrao": "[ab]{2,}",
+   "flags": "s",
+   "passos": 2
+  },
+  {
+   "padrao": "\\d\\u0061*",
+   "flags": "s",
+   "passos": 2
+  },
+  {
+   "padrao": "((^)\\w+?)a",
+   "flags": "is",
+   "passos": 513
+  },
+  {
+   "padrao": ".*?\\u0061{2}",
+   "flags": "",
+   "passos": 770
+  },
+  {
+   "padrao": "ab*\\u0061{1,3}",
+   "flags": "",
+   "passos": 515
+  },
+  {
+   "padrao": "[ab]+\\u0061a*?",
+   "flags": "",
+   "passos": 513
+  },
+  {
+   "padrao": "\\u0061ab?.*",
+   "flags": "",
+   "passos": 4
+  },
+  {
+   "padrao": "[\\w.-]+?",
+   "flags": "",
+   "passos": 1
+  },
+  {
+   "padrao": "a(?:[^a]+){0,40}",
+   "flags": "i",
+   "passos": 41
+  },
+  {
+   "padrao": "[a-c-]ab{2,}",
+   "flags": "i",
+   "passos": 4
+  },
+  {
+   "padrao": "é^\\w{2}",
+   "flags": "s",
+   "passos": 4
+  },
+  {
+   "padrao": "$(?:\\w)[a-c-]{0,40}",
+   "flags": "s",
+   "passos": 3
+  }
+ ]
+}

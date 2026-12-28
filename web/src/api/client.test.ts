@@ -57,6 +57,47 @@ describe('ApiClient', () => {
     expect(mock.calls[2].headers.get('Authorization')).toBe('Bearer new');
   });
 
+  describe('a connection that drops before any answer (network change)', () => {
+    const dropped = () => {
+      throw new TypeError('Failed to fetch');
+    };
+
+    it('repeats a GET once', async () => {
+      const client = new ApiClient();
+      await loggedIn(client);
+      const mock = installFetch([['GET', '/api/devices', sequence(dropped, () => json(200, { total: 1 }))]]);
+      expect(await client.get('/api/devices')).toEqual({ total: 1 });
+      expect(mock.calls).toHaveLength(2);
+    });
+
+    it('gives up after the second drop', async () => {
+      const client = new ApiClient();
+      await loggedIn(client);
+      const mock = installFetch([['GET', '/api/devices', dropped]]);
+      await expect(client.get('/api/devices')).rejects.toBeInstanceOf(TypeError);
+      expect(mock.calls).toHaveLength(2);
+    });
+
+    it('never repeats a write: it may have reached the server', async () => {
+      const client = new ApiClient();
+      await loggedIn(client);
+      const mock = installFetch([['POST', '/api/devices/1/isolate', dropped]]);
+      await expect(client.post('/api/devices/1/isolate')).rejects.toBeInstanceOf(TypeError);
+      expect(mock.calls).toHaveLength(1);
+    });
+
+    it('does not repeat for a page that was left meanwhile', async () => {
+      const client = new ApiClient();
+      await loggedIn(client);
+      const ctrl = new AbortController();
+      const mock = installFetch([['GET', '/api/devices', dropped]]);
+      const pending = client.get('/api/devices', undefined, ctrl.signal);
+      setTimeout(() => ctrl.abort(), 20);
+      await expect(pending).rejects.toBeInstanceOf(TypeError);
+      expect(mock.calls).toHaveLength(1);
+    });
+  });
+
   it('retries the refresh once when another tab just rotated the token (409 refresh_superseded)', async () => {
     const client = new ApiClient();
     await loggedIn(client, 'old');

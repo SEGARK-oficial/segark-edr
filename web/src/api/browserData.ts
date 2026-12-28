@@ -29,6 +29,7 @@ export type Unsupported = 'format' | 'size' | 'language' | 'stream';
 export type CoverageState =
   | 'covered'
   | 'audit_only'
+  | 'policy_stale'
   | 'unmanaged_profile'
   | 'policy_invalid'
   | 'extension_inactive'
@@ -54,7 +55,8 @@ export interface BrowserPolicySummary {
   rev: string;
   mode: BrowserMode;
   corporate_domains: string[];
-  custom_apps: { id: string; name: string; hosts: string[] }[];
+  /** `reads`: em quantos dos endereços do app a extensão roda; fora deles o app só pode ser bloqueado. */
+  custom_apps: { id: string; name: string; hosts: string[]; reads: 'all' | 'some' | 'none'; account: boolean; response: boolean }[];
   blocked_apps: string[];
   classifiers: string[];
   rules: BrowserRuleView[];
@@ -119,6 +121,9 @@ export interface Installation {
   state: CoverageState;
   covered: boolean;
   state_reason: string | null;
+  /** Só em `policy_stale`: desde quando vale a política em uso. */
+  policy_since: string | null;
+  heartbeat_s: number;
   accounts: Record<AccountKind, number>;
   unknown_account: boolean;
   dropped: number;
@@ -144,6 +149,8 @@ export interface BrowserCoverage {
   totals: Partial<Record<CoverageState, number>>;
   covered: number;
   not_covered: number;
+  /** Apps do catálogo da extensão e em quantos ela lê a conta e a resposta. */
+  catalog: { apps: number; account: number; response: number };
 }
 
 export interface BrowserDecisionItem {
@@ -259,7 +266,13 @@ export const browserApi = {
   issueToken: () => api.post<IngestToken & { token: string }>('/api/ai/browser/tokens'),
   revokeToken: (id: string) => api.post<IngestToken>(`/api/ai/browser/tokens/${encodeURIComponent(id)}/revoke`),
   /** O artefato de gestão (POST: o token, quando colado, vai no corpo e não na URL). */
-  artifact: async (body: { format: ArtifactFormat; token?: string | null; heartbeat_s?: number }): Promise<Download> => {
+  artifact: async (body: {
+    format: ArtifactFormat;
+    token?: string | null;
+    heartbeat_s?: number;
+    existing_settings?: Record<string, unknown> | null;
+    close_private?: boolean;
+  }): Promise<Download> => {
     const res = await api.raw('POST', '/api/ai/browser/artifact', { body });
     const disposition = res.headers.get('content-disposition') ?? '';
     const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? null;

@@ -715,7 +715,7 @@ def test_the_response_status_per_device(api, gw, org):
     view = r.json()
     assert view["latch"] == {"enabled": True, "dry_run": True, "max_per_min": 7}
     assert view["permitted"] == {"OEDR-BHV-0101": {"version": 1, "actions": ["kill_process"]}}
-    assert view["promoted"] == {"OEDR-BHV-0101": 1} and view["actions"] == ["kill_process"]
+    assert view["promoted"] == {"OEDR-BHV-0101": 1} and view["actions"] == ["kill_process", "contain_ai_instance"]
     (device,) = view["devices"]
     assert device["hostname"] == "host-1" and device["policy_version_sent"] == 3 and device["receives_response"]
     assert device["engine"]["responseLatch"] == "on" and device["engine"]["responseDryRunActions"] == "3"

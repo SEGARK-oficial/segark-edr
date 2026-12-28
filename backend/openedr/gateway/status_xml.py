@@ -17,6 +17,8 @@ from xml.etree.ElementTree import Element
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
+from openedr import app_control_native
+
 STATUS_NS = "urn:agent-sensor:mcs:computerstatus:1"
 ROOT_TAG = f"{{{STATUS_NS}}}computerStatus"
 MAX_TEXT = 512
@@ -231,6 +233,8 @@ def parse_status(body: bytes) -> StatusReport:
             continue
         attrs = dict(list(el.attrib.items())[: EXTENSION_MAX_ATTRS.get(name, MAX_ATTRS)])
         report.extensions[name[:64]] = {k[:64]: str(v)[:MAX_TEXT] for k, v in attrs.items()}
+    if "policy" in report.extensions:
+        app_control_native.clean(report.extensions["policy"])
     # Contract §13.3: <responder> is stored with its recognised tokens only (device_health reads them).
     responder = parse_responder(report.extensions.get("responder"))
     if responder is not None:
@@ -1077,6 +1081,7 @@ BEHAVIOR_RESPONSE_REFUSALS = (
     "not_alert",
     "not_permitted",
     "latch_off",
+    "not_instance",
     "breaker_open",
     "rate_limited",
     "identity_unknown",

@@ -12,20 +12,37 @@
   if (globalThis.__oedrNavegadorIa) return;
   globalThis.__oedrNavegadorIa = true;
 
-  const { classificadores: C, mascara: M, decisor: D, conversa: Cv } = globalThis.OEDR;
-  const host = location.hostname;
+  const { classificadores: C, mascara: M, decisor: D, conversa: Cv, arquivo: Aq } = globalThis.OEDR;
+
+  // Quadro sem endereço próprio (about:blank, srcdoc, blob): vale a origem de quem o criou.
+  function hostDoQuadro() {
+    if (location.hostname) return location.hostname;
+    for (const o of [globalThis.origin, location.ancestorOrigins && location.ancestorOrigins[0]]) {
+      try {
+        const h = new URL(o).hostname;
+        if (h) return h;
+      } catch (e) {
+        /* origem opaca */
+      }
+    }
+    return '';
+  }
+  const host = hostDoQuadro();
+  const PRAZO_TEXTO_MS = 250; // classificação de uma vez (digitar, colar, enviar)
 
   let politica = null;
   let catalogo = null;
   let app = null;
   let compilados = null;
   let carregando = true;
-  const bypass = new Map(); // tipo -> instante limite (reenvio depois de "enviar assim mesmo")
+  const meus = new WeakSet(); // eventos que este script criou para devolver à página o que já foi decidido
+  let reenviando = false; // durante a chamada síncrona que refaz o envio decidido
+  let passe = null; // {texto, etapa, ate}: o envio já decidido que ainda vai disparar os eventos seguintes
+  let perguntando = false; // aviso aberto: nenhum outro envio passa nem pergunta
   // conversa desta aba (uma por carregamento da página), turno da pergunta corrente e ordem dos eventos
   let sessaoConversa = null;
   let turnoConversa = null;
   let seqConversa = 0;
-  let emailSha = null; // sha256 do e-mail da conta corporativa em minúsculas (só para `accounts` da política)
 
   const pronto = chrome.runtime
     .sendMessage({ tipo: 'contexto' })
@@ -38,7 +55,6 @@
       app = a;
       compilados = C.compilar(politica.classifiers);
       sessaoConversa = uuid();
-      atualizarEmailSha();
       observarResposta();
     })
     .catch(() => {})
@@ -56,17 +72,60 @@
     e.stopPropagation();
   }
 
-  function armarBypass(tipo) {
-    bypass.set(tipo, performance.now() + 3000);
+  // O alvo de verdade: dentro de Shadow DOM, `e.target` na `window` é só o elemento hospedeiro. A raiz fechada não
+  // aparece no caminho do evento, mas a extensão pode abri-la.
+  function raizDe(el) {
+    try {
+      return el.shadowRoot || (globalThis.chrome && chrome.dom && chrome.dom.openOrClosedShadowRoot ? chrome.dom.openOrClosedShadowRoot(el) : null);
+    } catch (e) {
+      return null;
+    }
   }
 
-  function consumirBypass(tipo) {
-    const ate = bypass.get(tipo);
-    if (ate && ate >= performance.now()) {
-      bypass.delete(tipo);
-      return true;
+  function alvoDe(e) {
+    let el = (e.composedPath && e.composedPath()[0]) || e.target;
+    for (let n = 0; n < 10 && el instanceof HTMLElement; n++) {
+      const raiz = raizDe(el);
+      if (!raiz) break;
+      vigiarRaiz(raiz);
+      if (!raiz.activeElement) break;
+      el = raiz.activeElement;
     }
-    return false;
+    return el;
+  }
+
+  function focoAtual() {
+    let el = document.activeElement;
+    for (let n = 0; n < 10 && el; n++) {
+      const raiz = raizDe(el);
+      if (!raiz || !raiz.activeElement) break;
+      el = raiz.activeElement;
+    }
+    return el;
+  }
+
+  // `closest` que atravessa Shadow DOM.
+  function subir(el, sel) {
+    for (let x = el; x instanceof Element; ) {
+      const achado = x.closest(sel);
+      if (achado) return achado;
+      const raiz = x.getRootNode();
+      x = raiz instanceof ShadowRoot ? raiz.host : null;
+    }
+    return null;
+  }
+
+  // `submit` e `change` não saem do Shadow DOM: cada raiz em que o usuário mexe ganha os mesmos ouvintes.
+  const vigiadas = new WeakSet();
+  function vigiarRaiz(raiz) {
+    if (!raiz || vigiadas.has(raiz)) return;
+    vigiadas.add(raiz);
+    raiz.addEventListener('submit', aoSubmeter, true);
+    raiz.addEventListener('change', aoEscolherArquivo, true);
+  }
+  function vigiarCaminho(e) {
+    for (const n of e.composedPath()) if (n instanceof ShadowRoot) vigiarRaiz(n);
+    alvoDe(e);
   }
 
   function uuid() {
@@ -78,19 +137,18 @@
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
   }
 
-  function contaAtual() {
-    const sel = app && app.app && app.app.accountSelector;
-    let texto = '';
-    if (sel) {
-      try {
-        const el = document.querySelector(sel);
-        texto = el ? el.textContent || '' : '';
-      } catch (e) {
-        texto = '';
-      }
+  function textoDaConta() {
+    const sel = seletorApp('accountSelector');
+    if (!sel) return '';
+    try {
+      const el = document.querySelector(sel);
+      return el ? el.textContent || '' : '';
+    } catch (e) {
+      return '';
     }
-    return D.contaDoTexto(texto, politica.corporateDomains);
   }
+
+  const contaAtual = () => D.contaDoTexto(textoDaConta(), politica.corporateDomains);
 
   // ---------------------------------------------------------------- captura de conversa
 
@@ -99,29 +157,14 @@
     return !!cc && cc.mode !== 'off'; // a conta só reduz: com o modo da política em `off`, nada
   }
 
-  function atualizarEmailSha() {
-    const cc = politica && politica.conversationCapture;
-    if (!cc || !cc.accounts || cc.accounts.length === 0) return;
-    const sel = app && app.app && app.app.accountSelector;
-    let texto = '';
-    try {
-      const el = sel ? document.querySelector(sel) : null;
-      texto = el ? el.textContent || '' : '';
-    } catch (e) {
-      texto = '';
-    }
-    const m = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/.exec(texto);
-    if (!m || contaAtual().kind !== 'corporate') {
-      emailSha = null;
-      return;
-    }
-    Cv.sha256Hex(m[0].toLowerCase())
-      .then((h) => {
-        emailSha = h;
-      })
-      .catch(() => {
-        emailSha = null;
-      });
+  // SHA-256 do e-mail da conta corporativa, lido na hora de cada evento: a conta pode trocar sem recarregar a página.
+  // Sem ele, com exclusão por usuário na política, o service worker só leva metadado (nucleo/conversa.js).
+  async function emailDaConta() {
+    const cc = politica.conversationCapture;
+    if (!cc.accounts || cc.accounts.length === 0) return null;
+    const m = /[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,63}/.exec(textoDaConta());
+    if (!m || contaAtual().kind !== 'corporate') return null;
+    return Cv.sha256Hex(m[0].toLowerCase()).catch(() => null);
   }
 
   // Um evento de conversa: o texto sai daqui já sem segredos; o service worker decide o modo efetivo, corta, calcula
@@ -139,50 +182,83 @@
       app: { id: app.id, category: app.category || null },
       host,
       account: contaAtual(),
-      emailSha256: emailSha,
       mascarado: prep.mascarado,
       redactions: prep.redactions,
       contentLenOriginal: prep.contentLenOriginal,
       stream,
     };
-    chrome.runtime.sendMessage({ tipo: 'conversa', dados }).catch(() => {});
-    if (papel === 'user') atualizarEmailSha();
+    const mandar = (emailSha256) => chrome.runtime.sendMessage({ tipo: 'conversa', dados: Object.assign(dados, { emailSha256 }) }).catch(() => {});
+    if (stream === 'partial') mandar(null); // a página está saindo: não dá tempo de esperar
+    else emailDaConta().then(mandar);
   }
 
   function editavel(el) {
-    return !!el && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(text|search|)$/.test(el.type)) || el.isContentEditable);
+    return !!el && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(text|search)$/.test(el.type)) || el.isContentEditable);
   }
 
   function seletorApp(nome) {
     return app && app.app && app.app[nome] ? app.app[nome] : null;
   }
 
+  const CAMPOS = 'textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+  let ultimoEditado = null; // WeakRef do último campo em que o usuário escreveu, inclusive dentro de Shadow DOM
+
+  // O campo da mensagem. `perto`: o formulário ou o botão do envio.
   function campoDeComposicao(perto) {
+    const raiz = perto ? perto.getRootNode() : document;
+    const form = perto instanceof HTMLFormElement ? perto : null;
     const sel = seletorApp('composerSelector');
     if (sel) {
       try {
-        const el = (perto && perto.querySelector && perto.querySelector(sel)) || document.querySelector(sel);
+        const el = (form && form.querySelector(sel)) || (raiz.querySelector && raiz.querySelector(sel)) || document.querySelector(sel);
         if (el) return el;
       } catch (e) {
         /* seletor inválido: genérico */
       }
     }
-    if (editavel(document.activeElement)) return document.activeElement;
-    return (perto && perto.querySelector && perto.querySelector('textarea, [contenteditable="true"]')) || document.querySelector('textarea, [contenteditable="true"]');
+    const foco = focoAtual();
+    const ultimo = ultimoEditado && ultimoEditado.deref();
+    for (const el of [foco, ultimo]) if (el && el.isConnected && editavel(el) && (!form || form.contains(el))) return el;
+    if (form) return form.querySelector(CAMPOS) || form.querySelector('input[type="text"], input:not([type])');
+    if (raiz.querySelector && raiz !== document) {
+      const el = raiz.querySelector(CAMPOS);
+      if (el) return el;
+    }
+    return document.querySelector(CAMPOS);
   }
 
   function valorDe(el) {
     return 'value' in el && !el.isContentEditable ? el.value : el.innerText || el.textContent || '';
   }
 
+  const semEspacos = (t) => String(t).replace(/\s+/g, ' ').trim();
+
+  // Troca o texto do campo. Devolve false quando o editor não aceitou (o envio então não pode seguir).
   function definirValor(el, v) {
     if ('value' in el && !el.isContentEditable) {
       const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
-    } else {
-      el.textContent = v;
+      const e = new Event('input', { bubbles: true, composed: true });
+      meus.add(e);
+      el.dispatchEvent(e);
+      return el.value === v;
     }
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    // editor rico: seleciona tudo e insere, para o editor receber `beforeinput`/`input` como numa digitação
+    el.focus();
+    const s = document.getSelection();
+    if (s) {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      s.removeAllRanges();
+      s.addRange(r);
+    }
+    if (!inserir(el, v) || semEspacos(valorDe(el)) !== semEspacos(v)) {
+      el.textContent = v;
+      const e = new Event('input', { bubbles: true, composed: true });
+      meus.add(e);
+      el.dispatchEvent(e);
+    }
+    return semEspacos(valorDe(el)) === semEspacos(v);
   }
 
   function inserir(el, t) {
@@ -193,21 +269,33 @@
     } catch (e) {
       ok = false;
     }
-    if (!ok && el && 'value' in el) {
+    if (!ok && el && 'value' in el && !el.isContentEditable) {
       const ini = el.selectionStart ?? el.value.length;
       const fim = el.selectionEnd ?? el.value.length;
-      definirValor(el, el.value.slice(0, ini) + t + el.value.slice(fim));
+      ok = definirValor(el, el.value.slice(0, ini) + t + el.value.slice(fim));
+    }
+    return ok;
+  }
+
+  // Executa o envio já decidido: os eventos que ele dispara na hora não são decididos de novo.
+  function comPasse(fn) {
+    reenviando = true;
+    try {
+      fn();
+    } finally {
+      reenviando = false;
     }
   }
 
   // ---------------------------------------------------------------- classificação, decisão e evento
 
+  // `extra`: {unsupported, maskable, trechos (já classificados), bytes}. Sem `trechos`, classifica o texto inteiro; o
+  // que não couber no prazo é `size`, nunca limpo.
   function avaliar(texto, acao, direcao, extra) {
-    const lim = politica.limits;
-    let unsupported = extra && 'unsupported' in extra ? extra.unsupported : D.suporteTexto(texto, lim);
-    // acima do teto, classifica só o começo (§5): o resto fica sem classificação e o caso é `size`
-    const alvo = texto.length > lim.maxTextBytes ? texto.slice(0, lim.maxTextBytes) : texto;
-    const trechos = C.detectar(alvo, compilados);
+    const x = extra || {};
+    const trechos = x.trechos || C.detectar(texto, compilados, { prazoMs: PRAZO_TEXTO_MS });
+    let unsupported = 'unsupported' in x ? x.unsupported : D.suporteTexto(texto, politica.limits);
+    if (trechos.incompleto && !unsupported) unsupported = 'size';
     const conta = contaAtual();
     const ids = [...new Set(trechos.map((t) => t.classifier))];
     const r = D.decidir(politica, {
@@ -217,9 +305,9 @@
       action: acao,
       classifiers: ids,
       unsupported,
-      maskable: extra ? extra.maskable !== false : true,
+      maskable: x.maskable !== false,
     });
-    return { r, trechos, conta, bytes: D.bytesUtf8(texto), texto };
+    return { r, trechos, conta, bytes: x.bytes === undefined ? D.bytesUtf8(texto) : x.bytes, texto };
   }
 
   function limpoPermitido(av) {
@@ -298,6 +386,8 @@
 
   // Orientar: o envio fica retido até o usuário escolher. Esc ou "Cancelar" = não envia (o foco começa em Cancelar).
   function orientar(texto) {
+    perguntando = true;
+    const voltar = focoAtual();
     return new Promise((resolver) => {
       const { hostEl, raiz } = caixa('openedr-orientacao');
       const p = painel(raiz, 'alertdialog');
@@ -312,7 +402,7 @@
         b.type = 'button';
         b.textContent = rotulo;
         Object.assign(b.style, { marginRight: '8px', padding: '6px 12px', borderRadius: '6px', border: '1px solid #fff', background: 'transparent', color: '#fff', font: 'inherit', cursor: 'pointer' });
-        b.addEventListener('click', fn);
+        b.addEventListener('click', (e) => e.isTrusted && fn()); // só gesto do usuário, nunca a página
         return b;
       };
       let feito = false;
@@ -320,181 +410,271 @@
         if (feito) return;
         feito = true;
         hostEl.remove();
+        perguntando = false;
+        if (voltar && voltar.isConnected && voltar.focus) voltar.focus();
         resolver(ok);
       };
       const enviar = botao('Enviar assim mesmo', () => fim(true));
       const cancelar = botao('Cancelar', () => fim(false));
       p.append(msg, enviar, cancelar);
       p.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          fim(false);
-        }
+        e.stopPropagation(); // as teclas do aviso não são da página
+        if (e.key === 'Escape' && e.isTrusted) fim(false);
       });
       cancelar.focus();
     });
   }
 
   // ---------------------------------------------------------------- enviar (submit, Enter, botão)
+  //
+  // Um envio dispara mais de um evento: Enter → (o site) requestSubmit → submit; Enter num campo de uma linha → click no
+  // botão → submit. Decide no PRIMEIRO, porque o site pode enviar ali mesmo, e o `passe` deixa os SEGUINTES do mesmo
+  // texto seguirem sem nova decisão, aviso nem evento. Um evento da mesma etapa é outro envio, mesmo com texto igual.
+  const TECLA = 1;
+  const CLIQUE = 2;
+  const SUBMIT = 3;
 
-  // Devolve true quando o envio original segue (permitido, relatado ou mascarado).
-  function aplicarEnvio(e, av, el, reenviar) {
-    const ef = av.r.effective;
-    if (ef === 'block') {
-      parar(e);
-      aviso(av.r.message || `Envio recusado pela política da empresa: o texto contém ${rotulos(av)}.`);
-      emitir(av, 'submit', 'input', 'block');
-      return false;
-    }
-    if (ef === 'mask') {
-      const m = M.mascarar(av.texto, av.trechos, alvoMascara(av));
-      if (m.trocados > 0) {
-        definirValor(el, m.texto);
-        aviso(`${rotulos(av)} mascarado antes do envio.`);
-      }
-      emitir(av, 'submit', 'input', 'mask');
-      capturar('user', m.texto, 'complete'); // o que de fato foi enviado: o texto já mascarado pela política
-      return true; // o envio segue com o texto mascarado
-    }
-    if (ef === 'warn') {
-      parar(e);
-      orientar(av.r.message || `O texto contém ${rotulos(av)}${av.r.unsupported ? ' (ou não pôde ser classificado por inteiro)' : ''}. Enviar assim mesmo?`).then((ok) => {
-        emitir(av, 'submit', 'input', ok ? 'warn_confirmed' : 'warn_cancelled');
-        if (ok) {
-          capturar('user', av.texto, 'complete');
-          reenviar();
-        }
-      });
-      return false;
-    }
-    emitir(av, 'submit', 'input', ef);
-    capturar('user', av.texto, 'complete');
+  function temPasse(texto, etapa) {
+    if (!passe || passe.texto !== texto || passe.etapa >= etapa || passe.ate < performance.now()) return false;
+    passe.etapa = etapa;
     return true;
   }
 
-  const EVENTO_SEGURADO = { preventDefault() {}, stopImmediatePropagation() {}, stopPropagation() {} };
+  // `e`: o evento original, ou null quando já foi segurado. `reenviar`: refaz o envio. Devolve sem fazer nada quando o
+  // envio original pode seguir.
+  function decidirEnvio(e, el, reenviar, etapa) {
+    const texto = valorDe(el);
+    if (!texto.trim()) return void (e || comPasse(reenviar)); // nada a enviar no campo
+    if (temPasse(texto, etapa)) return void (e || comPasse(reenviar));
+    const av = avaliar(texto, 'submit', 'input');
+    if (!av.r) return void (e || comPasse(reenviar));
+    concluirEnvio(e, av, el, reenviar, etapa, false);
+  }
 
-  window.addEventListener(
-    'submit',
-    (e) => {
-      if (consumirBypass('submit')) return;
-      const form = e.target;
-      if (!(form instanceof HTMLFormElement)) return;
-      const submitter = e.submitter || undefined;
-      const reenviar = () => {
-        armarBypass('submit');
-        form.requestSubmit(submitter);
-      };
-      // devolve true quando o envio original segue
-      const fazer = (evento) => {
-        if (!ativo()) return true;
-        const el = campoDeComposicao(form);
-        if (!el) return true;
-        const av = avaliar(valorDe(el), 'submit', 'input');
-        if (!av.r) return true;
-        return aplicarEnvio(evento, av, el, reenviar);
-      };
-      if (carregando) {
-        // envio antes da política chegar: segura e decide quando ela chegar
-        parar(e);
-        pronto.then(() => {
-          if (fazer(EVENTO_SEGURADO)) reenviar();
-        });
+  function concluirEnvio(e, av, el, reenviar, etapa, confirmado) {
+    const ef = av.r.effective;
+    if (ef === 'block') {
+      if (e) parar(e);
+      aviso(av.r.message || `Envio recusado pela política da empresa: o texto contém ${rotulos(av)}.`);
+      emitir(av, 'submit', 'input', 'block');
+      return;
+    }
+    if (ef === 'mask') {
+      const m = M.mascarar(av.texto, av.trechos, alvoMascara(av));
+      if (m.trocados > 0 && !definirValor(el, m.texto)) {
+        // o editor não aceitou a troca: mandar assim enviaria o dado
+        if (e) parar(e);
+        aviso(`Envio recusado: não foi possível mascarar ${rotulos(av)} neste campo.`);
+        emitir(av, 'submit', 'input', 'block');
         return;
       }
-      fazer(e);
-    },
-    true,
-  );
+      if (m.trocados > 0) aviso(`${rotulos(av)} mascarado antes do envio.`);
+      emitir(av, 'submit', 'input', 'mask');
+      seguir(e, valorDe(el), reenviar, etapa);
+      return;
+    }
+    if (ef === 'warn' && !confirmado) {
+      if (e) parar(e);
+      orientar(av.r.message || `O texto contém ${rotulos(av)}${av.r.unsupported ? ' (ou não pôde ser classificado por inteiro)' : ''}. Enviar assim mesmo?`).then((ok) => {
+        if (!ok) return emitir(av, 'submit', 'input', 'warn_cancelled');
+        // o campo pode ter mudado com o aviso aberto: o que foi confirmado é o texto que o usuário viu
+        const agora = valorDe(el);
+        if (agora === av.texto) return concluirEnvio(null, av, el, reenviar, etapa, true);
+        const novo = avaliar(agora, 'submit', 'input');
+        if (novo.r) concluirEnvio(null, novo, el, reenviar, etapa, false);
+      });
+      return;
+    }
+    emitir(av, 'submit', 'input', ef === 'warn' ? 'warn_confirmed' : ef);
+    seguir(e, av.texto, reenviar, etapa);
+  }
+
+  // O envio segue: o original, se ainda está em curso, ou refeito.
+  function seguir(e, texto, reenviar, etapa) {
+    passe = { texto, etapa, ate: performance.now() + 2000 };
+    capturar('user', texto, 'complete'); // o que de fato sai
+    if (!e) comPasse(reenviar);
+  }
+
+  // Antes de a política chegar, o envio espera por ela. `achar()`: o campo, procurado só quando for decidir.
+  function interceptarEnvio(e, etapa, achar, reenviar) {
+    if (reenviando || meus.has(e)) return;
+    if (perguntando) return parar(e);
+    if (carregando) {
+      parar(e);
+      pronto.then(() => {
+        const el = ativo() ? achar() : null;
+        if (el) decidirEnvio(null, el, reenviar, etapa);
+        else comPasse(reenviar);
+      });
+      return;
+    }
+    if (!ativo()) return;
+    const el = achar();
+    if (el) decidirEnvio(e, el, reenviar, etapa);
+  }
+
+  function aoSubmeter(e) {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    const submitter = e.submitter || undefined;
+    interceptarEnvio(e, SUBMIT, () => campoDeComposicao(form), () => form.requestSubmit(submitter && submitter.isConnected ? submitter : undefined));
+  }
+
+  window.addEventListener('submit', aoSubmeter, true);
 
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !ativo()) return;
-      const el = e.target;
-      if (!editavel(el) || el.closest('form')) return; // dentro de formulário: decide o `submit`
-      if (consumirBypass('enter')) return;
-      const av = avaliar(valorDe(el), 'submit', 'input');
-      if (!av.r) return;
-      aplicarEnvio(e, av, el, () => {
-        armarBypass('enter');
-        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
-      });
+      vigiarCaminho(e);
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      const el = alvoDe(e);
+      if (!editavel(el)) return;
+      const { ctrlKey, metaKey, altKey } = e;
+      interceptarEnvio(
+        e,
+        TECLA,
+        () => el,
+        () => {
+          const outro = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, ctrlKey, metaKey, altKey, bubbles: true, cancelable: true, composed: true });
+          meus.add(outro);
+          const livre = el.dispatchEvent(outro);
+          // o navegador não faz a ação padrão de uma tecla criada por script: no campo de uma linha, enviar o formulário
+          if (livre && el instanceof HTMLInputElement && el.form) el.form.requestSubmit();
+        },
+      );
     },
     true,
   );
 
-  const BOTAO_GENERICO = 'button[aria-label*="send" i], button[aria-label*="enviar" i], button[data-testid*="send" i]';
+  const BOTAO_GENERICO = 'button[aria-label*="send" i], button[aria-label*="enviar" i], button[data-testid*="send" i], [role="button"][aria-label*="send" i], [role="button"][aria-label*="enviar" i]';
 
   window.addEventListener(
     'click',
     (e) => {
-      if (!ativo() || !(e.target instanceof Element)) return;
-      const sel = seletorApp('sendSelector') || BOTAO_GENERICO;
-      let botao = null;
-      try {
-        botao = e.target.closest(sel);
-      } catch (x) {
-        botao = null;
+      vigiarCaminho(e);
+      if (!ativo() && !carregando) return;
+      const alvo = alvoDe(e);
+      if (!(alvo instanceof Element)) return;
+      // botão que submete um formulário com o campo da mensagem: o site pode enviar no próprio clique
+      const submete = subir(alvo, 'button, input[type="submit"], input[type="image"]');
+      let botao = submete && submete.form && /^(submit|image)$/.test(submete.type) && campoDeComposicao(submete.form) ? submete : null;
+      let achar = botao ? () => campoDeComposicao(botao.form) : null;
+      if (!botao) {
+        try {
+          botao = subir(alvo, seletorApp('sendSelector') || BOTAO_GENERICO);
+        } catch (x) {
+          botao = null;
+        }
+        achar = () => campoDeComposicao(botao);
       }
-      if (!botao || (botao.form && botao.type === 'submit')) return; // botão de formulário: decide o `submit`
-      if (consumirBypass('click')) return;
-      const el = campoDeComposicao(null);
-      if (!el) return;
-      const av = avaliar(valorDe(el), 'submit', 'input');
-      if (!av.r) return;
-      aplicarEnvio(e, av, el, () => {
-        armarBypass('click');
-        botao.click();
-      });
+      if (botao) interceptarEnvio(e, CLIQUE, achar, () => botao.click());
     },
     true,
   );
 
-  // ---------------------------------------------------------------- colar
+  for (const tipo of ['focusin', 'pointerdown', 'dragenter']) window.addEventListener(tipo, vigiarCaminho, true);
+
+  // ---------------------------------------------------------------- colar e soltar
+
+  // O texto que a página receberia: puro ou, sem ele, o do HTML e o dos endereços.
+  function textoDe(dt) {
+    const puro = dt.getData('text/plain');
+    if (puro) return puro;
+    const html = dt.getData('text/html');
+    if (html) return new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
+    return dt.getData('text/uri-list');
+  }
+
+  const campoDoAlvo = (alvo) => (alvo instanceof Element ? subir(alvo, `textarea, input, ${CAMPOS}`) || alvo : null);
+
+  // Decide o texto colado ou solto. Devolve {segue: a página pode receber o original, texto: o que inserir no lugar}.
+  function decidirTexto(texto, oQue) {
+    const av = avaliar(texto, 'paste', 'input');
+    if (!av.r) return { segue: true };
+    const ef = av.r.effective;
+    if (ef === 'block') {
+      aviso(av.r.message || `${oQue} pela política da empresa: o texto contém ${rotulos(av)}.`);
+      emitir(av, 'paste', 'input', 'block');
+      return { segue: false, texto: '' };
+    }
+    if (ef === 'mask') {
+      const m = M.mascarar(texto, av.trechos, alvoMascara(av));
+      if (m.trocados > 0) aviso(`${rotulos(av)} mascarado antes de entrar no campo.`);
+      emitir(av, 'paste', 'input', 'mask');
+      return { segue: m.trocados === 0, texto: m.texto };
+    }
+    if (ef === 'report_warn') aviso(av.r.message || `Atenção: o texto contém ${rotulos(av)}.`);
+    emitir(av, 'paste', 'input', ef);
+    return { segue: true };
+  }
+
+  // Colar e soltar têm a mesma forma: texto, arquivos ou os dois (uma planilha copiada vem como texto e imagem).
+  // `refazer(dados)`: entrega à página um DataTransfer novo com o que foi permitido.
+  function interceptarEntrada(e, dt, oQue, refazer) {
+    if (!dt || meus.has(e) || !e.isTrusted) return; // evento criado pela página não traz dado do usuário
+    if (!ativo() && !carregando) return;
+    const arquivos = [...dt.files];
+    const texto = textoDe(dt);
+    if (!texto && arquivos.length === 0) return;
+    const html = dt.getData('text/html');
+    const alvo = alvoDe(e);
+    const entregar = (final, t, original) => {
+      if (final.length === 0) {
+        if (t) inserir(campoDoAlvo(alvo), t);
+        return;
+      }
+      const novo = new DataTransfer();
+      final.forEach((f) => novo.items.add(f));
+      if (t) novo.setData('text/plain', t);
+      if (t && original && html) novo.setData('text/html', html);
+      refazer(alvo, novo);
+    };
+    if (carregando) {
+      parar(e);
+      pronto.then(async () => {
+        if (!ativo()) return entregar(arquivos, texto, true);
+        const d = texto ? decidirTexto(texto, oQue) : { segue: true };
+        const t = d.segue ? texto : d.texto;
+        entregar(arquivos.length ? await decidirArquivos(arquivos) : [], t, d.segue);
+      });
+      return;
+    }
+    const d = texto ? decidirTexto(texto, oQue) : { segue: true };
+    const t = d.segue ? texto : d.texto;
+    if (arquivos.length === 0) {
+      if (d.segue) return;
+      parar(e);
+      entregar([], t, false);
+      return;
+    }
+    const jaDecididos = decidirSemLer(arquivos);
+    if (jaDecididos && d.segue) return; // nada muda: a página recebe o original
+    parar(e);
+    if (jaDecididos) entregar(arquivos, t, d.segue);
+    else decidirArquivos(arquivos).then((final) => entregar(final, t, d.segue));
+  }
 
   window.addEventListener(
     'paste',
+    (e) =>
+      interceptarEntrada(e, e.clipboardData, 'Colagem recusada', (alvo, dt) => {
+        const outro = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true, composed: true });
+        meus.add(outro);
+        alvo.dispatchEvent(outro);
+      }),
+    true,
+  );
+
+  window.addEventListener(
+    'drop',
     (e) => {
-      if (!e.clipboardData) return;
-      const texto = e.clipboardData.getData('text/plain');
-      if (!texto) return;
-      const el = e.target instanceof Element ? e.target.closest('textarea, input, [contenteditable="true"]') || e.target : null;
-      const fazer = (evento, segurado) => {
-        if (!ativo()) {
-          if (segurado) inserir(el, texto);
-          return;
-        }
-        const av = avaliar(texto, 'paste', 'input');
-        if (!av.r) {
-          if (segurado) inserir(el, texto);
-          return;
-        }
-        const ef = av.r.effective;
-        if (ef === 'block') {
-          parar(evento);
-          aviso(av.r.message || `Colagem recusada pela política da empresa: o texto contém ${rotulos(av)}.`);
-          emitir(av, 'paste', 'input', 'block');
-          return;
-        }
-        if (ef === 'mask') {
-          parar(evento);
-          const m = M.mascarar(texto, av.trechos, alvoMascara(av));
-          inserir(el, m.texto);
-          if (m.trocados > 0) aviso(`${rotulos(av)} mascarado na colagem.`);
-          emitir(av, 'paste', 'input', 'mask');
-          return;
-        }
-        if (ef === 'report_warn') aviso(av.r.message || `Atenção: o texto colado contém ${rotulos(av)}.`);
-        if (segurado) inserir(el, texto);
-        emitir(av, 'paste', 'input', ef);
-      };
-      if (carregando) {
-        parar(e);
-        pronto.then(() => fazer(EVENTO_SEGURADO, true));
-        return;
-      }
-      fazer(e, false);
+      const { clientX, clientY } = e;
+      interceptarEntrada(e, e.dataTransfer, 'Texto recusado', (alvo, dt) => {
+        const outro = new DragEvent('drop', { dataTransfer: dt, clientX, clientY, bubbles: true, cancelable: true, composed: true });
+        meus.add(outro);
+        alvo.dispatchEvent(outro);
+      });
     },
     true,
   );
@@ -507,9 +687,11 @@
   window.addEventListener(
     'input',
     (e) => {
-      if (!ativo()) return;
-      const el = e.target;
+      const el = alvoDe(e);
+      if (el instanceof HTMLInputElement && el.type === 'file') return aoEscolherArquivo(e); // antes do `change`
       if (!editavel(el)) return;
+      ultimoEditado = new WeakRef(el);
+      if (!ativo() || !e.isTrusted) return;
       clearTimeout(esperaDigitar.get(el));
       esperaDigitar.set(
         el,
@@ -528,95 +710,132 @@
     true,
   );
 
-  // ---------------------------------------------------------------- anexar (campo de arquivo e soltar)
+  // ---------------------------------------------------------------- anexar
+
+  const metaDe = (f) => ({ ext: D.extensaoDe(f.name), mime: f.type || '', bytes: f.size });
+
+  // Arquivo que não é de texto não precisa ser lido: decide na hora. Se todos passam, relata e devolve true, e a página
+  // recebe o evento original; senão devolve false e nada foi relatado.
+  function decidirSemLer(arquivos) {
+    const avs = [];
+    for (const f of arquivos) {
+      if (D.suporteArquivo(f.name, 0, politica.limits) !== 'format') return false;
+      const av = avaliar('', 'attach', 'input', { unsupported: 'format', maskable: false, bytes: f.size });
+      if (!['allow', 'report', 'would_warn', 'would_mask', 'would_block'].includes(av.r.effective)) return false;
+      avs.push([av, metaDe(f)]);
+    }
+    for (const [av, meta] of avs) emitir(av, 'attach', 'input', av.r.effective, meta);
+    lembrarArquivos(arquivos);
+    return true;
+  }
+
+  // Lê e classifica o arquivo inteiro até `maxFileBytes`, cedendo a vez à página; o que passa disso é `size`.
+  async function avaliarArquivo(f) {
+    const lim = politica.limits;
+    let unsupported = D.suporteArquivo(f.name, f.size, lim);
+    let lido = null;
+    let trechos = [];
+    if (unsupported !== 'format') {
+      lido = await Aq.ler(f, lim.maxFileBytes);
+      if (!lido) unsupported = 'format'; // extensão de texto, conteúdo binário
+      else {
+        trechos = await C.detectarEmFatias(lido.texto, compilados);
+        if (!unsupported && !trechos.incompleto && D.idiomaSemSuporte(lido.texto.slice(0, 65536))) unsupported = 'language';
+      }
+    }
+    const inteiro = !!lido && f.size <= lim.maxFileBytes && !trechos.incompleto;
+    return { f, lido, av: avaliar(lido ? lido.texto : '', 'attach', 'input', { unsupported, trechos, maskable: inteiro, bytes: f.size }) };
+  }
 
   async function decidirArquivos(arquivos) {
-    const lim = politica.limits;
-    const saida = [];
-    const avisos = [];
-    for (const f of arquivos) {
-      const ext = D.extensaoDe(f.name);
-      const meta = { ext, mime: (f.type || '').toLowerCase().slice(0, 120), bytes: f.size };
-      const unsupported = D.suporteArquivo(f.name, f.size, lim);
-      const ehTexto = D.FORMATOS_TEXTO.includes(ext);
-      const conteudo = ehTexto ? await f.slice(0, lim.maxFileBytes).text() : '';
-      const av = avaliar(conteudo, 'attach', 'input', { unsupported, maskable: ehTexto && !unsupported });
-      av.bytes = f.size;
-      if (!av.r) {
-        saida.push({ f, av, meta, ef: 'allow' });
-        continue;
-      }
-      saida.push({ f, av, meta, ef: av.r.effective });
-      if (av.r.effective === 'warn') avisos.push(av);
-    }
+    const lista = [];
+    for (const f of arquivos) lista.push(await avaliarArquivo(f));
+    const duvida = lista.find((s) => s.av.r.effective === 'warn');
     let confirmado = true;
-    if (avisos.length) {
-      confirmado = await orientar(avisos[0].r.message || `O anexo contém ${rotulos(avisos[0])}${avisos[0].r.unsupported ? ' ou não pôde ser classificado' : ''}. Anexar assim mesmo?`);
-    }
+    if (duvida) confirmado = await orientar(duvida.av.r.message || `O anexo contém ${rotulos(duvida.av)}${duvida.av.r.unsupported ? ' ou não pôde ser classificado' : ''}. Anexar assim mesmo?`);
     const final = [];
-    for (const s of saida) {
-      let efetiva = s.ef;
-      if (s.ef === 'block') {
-        aviso(s.av.r.message || 'O anexo foi removido pela política da empresa.');
-      } else if (s.ef === 'mask') {
-        const m = M.mascarar(s.av.texto, s.av.trechos, alvoMascara(s.av));
-        final.push(new File([m.texto], s.f.name, { type: s.f.type, lastModified: s.f.lastModified }));
-        if (m.trocados > 0) aviso(`${rotulos(s.av)} mascarado no anexo.`);
-      } else if (s.ef === 'warn') {
+    for (const { f, lido, av } of lista) {
+      let efetiva = av.r.effective;
+      if (efetiva === 'block') {
+        aviso(av.r.message || 'O anexo foi removido pela política da empresa.');
+      } else if (efetiva === 'mask') {
+        const m = M.mascarar(av.texto, av.trechos, alvoMascara(av));
+        final.push(m.trocados > 0 ? new File([Aq.codificar(m.texto, lido.codificacao)], f.name, { type: f.type, lastModified: f.lastModified }) : f);
+        if (m.trocados > 0) aviso(`${rotulos(av)} mascarado no anexo.`);
+      } else if (efetiva === 'warn') {
         efetiva = confirmado ? 'warn_confirmed' : 'warn_cancelled';
-        if (confirmado) final.push(s.f);
+        if (confirmado) final.push(f);
       } else {
-        final.push(s.f);
+        final.push(f);
       }
-      if (s.av.r) emitir(s.av, 'attach', 'input', efetiva, s.meta);
+      emitir(av, 'attach', 'input', efetiva, metaDe(f));
     }
+    lembrarArquivos(final);
     return final;
   }
 
-  window.addEventListener(
-    'change',
-    (e) => {
-      const input = e.target;
-      if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.files || input.files.length === 0) return;
-      if (consumirBypass('attach')) return;
-      if (!ativo() && !carregando) return;
-      parar(e); // a página só vê o anexo depois da decisão
-      const arquivos = [...input.files];
-      pronto
-        .then(() => (ativo() ? decidirArquivos(arquivos) : arquivos))
-        .then((final) => {
-          if (final.length === 0) {
-            input.value = '';
-            return;
-          }
-          const dt = new DataTransfer();
-          final.forEach((f) => dt.items.add(f));
-          input.files = dt.files;
-          armarBypass('attach');
-          input.dispatchEvent(new Event('change', { bubbles: true }));
-        });
-    },
-    true,
-  );
+  // A escolha de arquivo dispara `input` e depois `change`, e o site pode ler o campo em qualquer um: decide no
+  // primeiro e o segundo tem o mesmo destino.
+  const escolhas = new WeakMap(); // campo → 'segue' | 'retido', até o `change`
 
+  // O site às vezes põe num campo o arquivo que recebeu colado ou solto e emite `change` ele mesmo: já foi decidido.
+  let jaVistos = []; // [assinatura, até quando]
+  const assinar = (f) => `${f.name}|${f.size}|${f.lastModified}|${f.type}`;
+  function lembrarArquivos(lista) {
+    const agora = performance.now();
+    jaVistos = jaVistos.filter(([, ate]) => ate > agora).concat(lista.map((f) => [assinar(f), agora + 10000])).slice(-200);
+  }
+  const todosVistos = (lista) => lista.every((f) => jaVistos.some(([a, ate]) => a === assinar(f) && ate > performance.now()));
+
+  function aoEscolherArquivo(e) {
+    const campo = e.composedPath()[0];
+    if (!(campo instanceof HTMLInputElement) || campo.type !== 'file' || meus.has(e)) return;
+    const antes = escolhas.get(campo);
+    if (antes && e.type === 'change') {
+      escolhas.delete(campo);
+      if (antes === 'retido') parar(e);
+      return;
+    }
+    if (!campo.files || campo.files.length === 0 || (!ativo() && !carregando)) return;
+    const arquivos = [...campo.files];
+    if (!e.isTrusted && todosVistos(arquivos)) return;
+    if (!carregando && decidirSemLer(arquivos)) {
+      if (e.type === 'input') escolhas.set(campo, 'segue');
+      return;
+    }
+    parar(e); // a página só vê o anexo depois da decisão
+    if (e.type === 'input') escolhas.set(campo, 'retido');
+    pronto
+      .then(() => (ativo() ? decidirArquivos(arquivos) : arquivos))
+      .then((final) => {
+        if (final.length === 0) {
+          campo.value = '';
+          return;
+        }
+        const dt = new DataTransfer();
+        final.forEach((f) => dt.items.add(f));
+        campo.files = dt.files;
+        for (const tipo of ['input', 'change']) {
+          const outro = new Event(tipo, { bubbles: true, composed: tipo === 'input' });
+          meus.add(outro);
+          campo.dispatchEvent(outro);
+        }
+      });
+  }
+
+  window.addEventListener('change', aoEscolherArquivo, true);
+
+  // Campo de arquivo que não está no documento (src/pagina.js o apresenta por um instante): os eventos dele só existem
+  // nele mesmo. Na captura, no próprio alvo, estes ouvintes rodam antes dos do site.
+  const soltos = new WeakSet();
   window.addEventListener(
-    'drop',
+    'openedr-campo-solto',
     (e) => {
-      if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
-      if (consumirBypass('drop')) return;
-      if (!ativo() && !carregando) return;
-      parar(e);
-      const alvo = e.target;
-      const arquivos = [...e.dataTransfer.files];
-      pronto
-        .then(() => (ativo() ? decidirArquivos(arquivos) : arquivos))
-        .then((final) => {
-          if (final.length === 0) return;
-          const dt = new DataTransfer();
-          final.forEach((f) => dt.items.add(f));
-          armarBypass('drop');
-          alvo.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-        });
+      const campo = e.composedPath()[0];
+      if (!(campo instanceof HTMLInputElement) || campo.type !== 'file' || soltos.has(campo)) return;
+      soltos.add(campo);
+      campo.addEventListener('input', aoEscolherArquivo, true);
+      campo.addEventListener('change', aoEscolherArquivo, true);
     },
     true,
   );

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { fleetDevicesHref, type FleetCounts, type FleetTarget, type FleetUpdates } from '../../api/fleet';
@@ -189,6 +189,8 @@ describe('Atualizações da frota', () => {
     expect(await screen.findByText('Anel de atualização: piloto')).toBeInTheDocument();
     expect(screen.getByText('Alvo de versão: Linux aarch64')).toBeInTheDocument();
     expect(screen.getByText('Verificação de atualização: sem falha')).toBeInTheDocument();
+    // The chips come from the address: they can be on screen before the requests leave.
+    await waitFor(() => expect(mock.to('GET', '/api/devices/facets')).not.toHaveLength(0));
     const call = mock.to('GET', '/api/devices')[0];
     expect(['state', 'ring', 'target', 'update', 'update_check'].map((k) => call.query.get(k))).toEqual(['active', 'piloto', 'aarch64', 'outdated', 'ok']);
     expect(mock.to('GET', '/api/devices/facets')[0].query.get('ring')).toBe('piloto');

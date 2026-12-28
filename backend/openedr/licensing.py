@@ -1028,7 +1028,10 @@ def status(db: Session, settings: Settings | None = None, now: datetime | None =
         if state == "grace"
         else None
     )
+    from openedr import license_sync
+
     return {
+        "sync": license_sync.view(row),
         "state": state,
         "error": error,
         # What the console banner says: ``absent`` (no license: get the free one at ``signup_url``), ``invalid``,

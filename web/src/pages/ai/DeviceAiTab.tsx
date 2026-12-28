@@ -14,6 +14,7 @@ import { aiHref } from '../../lib/routes';
 import { LiveQueryTable } from '../actions/ActionResultView';
 import { SourceFlag } from './AssetsTab';
 import { HealthTable } from './SourceHealthTab';
+import { AppControlNativeCard } from './AppControlNativeCard';
 import { ASSET_TYPE_LABEL, RISK_LABEL, RISK_TONE } from './aiLabels';
 import { deviceOs } from '../../lib/deviceOs';
 import { clientName } from './conversationLabels';
@@ -54,6 +55,7 @@ export function DeviceAiTab({ device }: { device: Device }) {
           )
         }
       </Loadable>
+      {device.app_control_native ? <AppControlNativeCard n={device.app_control_native} /> : null}
       <Card
         title="Ativos de IA neste host"
         subtitle={linux ? 'Varredura agendada do agente; como root quando o responder está ligado.' : 'Só por consulta ao vivo no agente Windows.'}

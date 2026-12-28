@@ -53,7 +53,21 @@ async function secondFactor(page: Page) {
   throw new Error('O segundo fator foi recusado duas vezes: confira E2E_MFA_SECRET e o relógio desta máquina.');
 }
 
+/**
+ * Chromium drops every open connection when a network interface of the machine appears or goes, and the runners of the
+ * pool share one Docker host (a container of another job is enough). The console repeats a read by itself, never a
+ * write, so the login is sent again here; only for this error, which is printed. Any other failure is a failure.
+ */
+const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED';
+
 async function login(page: Page) {
+  let networkChanged = false;
+  page.on('requestfailed', (r) => {
+    const reason = r.failure()?.errorText ?? '';
+    if (reason === 'net::ERR_ABORTED') return; // the page itself gave the request up
+    console.log(`request failed: ${r.method()} ${new URL(r.url()).pathname}: ${reason}`);
+    if (reason === NETWORK_CHANGED && r.url().endsWith('/api/auth/login')) networkChanged = true;
+  });
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Entrar no console' })).toBeVisible();
   await page.getByLabel('Usuário', { exact: true }).fill(USER);
@@ -65,7 +79,12 @@ async function login(page: Page) {
   const enrollRequired = page.getByRole('heading', { name: 'Cadastro obrigatório do segundo fator (MFA)' });
   // Only an error on the login card itself means the login was refused.
   const refused = page.locator('.auth-card').getByRole('alert');
-  await expect(nav(page).or(mfaStep).or(changeRequired).or(enrollRequired).or(refused).first()).toBeVisible();
+  const answered = nav(page).or(mfaStep).or(changeRequired).or(enrollRequired);
+  await expect(answered.or(refused).first()).toBeVisible();
+  if (networkChanged && (await refused.isVisible())) {
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await expect(answered.first()).toBeVisible();
+  }
   if (await refused.isVisible()) throw new Error(`Login recusado: ${await refused.innerText()}`);
   if (await mfaStep.isVisible()) {
     await secondFactor(page);

@@ -478,6 +478,55 @@ describe('Política: resposta automática', () => {
 
 describe('riskyResponseChanges', () => {
   const off = { enabled: false, dry_run: true, max_per_min: 5 };
+  it('offers to end the AI agent only for a sequence rule, warns, and trusts the dry-run the device reports', async () => {
+    const user = userEvent.setup();
+    const policy = withBehavior({
+      v: 4,
+      mode: 'shadow',
+      disabled_rules: [],
+      rules: { 'OEDR-BHV-0101': { mode: 'alert', version: 1 }, 'OEDR-BHV-0422': { mode: 'alert', version: 2 } },
+      response: { enabled: true, dry_run: false, max_per_min: 5 },
+    });
+    const [linux, old] = status().devices;
+    const latch = { enabled: true, dry_run: false, max_per_min: 5 };
+    installFetch([
+      ...sessionRoutes('admin'),
+      ...routes(policy, [
+        [
+          'GET',
+          '/api/policies/p1/behavior/response',
+          () =>
+            json(
+              200,
+              status({
+                latch,
+                actions: ['kill_process', 'contain_ai_instance'],
+                contain_rules: ['OEDR-BHV-0422'],
+                devices: [
+                  { ...linux, hostname: 'win-01', os: 'windows', engine: { ...linux.engine, responseDryRun: 'true' } },
+                  { ...linux, device_id: 'd3', hostname: 'web-02', engine: { responseLatch: 'on' }, containment_dropped: ['OEDR-BHV-0422'] },
+                  old,
+                ],
+              }),
+            ),
+        ],
+      ]),
+    ]);
+    renderApp('/policies/p1');
+    await user.click(await screen.findByRole('tab', { name: 'Resposta automática' }));
+    const devices = await screen.findByRole('table', { name: 'Resposta por dispositivo' });
+    expect(within(devices).getByText(/a política pede execução, mas este dispositivo só simula/)).toBeInTheDocument();
+    expect(within(devices).getByText(/dry-run não informado/)).toBeInTheDocument();
+    expect(within(devices).getByText(/Não encerra agentes de IA: .*OEDR-BHV-0422/)).toBeInTheDocument();
+    // off by default, and only for the sequence rule
+    const contain = await screen.findByRole('checkbox', { name: 'Encerrar o agente de IA que disparou a regra em OEDR-BHV-0422 v2' });
+    expect(contain).not.toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: /Encerrar o agente de IA .* OEDR-BHV-0101/ })).toBeNull();
+    await user.click(contain);
+    expect(screen.getByText(/O agente de IA será encerrado de verdade/)).toBeInTheDocument();
+    expect(screen.getByText(/exige confirmação digitada|exigem confirmação digitada/)).toBeInTheDocument();
+  });
+
   it('mirrors the server: latch on, dry-run left and an action permitted; narrowing is never risky', () => {
     expect(riskyResponseChanges(off, { ...off, enabled: true }, {}, {}, {})).toHaveLength(1);
     expect(riskyResponseChanges(off, { ...off, enabled: true, dry_run: false }, {}, {}, {})).toHaveLength(2);

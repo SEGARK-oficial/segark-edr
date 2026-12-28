@@ -282,3 +282,19 @@
   max-height: 22rem;
   overflow: auto;
 }
+
+.license-sync-choice .checkbox {
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.license-sync-choice p,
+.license-sync p {
+  overflow-wrap: anywhere;
+  margin-block: var(--space-2);
+}
+
+.license-sync .card-head,
+.license-sync .card-actions {
+  flex-wrap: wrap;
+}

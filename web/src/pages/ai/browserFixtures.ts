@@ -43,7 +43,7 @@ export function fxBrowserPolicy(over: Partial<BrowserPolicyPage> = {}): BrowserP
         rev: 'bdp-2026-12-20.1',
         mode: 'enforce',
         corporate_domains: ['empresa.example'],
-        custom_apps: [{ id: 'chat_lab', name: 'Chat de laboratório', hosts: ['chat.exemplo.test'] }],
+        custom_apps: [{ id: 'chat_lab', name: 'Chat de laboratório', hosts: ['chat.exemplo.test'], reads: 'none', account: false, response: false }],
         blocked_apps: ['chat_proibido'],
         classifiers: ['cpf', 'cnpj', 'secret_key'],
         rules: [
@@ -79,6 +79,8 @@ function inst(over: Partial<Installation>): Installation {
     state: 'covered',
     covered: true,
     state_reason: null,
+    policy_since: null,
+    heartbeat_s: 300,
     accounts: { corporate: 6, personal: 2, unknown: 1 },
     unknown_account: false,
     dropped: 0,
@@ -97,15 +99,17 @@ export const FX_BR_COVERAGE: BrowserCoverage = {
     inst({ install_id: 'a1', browser: 'edge', browser_version: '143.0.3650.1', state: 'audit_only', mode: 'audit', accounts: { corporate: 3, personal: 0, unknown: 0 }, allowed: 0 }),
     inst({ install_id: 'a2', device_id: FX_BR_DEVICE2, hostname: 'notebook-ficticio-02', state: 'extension_inactive', covered: false, last_heartbeat_at: '2026-12-19T22:00:00Z', accounts: { corporate: 0, personal: 0, unknown: 0 }, allowed: 0 }),
     inst({ install_id: 'a3', device_id: null, hostname: null, device_ref: null, managed: false, policy_rev: null, mode: null, state: 'unmanaged_profile', covered: false, accounts: { corporate: 0, personal: 0, unknown: 0 }, allowed: 0 }),
+    inst({ install_id: 'a5', state: 'policy_stale', state_reason: 'rules[0].decision', policy_since: '2026-12-18T09:00:00Z', accounts: { corporate: 0, personal: 0, unknown: 0 }, allowed: 0 }),
     inst({ install_id: 'a4', state: 'policy_invalid', covered: false, state_reason: 'rules[3].decision', accounts: { corporate: 0, personal: 0, unknown: 0 }, allowed: 0 }),
   ],
   gaps: [
     { device_id: FX_BR_DEVICE2, hostname: 'notebook-ficticio-02', browser: 'chrome', state: 'no_extension', covered: false },
     { device_id: FX_BR_DEVICE2, hostname: 'notebook-ficticio-02', browser: 'firefox', state: 'unsupported_browser', covered: false },
   ],
-  totals: { covered: 1, audit_only: 1, extension_inactive: 1, unmanaged_profile: 1, policy_invalid: 1, no_extension: 1, unsupported_browser: 1 },
-  covered: 2,
+  totals: { covered: 1, audit_only: 1, policy_stale: 1, extension_inactive: 1, unmanaged_profile: 1, policy_invalid: 1, no_extension: 1, unsupported_browser: 1 },
+  covered: 3,
   not_covered: 5,
+  catalog: { apps: 38, account: 0, response: 0 },
 };
 
 export function fxDecision(over: Partial<BrowserDecisionItem> = {}): BrowserDecisionItem {

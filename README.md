@@ -159,14 +159,14 @@ The step-by-step guide is
 [docs.segark.com/en/edr/instalacao/plataforma](https://docs.segark.com/en/edr/instalacao/plataforma).
 
 ```bash
-git clone --branch v1.7.0 https://github.com/SEGARK-oficial/segark-edr.git
+git clone --branch v1.7.1 https://github.com/SEGARK-oficial/segark-edr.git
 cd segark-edr/deploy
 
 docker build -t openedr/backend:dev ../backend
 cp .env.example .env && chmod 600 .env
 
 # Signer image, secrets and signing keys
-SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.7.0     # pin it by digest in production
+SIGNER_IMAGE=ghcr.io/segark-oficial/segark-edr-signer:1.7.1     # pin it by digest in production
 docker pull "$SIGNER_IMAGE" && echo "SIGNER_IMAGE=$SIGNER_IMAGE" >> .env
 docker run --rm --network none openedr/backend:dev python -m openedr.cli gen-secrets >> .env
 (umask 077; docker run --rm --network none "$SIGNER_IMAGE" gen-keys > signer-keys.offline)
@@ -194,6 +194,12 @@ one-time password, choose a new password and enrol an authenticator app (require
 **Administração › Licença** (the console is in Portuguese): without it no agent can enrol and no agent release is
 downloaded. Agent and detection content releases come from the SEGARK distribution server with that license,
 nothing to configure. Install the first agent from **Implantação** (deployment).
+
+New activations enable portal sync by default. The server registers the installation with the license account,
+checks the returned bundle locally and sends signed endpoint counts at activation and every six hours.
+Clear the checkbox before saving for local-only validation. For an isolated installation, set
+`OPENEDR_LICENSE_SYNC_ENABLED=false` before startup and use **Operações offline** to transfer files.
+Agent releases and intelligence sharing have independent controls. Existing installations stay local until enabled.
 
 Upgrades, backups, certificate renewal, external databases and high availability:
 [`docs/OPERATIONS.md`](docs/OPERATIONS.md).

@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test testes/*.test.js",
     "build:lab": "node scripts/build-lab.mjs",
-    "prova": "sh prova/run.sh"
+    "prova": "sh prova/run.sh",
+    "prova:local": "node --test prova/local.test.js"
   }
 }

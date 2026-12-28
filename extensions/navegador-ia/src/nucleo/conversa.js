@@ -25,48 +25,14 @@
   const PADRAO_BYTES = 16384;
   const HEX64 = /^[0-9a-f]{64}$/;
 
-  // Segredos mascarados sempre, qualquer que seja a política de dados da 4A. A ordem importa nos empates: o trecho que
-  // começa antes e é maior vence (os sobrepostos viram um só). Os da 4A (`private_key`, `jwt`) vêm de
-  // classificadores.js; os demais são mais específicos que o `secret_key` da 4A, para o tipo sair certo.
-  const PROPRIOS = [
-    { kind: 'connection_string', re: /\b(?:Server|Data Source|Host|Endpoint|DefaultEndpointsProtocol|AccountName)=[^;\r\n]*;(?:[^;\r\n]*;)*?\s*(?:Password|Pwd|AccountKey|SharedAccessKey)=[^;\r\n]+;?/gi },
-    { kind: 'password_url', re: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@]{1,128}:[^\s@/]{1,256}@/gi },
-    { kind: 'aws_key', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
-    { kind: 'aws_secret', re: /\baws_secret_access_key\s*[=:]\s*["']?[A-Za-z0-9/+=]{40}\b/gi },
-    { kind: 'google_api_key', re: /\bAIza[0-9A-Za-z_-]{35}/g },
-    { kind: 'github_token', re: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})/g },
-    { kind: 'slack_token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}/g },
-    { kind: 'api_key', re: /\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}/g },
-    { kind: 'password_assignment', re: /\b(?:senha|password|passwd|pwd|secret|segredo|token|api[_-]?key|client[_-]?secret)\s*[=:]\s*["']?[^\s"',;]{6,}/gi },
-  ];
-  const DA_4A = cls.compilar({ builtin: ['private_key', 'jwt'] }).map((c) => ({ kind: c.id, re: c.re, valida: c.valida }));
-  const SEGREDOS = DA_4A.concat(PROPRIOS);
-
-  function trechosDeSegredo(texto) {
-    const trechos = [];
-    if (!texto) return trechos;
-    for (const s of SEGREDOS) {
-      s.re.lastIndex = 0;
-      let m;
-      let guarda = 0;
-      while ((m = s.re.exec(texto)) !== null) {
-        if (m[0].length === 0) {
-          s.re.lastIndex++;
-          continue;
-        }
-        if (!s.valida || s.valida(m[0])) trechos.push({ kind: s.kind, inicio: m.index, fim: m.index + m[0].length });
-        if (++guarda > 10000) break;
-      }
-    }
-    trechos.sort((a, b) => a.inicio - b.inicio || b.fim - a.fim);
-    return trechos;
-  }
-
+  // Segredos mascarados sempre, qualquer que seja a política de dados da 4A: a mesma lista da decisão
+  // (classificadores.js), aqui com o tipo de cada um. A ordem importa nos empates: o trecho que começa antes e é maior
+  // vence (os sobrepostos viram um só).
   // Troca cada segredo por `[SEGREDO-<tipo>]` (idempotente: o rótulo não casa com nenhum padrão). Devolve o texto mascarado e as contagens por tipo (ordenadas).
   function mascararSegredos(texto) {
     const s = String(texto == null ? '' : texto);
     const fundidos = [];
-    for (const t of trechosDeSegredo(s)) {
+    for (const t of cls.detectar(s, cls.COMPILADOS_SEGREDO)) {
       const ult = fundidos[fundidos.length - 1];
       if (ult && t.inicio < ult.fim) ult.fim = Math.max(ult.fim, t.fim);
       else fundidos.push({ kind: t.kind, inicio: t.inicio, fim: t.fim });
@@ -113,21 +79,28 @@
   }
 
   // Modo efetivo: sem a seção, nada (política da 4A); senão o mais restritivo entre o modo e a entrada da conta
-  // (sha256 do e-mail corporativo em minúsculas), quando a extensão conhece o e-mail.
+  // (sha256 do e-mail corporativo em minúsculas). Há exclusão por usuário e a extensão não sabe de quem é a conta: só
+  // metadado, porque pode ser a de alguém excluído (mesma regra de `for_extension`, na plataforma).
   function modoEfetivo(captura, emailSha256) {
     if (!captura) return 'off';
     let modo = captura.mode;
-    if (emailSha256 && Array.isArray(captura.accounts)) {
-      const e = captura.accounts.find((a) => a.sha256 === emailSha256);
-      if (e && rankModo(e.mode) < rankModo(modo)) modo = e.mode;
-    }
+    if (!Array.isArray(captura.accounts) || captura.accounts.length === 0) return modo;
+    const e = emailSha256 ? captura.accounts.find((a) => a.sha256 === emailSha256) : { mode: 'metadata' };
+    if (e && rankModo(e.mode) < rankModo(modo)) modo = e.mode;
     return modo;
+  }
+
+  // O que a plataforma recusa num texto: caractere de controle (menos tabulação e quebras) e metade solta de um par.
+  function limpar(texto) {
+    // eslint-disable-next-line no-control-regex
+    const s = String(texto == null ? '' : texto).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+    return s.toWellFormed ? s.toWellFormed() : s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd');
   }
 
   // Síncrona (content script): o que sai do content script para o service worker.
   function preparar(texto) {
     const original = String(texto == null ? '' : texto);
-    const m = mascararSegredos(original);
+    const m = mascararSegredos(limpar(original));
     return { mascarado: m.texto, redactions: m.redactions, contentLenOriginal: bytesUtf8(original) };
   }
 
@@ -137,7 +110,7 @@
     const modo = modoEfetivo(p.captura, p.emailSha256 || null);
     if (modo === 'off') return null;
     // segunda passada: o que chegar aqui sem máscara é mascarado de novo (o hash é do texto final)
-    const segunda = mascararSegredos(p.mascarado);
+    const segunda = mascararSegredos(limpar(p.mascarado));
     const mascarado = segunda.texto;
     const por = new Map((p.redactions || []).map((r) => [r.kind, r.count]));
     for (const r of segunda.redactions) por.set(r.kind, (por.get(r.kind) || 0) + r.count);
@@ -168,5 +141,5 @@
     return evento;
   }
 
-  return { MODOS, TETO_BYTES, PADRAO_BYTES, HEX64, SEGREDOS, mascararSegredos, bytesUtf8, cortarUtf8, sha256Hex, modoEfetivo, preparar, montarEvento };
+  return { MODOS, TETO_BYTES, PADRAO_BYTES, HEX64, mascararSegredos, bytesUtf8, cortarUtf8, sha256Hex, modoEfetivo, preparar, montarEvento };
 });

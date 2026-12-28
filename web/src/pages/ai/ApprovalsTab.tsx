@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { govApi, type ApprovalView, type PendingCall } from '../../api/aiGovernance';
+import { govApi, type ApprovalView, type ChangedTool, type PendingCall } from '../../api/aiGovernance';
 import { useAuth } from '../../auth/AuthContext';
 import { CardTable } from '../../components/CardTable';
 import { ConfirmButton } from '../../components/ConfirmButton';
@@ -13,7 +13,7 @@ import { MIN_POLL_MS, usePolling } from '../../hooks/usePolling';
 import { formatNumber, remainingText } from '../../lib/format';
 import { aiHref, conversationHref } from '../../lib/routes';
 import { LiveAnnouncer, useChangeAnnouncement, useFocusRescue } from './LiveAnnouncer';
-import { ACTION_TITLE, APPROVAL_STATE_LABEL, APPROVAL_STATE_TONE, CLIENT_LABEL, VIA_LABEL, duration, reasonText } from './governanceLabels';
+import { ACTION_TITLE, APPROVAL_STATE_LABEL, APPROVAL_STATE_TONE, CLIENT_LABEL, EFFECTIVE_LABEL, VIA_LABEL, duration, reasonText } from './governanceLabels';
 import { LakeDown } from './LakeDown';
 import { ArgNames, TechFacts, ToolName } from './toolParts';
 import './ai.css';
@@ -87,6 +87,7 @@ export function ApprovalsTab() {
           }
         </Loadable>
       </Card>
+      <ChangedTools onDone={history.reload} />
       <Card title="Decisões" subtitle="Cada decisão é uma ação assinada para o host, de uso único e vinculada à chamada." flush>
         <Loadable state={history} skeleton="table">
           {(d) =>
@@ -120,6 +121,94 @@ export function ApprovalsTab() {
         </Loadable>
       </Card>
     </>
+  );
+}
+
+/** Ferramentas cuja definição mudou, sem chamada retida para decidir. Sem nenhuma, a seção não aparece. */
+function ChangedTools({ onDone }: { onDone: () => void }) {
+  const tools = useAsync((signal) => govApi.changedTools(signal), []);
+  if (tools.data?.available && tools.data.items.length === 0) return null;
+  // com o registro das chamadas fora, a caixa acima já avisa
+  if (tools.data && !tools.data.available) return null;
+  const reload = () => {
+    tools.reload();
+    onDone();
+  };
+  return (
+    <Card title="Ferramentas que mudaram" subtitle="O servidor MCP passou a descrever a ferramenta de outro jeito. A política reage até alguém aprovar a nova definição." flush>
+      <Loadable state={tools} skeleton="table">
+        {(d) => (
+          <div className="table-wrap">
+            <CardTable className="table table-dense">
+              <caption className="sr-only">Ferramentas com a definição alterada, da mais recente</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Ferramenta</th>
+                  <th scope="col">Host</th>
+                  <th scope="col">Última chamada</th>
+                  <th scope="col">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.items.map((t) => (
+                  <ChangedToolRow key={`${t.device_id}:${t.tool_key}`} t={t} onDone={reload} />
+                ))}
+              </tbody>
+            </CardTable>
+          </div>
+        )}
+      </Loadable>
+    </Card>
+  );
+}
+
+function ChangedToolRow({ t, onDone }: { t: ChangedTool; onDone: () => void }) {
+  const auth = useAuth();
+  const second = t.awaiting_second;
+  return (
+    <tr>
+      <td className="cell-main cell-stack">
+        <ToolName s={t.summary} />
+        <TechFacts items={[['Identidade nova', <Mono key="i">{t.tool_identity}</Mono>]]} />
+      </td>
+      <td className="cell-stack">
+        <DeviceRef deviceId={t.device_id} hostname={t.hostname} />
+      </td>
+      <td className="cell-stack">
+        <Time value={t.at} />
+        <div className="cell-sub">{EFFECTIVE_LABEL[t.effective as keyof typeof EFFECTIVE_LABEL] ?? t.effective}</div>
+      </td>
+      <td className="cell-stack">
+        {!auth.can('responder') ? (
+          <span className="muted small">{roleHint('responder', 'para aprovar')}</span>
+        ) : second?.mine ? (
+          <span className="muted small">Você aprovou. Falta outro operador confirmar.</span>
+        ) : (
+          <ConfirmButton
+            small
+            tone="primary"
+            label={second ? 'Confirmar a aprovação…' : 'Aprovar a nova definição…'}
+            title={second ? 'Confirmar a nova definição (segundo operador)' : 'Aprovar a nova definição da ferramenta'}
+            confirmLabel={second ? 'Confirmar e enviar' : t.requirements.four_eyes ? 'Aprovar (primeiro operador)' : 'Aprovar e enviar'}
+            description={
+              <>
+                <p>
+                  <strong>
+                    <span className="ai-call-name">{t.summary.tool}</span> no servidor <span className="ai-call-name">{t.summary.server}</span>
+                  </strong>
+                  , em {t.hostname ?? t.device_id}.
+                </p>
+                <p>As chamadas voltam a seguir só as regras, neste host. Confira com o responsável pelo servidor se a mudança era esperada.</p>
+                {second ? <p>Pedido de {second.by?.name ?? 'outro operador'}.</p> : t.requirements.four_eyes ? <p>Outro operador precisa confirmar em até 24 h.</p> : null}
+              </>
+            }
+            reason={{ label: 'Justificativa', minLength: 4, maxLength: 500 }}
+            onConfirm={(note) => govApi.approveTool({ device_id: t.device_id, tool_key: t.tool_key, binding_hash: t.binding_hash, note })}
+            onDone={onDone}
+          />
+        )}
+      </td>
+    </tr>
   );
 }
 
@@ -183,6 +272,7 @@ function ApprovalCount({ p, open }: { p: PendingCall; open: boolean }) {
 /** O que o operador compara antes de decidir; os mesmos pares no cartão e na confirmação. */
 function CallFacts({ p, open }: { p: PendingCall; open: boolean }) {
   const { summary } = p;
+  const raised = p.last_reason === 'injection_risk' || p.last_reason === 'tool_changed';
   return (
     <dl className="ai-call-facts">
       <div>
@@ -205,7 +295,10 @@ function CallFacts({ p, open }: { p: PendingCall; open: boolean }) {
       </div>
       <div>
         <dt>Regra</dt>
-        <dd>{summary.rule_id ? <Mono>{summary.rule_id}</Mono> : 'nenhuma: valeu o padrão da política'}</dd>
+        <dd>
+          {summary.rule_id ? <Mono>{summary.rule_id}</Mono> : raised ? 'nenhuma' : 'nenhuma: valeu o padrão da política'}
+          {raised ? <div className="cell-sub">Retida por risco: {reasonText(p.last_reason)}</div> : null}
+        </dd>
       </div>
       <div>
         <dt>Aprovação</dt>

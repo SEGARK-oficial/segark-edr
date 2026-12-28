@@ -17,12 +17,15 @@ quatro olhos por :func:`openedr.api.security.require_independent_approver`, audi
   ``ev_ai_tool_calls``. Aprovar monta o vínculo (§6.1) da própria linha da pendência e confere o ``binding_hash`` que o
   broker gravou; a regra (pela revisão da política) diz a validade e se pede quatro olhos. Com quatro olhos, o primeiro
   operador aprova e um segundo, independente, confirma; só então vai a ação ``CORE/AiToolApproval`` (uso único, o broker
-  revalida tudo). Recusar (``verdict: deny``) basta um operador. Nunca há argumento: só ``tool``, ``action``,
-  ``arg_keys`` e ``arg_bytes``.
+  revalida tudo). A chamada que subiu a ``ask`` pelo risco (§15) usa a aprovação da governança. A ferramenta que mudou
+  e a política recusa ou observa não deixa pendência: :func:`changed_tools` e :func:`approve_tool`. Recusar
+  (``verdict: deny``) basta um operador. Nunca há argumento: só ``tool``, ``action``, ``arg_keys`` e ``arg_bytes``.
 * **Trava** (§12, interface da 3C). Travar é imediato, um responder; liberar exige dois operadores. A trava não expira.
   O recibo (``applied``, ``probe``, chamadas em voo sem resultado) fica no resultado da ação. A trava de uma ordem
   central da resposta coordenada (``order_id`` ``rco-…``, fase 3C, ``openedr/ai_response.py``) leva os dois operadores
   da ordem e só é liberada por uma nova ordem autorizada (:func:`unlock_for_order`), nunca pelo pedido avulso.
+  A trava automática (§15.4) é do próprio agente e acaba sozinha: a plataforma a lê do registro
+  (:func:`auto_locks`) e, para soltá-la antes, usa o mesmo pedido de dois operadores (:func:`request_auto_unlock`).
 * **Registro e cobertura** (§10, §11). As chamadas com decisão, razão, ``forward_state`` e ``result`` (inclusive
   ``unknown``); a cobertura por host (``mediated``/``unmediated``/``observed``, ``hook_managed``/``hook_absent``),
   nunca contada como bloqueio.
@@ -30,6 +33,7 @@ quatro olhos por :func:`openedr.api.security.require_independent_approver`, audi
 Data lake fora do ar: as leituras respondem ``available: false`` (nas rotas), nunca erro.
 """
 
+import hashlib
 import json
 import re
 import secrets
@@ -41,7 +45,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
 from openedr import ai_governance_policy as gp
-from openedr import audit, terminal
+from openedr import ai_governance_risk as risk
+from openedr import app_control_native, audit, terminal
 from openedr.actions import ACTION_ENVELOPE_TTL, notify_signer, require_supported, validate_payload
 from openedr.ai_inventory import _CONTROL, hostnames
 from openedr.device_health import responder_check
@@ -59,7 +64,12 @@ from openedr.models import (
     DeviceState,
     PolicyChunk,
 )
-from openedr.policy.compiler import announced_kinds, compile_tenant, conversation_policy_only
+from openedr.policy.compiler import (
+    announced_kinds,
+    compile_tenant,
+    conversation_policy_only,
+    risk_announced,
+)
 from openedr.timeutil import iso, to_utc, utc_now
 
 CALLS_FEED = "exec_ai_tool_calls"
@@ -146,10 +156,15 @@ def announcement(device: Device) -> dict[str, Any]:
     policy = snap.get("policy") if isinstance(snap.get("policy"), dict) else {}
     channels = [c.strip() for c in str(policy.get(CHANNELS_ATTR) or "").split(",") if c.strip()]
     return {
-        "app_control_versions": sorted(gp.announced_versions(policy.get(VERSIONS_ATTR))),
+        "app_control_versions": sorted(
+            gp.announced_versions(policy.get(VERSIONS_ATTR)) & app_control_native.VERSIONS
+            if app_control_native.announced(device)
+            else gp.announced_versions(policy.get(VERSIONS_ATTR))
+        ),
         "ai_governance": _attr_int(device, GOVERNANCE_ATTR),
         "channels": [c[:32] for c in channels if not _CONTROL.search(c)][:8],
         "gateway_lock": _attr_int(device, LOCK_ATTR),
+        "risk": risk_announced(device),
     }
 
 
@@ -320,6 +335,15 @@ DELIVERY_STATES = (
 )
 
 
+def _delivery(document: dict[str, Any], device: Device) -> dict[str, Any]:
+    ann = announcement(device)
+    out = gp.delivery_for(document, frozenset(ann["app_control_versions"]), ann["risk"])
+    if app_control_native.announced(device) and out["governance"] == "applies":
+        # o Windows recebe a v2 inteira e impõe a parte de aplicativos: gancho, gateway e broker só existem no Linux
+        out["governance"] = "not_applicable"
+    return out
+
+
 def _chunk_document(db: Session, sha256: str | None) -> dict[str, Any] | None:
     if not sha256:
         return None
@@ -351,7 +375,9 @@ def _delivery_state(
         return "not_announced"
     if manifest is not None and manifest.status == "failed":
         return "failed"
-    if sent is None or sent.get("rev") != document.get("rev") or sent.get("v") != delivery["version"]:
+    # uma v1 vira v2 para levar a captura das conversas ao Windows (``compiler._with_capture``)
+    versions = {delivery["version"], 2} if app_control_native.announced(device) else {delivery["version"]}
+    if sent is None or sent.get("rev") != document.get("rev") or sent.get("v") not in versions:
         return "outdated"
     if manifest is None or manifest.status != "signed":
         return "signing"
@@ -380,7 +406,7 @@ def enforcing_hosts(db: Session, tenant_id: uuid.UUID, devices: list[Any]) -> se
     candidates = {}
     for d in devices:
         if _attr_int(d, GOVERNANCE_ATTR) >= 1:
-            delivery = gp.delivery_for(document, frozenset(announcement(d)["app_control_versions"]))
+            delivery = _delivery(document, d)
             if delivery["governance"] == "applies":
                 candidates[d.id] = (d, delivery)
     if not candidates:
@@ -416,6 +442,8 @@ def _routed_hosts(tenant: str) -> set[str]:
     q.where += [
         f"feed = '{COVERAGE_FEED}'",
         f"observed_at >= {q.bind(utc_now() - timedelta(days=COVERAGE_WINDOW_DAYS), 'DateTime')}",
+        # o contorno tem a chave da rota do cliente: na dobra, a esconderia
+        f"columns['route'] NOT IN {q.bind(list(BYPASS_ROUTES), 'Array(String)')}",
     ]
     keys = ", ".join(f"columns['{c}']" for c in ("kind", "client", "name", "scope", "config_path", "uid"))
     sql = (
@@ -454,7 +482,7 @@ def delivery_view(db: Session, tenant_id: uuid.UUID, document: dict[str, Any] | 
     out = []
     for device in rows:
         ann = announcement(device)
-        delivery = gp.delivery_for(document, frozenset(ann["app_control_versions"])) if document else None
+        delivery = _delivery(document, device) if document else None
         kind_announced = "app_control" in announced_kinds(device)
         manifest = manifests.get(device.id)
         sha = _app_control_sha(manifest)
@@ -475,7 +503,10 @@ def delivery_view(db: Session, tenant_id: uuid.UUID, document: dict[str, Any] | 
                 "conversation_only": conversation_policy_only(device),
                 "governance": None if delivery is None else delivery["governance"],
                 "exec_trust": None if delivery is None else delivery["exec_trust"],
+                # prevenção com risco (§15): ``not_applicable`` = a política a tem e este agente não a conhece
+                "risk": None if delivery is None else delivery["risk"],
                 "dropped_rules": [] if delivery is None else delivery["dropped_rules"],
+                "app_control_native": app_control_native.report(device),
                 "state": state,
                 "sent": None if sent is None else {"version": sent.get("v"), "rev": sent.get("rev"), "sha256": sha},
                 "manifest": None
@@ -492,8 +523,16 @@ def delivery_view(db: Session, tenant_id: uuid.UUID, document: dict[str, Any] | 
     return out
 
 
-def simulate(policy: gp.Policy | None, call: dict[str, Any], locks: list[dict[str, Any]], now: int) -> dict[str, Any]:
-    """Uma chamada fictícia pelo mesmo decisor do broker: decisão, regra, razão e o resumo normalizado."""
+def simulate(
+    policy: gp.Policy | None,
+    call: dict[str, Any],
+    locks: list[dict[str, Any]],
+    now: int,
+    exposure: risk.Exposure | None = None,
+) -> dict[str, Any]:
+    """Uma chamada fictícia pelo mesmo decisor do broker: decisão, regra, razão e o resumo normalizado. ``exposure`` é o
+    risco suposto (§15): no host, quem sabe da janela de injeção e da ferramenta alterada é o broker. ``auto_lock``
+    diz o que a trava automática faria; quando ela travaria, a decisão devolvida já é a da trava, como no broker."""
     tc = gp.ToolCall(
         channel=call["channel"],
         client=call["client"],
@@ -509,7 +548,14 @@ def simulate(policy: gp.Policy | None, call: dict[str, Any], locks: list[dict[st
         destructive_hint=call.get("destructive_hint"),
     )
     lock_objs = [gp.Lock(lock_id=x["lock_id"], scope=x["scope"], target=x.get("target")) for x in locks]
-    v = gp.decide(policy, tc, now, lock_objs)
+    v, cause = gp.decide_at_risk(policy, tc, now, lock_objs, exposure or risk.Exposure())
+    auto = None
+    if cause is not None and policy and policy.governance:
+        ttl = policy.governance["risk"]["auto_lock"]["ttl_s"]
+        locks_now = policy.governance["mode"] == policy.governance["risk"]["auto_lock"]["mode"] == "enforce"
+        auto = {"locks": locks_now, "cause": cause, "ttl_s": ttl}
+        if locks_now:
+            v = gp.decide(policy, tc, now, [gp.Lock(lock_id="auto-simulada", scope="host", expires_at=now + ttl)])
     n = v.get("normalized") or None
     rule = None
     if v["rule_id"] and policy and policy.governance:
@@ -525,6 +571,7 @@ def simulate(policy: gp.Policy | None, call: dict[str, Any], locks: list[dict[st
         "approval": v["approval"],
         "policy_rev": v["policy_rev"],
         "forwards": v["forwards"],
+        "auto_lock": auto,
         # o resumo redigido, como o broker grava: nunca os argumentos
         "normalized": None
         if n is None
@@ -590,6 +637,8 @@ def _call_row(device: str, observed_at: datetime, values: tuple[Any, ...]) -> di
     # o broker saturado junta chamadas iguais numa linha de contingência (governanca-ativa.md do agente, §12)
     many = _AGGREGATED.fullmatch(out["result"]) if out["contingency"] else None
     out["represents"] = max(1, int(many[1])) if many else 1
+    # trava automática (§15.4): o texto cru, antes do corte; malformado é só um ``result`` qualquer
+    out["auto_lock"] = risk.result_of(row["result"])
     out["arg_bytes"] = int(row["arg_bytes"] or 0)
     out["latency_ms"] = int(row["latency_ms"] or 0)
     out["arg_keys"] = _names(out["arg_keys"], gp.MAX_ARG_KEYS)
@@ -1151,9 +1200,7 @@ def _new_id(prefix: str) -> str:
 
 
 def _note_required() -> ApiError:
-    return ApiError(
-        422, "note_required", f"aprovar uma chamada destrutiva exige justificativa (mínimo de {NOTE_MIN} caracteres)"
-    )
+    return ApiError(422, "note_required", f"esta aprovação exige justificativa (mínimo de {NOTE_MIN} caracteres)")
 
 
 def decide_pending(
@@ -1169,8 +1216,6 @@ def decide_pending(
 ) -> AiToolApproval:
     """Aprovar (``approve``) ou recusar (``deny``) uma chamada retida. ``binding_hash`` é o que o operador viu: outro
     vínculo é recusado. Com quatro olhos, a primeira aprovação espera um segundo operador independente."""
-    from openedr.api.security import require_independent_approver
-
     require_capability(device, "approval")
     rows = _pending_rows(device.tenant_id, str(device.id), pending_id)
     p = _pendings(rows).get((str(device.id), pending_id))
@@ -1194,20 +1239,58 @@ def decide_pending(
     if binding_hash != computed:
         raise ApiError(409, "binding_changed", "the decision is for another binding than this held call's")
     req = _requirements(db, device.tenant_id, first)
-    now = utc_now()
     pending_expires = _pending_at(first) + timedelta(seconds=req["ttl_s"])
-    if pending_expires <= now:
+    if pending_expires <= utc_now():
         raise ApiError(409, "pending_expired", "the held call is older than the rule's approval validity")
     existing = db.execute(
         select(AiToolApproval)
         .where(AiToolApproval.device_id == device.id, AiToolApproval.pending_id == pending_id)
         .with_for_update()
     ).scalar_one_or_none()
+    return _decide(
+        db,
+        principal,
+        device,
+        existing,
+        first=first,
+        pending_id=pending_id,
+        verdict=verdict,
+        binding=binding,
+        req=req,
+        pending_expires=pending_expires,
+        justify=first["action"] == "destructive",
+        note=note,
+        ip=ip,
+    )
+
+
+def _decide(
+    db: Session,
+    principal: Any,
+    device: Device,
+    existing: AiToolApproval | None,
+    *,
+    first: dict[str, Any],
+    pending_id: str,
+    verdict: str,
+    binding: dict[str, Any],
+    req: dict[str, Any],
+    pending_expires: datetime,
+    justify: bool,
+    note: str | None,
+    ip: str | None,
+    subject: str = "chamada de ferramenta de IA retida",
+) -> AiToolApproval:
+    """Grava a decisão (a primeira, ou a do segundo operador sobre ``existing``) e emite a ação quando ela está
+    completa. ``justify``: aprovar exige a justificativa de cada operador."""
+    from openedr.api.security import require_independent_approver
+
+    now = utc_now()
     me = principal.user
     operator = terminal.operator_name(me)
     clean_note = (note or "").strip()[:500] or None
     # cada aprovador justifica a sua: a do primeiro fica também na trilha de auditoria (``approval_first``)
-    needs_note = verdict == "approve" and first["action"] == "destructive" and len(clean_note or "") < NOTE_MIN
+    needs_note = verdict == "approve" and justify and len(clean_note or "") < NOTE_MIN
     if existing is not None and existing.action_id is not None:
         raise ApiError(409, "already_decided", "this held call was already decided")
     if existing is not None and existing.invalidated_at is not None:
@@ -1225,7 +1308,7 @@ def decide_pending(
             call_id=first["call_id"] or None,
             verdict=verdict,
             binding=binding,
-            binding_hash=computed,
+            binding_hash=gp.binding_hash(binding),
             summary=_summary(first),
             four_eyes=bool(req["four_eyes"]) and verdict == "approve",
             ttl_s=int(req["ttl_s"]),
@@ -1295,7 +1378,7 @@ def decide_pending(
         payload,
         requested_by=requested_by,
         approved_by=approved_by,
-        reason=f"{what} de chamada de ferramenta de IA retida ({approval.summary.get('tool')}): {pending_id}",
+        reason=f"{what} de {subject} ({approval.summary.get('tool')}): {pending_id}",
         ttl=timedelta(seconds=approval.ttl_s),
         detail={"ai_tool_approval": str(approval.id), "pending_id": pending_id},
     )
@@ -1317,23 +1400,205 @@ def decide_pending(
     return approval
 
 
+# ----------------------------------------------------------------------------- ferramenta alterada (§15.3)
+
+# Com ``tool_change`` em ``ask``, a chamada fica retida e a caixa de aprovações a mostra. Com ``deny`` ou ``audit`` não
+# há pendência: a console aprova a identidade nova a partir da linha ``tool_changed``, com um ``pendingId`` próprio (o
+# broker aceita o que não conhece). Aprovar vale para a ferramenta naquele host; a chamada recusada não volta sozinha.
+TOOL_CHANGE_DAYS = 7
+# Quanto a primeira aprovação espera o segundo operador: aqui não há chamada retida com prazo correndo.
+TOOL_CHANGE_WAIT = timedelta(hours=24)
+
+
+def _tool_key(row: dict[str, Any]) -> str:
+    """O começo do ``pendingId`` das aprovações desta identidade de ferramenta; o fim conta as rodadas."""
+    raw = "\0".join((row["server"], row["tool"], row["tool_identity"]))
+    return f"tool-{hashlib.sha256(raw.encode()).hexdigest()[:24]}-"
+
+
+def _changed_rows(tenant_id: uuid.UUID, device_id: str | None) -> dict[tuple[str, str], dict[str, Any]]:
+    """Por host e identidade nova de ferramenta, a chamada mais recente que subiu porque a ferramenta mudou."""
+    from openedr.search import Query
+
+    q = Query(str(tenant_id))
+    q.where += [
+        f"observed_at >= {q.bind(utc_now() - timedelta(days=TOOL_CHANGE_DAYS), 'DateTime')}",
+        f"reason = {q.bind(risk.TOOL_CHANGED, 'String')}",
+        "tool_identity != ''",
+    ]
+    if device_id:
+        q.where.append(f"device_id = {q.bind(device_id, 'String')}")
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in _call_rows(str(tenant_id), q.where, q.params, SCAN_MAX):
+        out.setdefault((r["device_id"], _tool_key(r)), r)
+    return out
+
+
+def _tool_rounds(
+    db: Session, tenant_id: uuid.UUID, keys: list[tuple[str, str]], lock: bool = False
+) -> dict[tuple[str, str], list[AiToolApproval]]:
+    """As aprovações já dadas a cada identidade, a mais recente por último."""
+    if not keys:
+        return {}
+    query = (
+        select(AiToolApproval)
+        .where(
+            AiToolApproval.tenant_id == tenant_id,
+            AiToolApproval.device_id.in_({uuid.UUID(d) for d, _ in keys}),
+            AiToolApproval.pending_id.startswith("tool-", autoescape=True),
+        )
+        .order_by(AiToolApproval.created_at)
+    )
+    wanted = set(keys)
+    out: dict[tuple[str, str], list[AiToolApproval]] = {}
+    for a in db.execute(query.with_for_update() if lock else query).scalars():
+        key = (str(a.device_id), a.pending_id.rpartition("-")[0] + "-")
+        if key in wanted:
+            out.setdefault(key, []).append(a)
+    return out
+
+
+def _tool_open(db: Session, row: dict[str, Any], rounds: list[AiToolApproval]) -> tuple[bool, AiToolApproval | None]:
+    """(a identidade ainda espera decisão?, a aprovação que espera o segundo operador)."""
+    last = rounds[-1] if rounds else None
+    if last is None:
+        return True, None
+    action = _load(db, last.action_id)
+    state = approval_state(last, action, None)
+    if state == "awaiting_second":
+        return True, last
+    if state == "sending":
+        return False, None
+    accepted = action is not None and state in ("stored", "consumed", "expired")
+    # aceita no host: só volta se a ferramenta foi marcada de novo depois disso
+    done = to_utc(action.completed_at or action.created_at) if accepted and action is not None else None
+    return done is None or _pending_at(row) > done, None
+
+
+def changed_tools(db: Session, principal: Any, device_id: str | None = None) -> dict[str, Any]:
+    """As ferramentas cuja definição mudou e que ninguém aprovou de novo, uma por host e identidade, a mais recente
+    primeiro. As retidas (``ask``) estão na caixa de aprovações."""
+    from openedr.api.people import user_names
+
+    tenant_id = principal.tenant_id
+    rows = {k: r for k, r in _changed_rows(tenant_id, device_id).items() if not r["pending_id"]}
+    hosts = hostnames(db, tenant_id, {d for d, _ in rows})
+    rounds = _tool_rounds(db, tenant_id, [k for k in rows if k[0] in hosts])
+    policies: dict[str, gp.Policy | None] = {}
+    found = []
+    for key, row in rows.items():
+        if key[0] not in hosts:
+            continue
+        waits, first = _tool_open(db, row, rounds.get(key, []))
+        if waits:
+            found.append((key, row, first))
+    names = user_names(db, tenant_id, [f.first_by for _, _, f in found if f is not None])
+    items = []
+    for (device, key), row, first in found[:PAGE_MAX]:
+        # o segundo operador confirma o que o primeiro viu, ainda que outra chamada tenha chegado
+        binding = binding_from_row(tenant_id, row) if first is None else first.binding
+        items.append(
+            {
+                "device_id": device,
+                "hostname": hosts[device],
+                "tool_key": key,
+                "summary": _summary(row) if first is None else first.summary,
+                "binding_hash": gp.binding_hash(binding),
+                "tool_identity": row["tool_identity"],
+                "effective": row["effective"],
+                "requirements": _requirements(db, tenant_id, row, policies),
+                "at": row["at"],
+                "awaiting_second": None
+                if first is None
+                else {
+                    "by": _who(names, first.first_by),
+                    "at": iso(first.first_at),
+                    "id": str(first.id),
+                    "mine": first.first_by == principal.user.id,
+                },
+            }
+        )
+    return {"available": True, "items": items, "total": len(found)}
+
+
+def approve_tool(
+    db: Session,
+    principal: Any,
+    device: Device,
+    tool_key: str,
+    *,
+    binding_hash: str,
+    note: str | None,
+    ip: str | None,
+) -> AiToolApproval:
+    """Aprova a identidade nova de uma ferramenta que a política recusa ou observa (``tool_change``), com as mesmas
+    exigências da chamada: a justificativa e, se a política pede, um segundo operador independente."""
+    require_capability(device, "approval")
+    key = (str(device.id), tool_key)
+    row = _changed_rows(device.tenant_id, str(device.id)).get(key)
+    if row is None:
+        raise ApiError(404, "tool_change_not_found", "no recent call changed to this tool identity on this device")
+    if row["pending_id"]:
+        raise ApiError(409, "tool_change_held", "the call is held: decide it in the approvals inbox")
+    rounds = _tool_rounds(db, device.tenant_id, [key], lock=True).get(key, [])
+    waits, first = _tool_open(db, row, rounds)
+    if not waits:
+        raise ApiError(409, "already_decided", "this tool identity was already approved")
+    binding = binding_from_row(device.tenant_id, row) if first is None else first.binding
+    if not gp.binding_valid(binding) or not binding["paramsHash"]:
+        raise ApiError(409, "binding_invalid", "the call has no complete binding: it cannot be approved")
+    if binding_hash != gp.binding_hash(binding):
+        raise ApiError(409, "binding_changed", "the decision is for another call of this tool: reload the list")
+    return _decide(
+        db,
+        principal,
+        device,
+        first,
+        first=row,
+        pending_id=first.pending_id if first is not None else f"{tool_key}{len(rounds) + 1}",
+        verdict="approve",
+        binding=binding,
+        req=_requirements(db, device.tenant_id, row),
+        pending_expires=utc_now() + TOOL_CHANGE_WAIT,
+        justify=True,
+        note=note,
+        ip=ip,
+        subject="ferramenta de IA alterada",
+    )
+
+
 # ----------------------------------------------------------------------------- trava
 
 
+def automatic(lock: AiGatewayLock) -> dict[str, Any] | None:
+    """A trava automática (§15.4) que alguém pediu para liberar: a causa e o fim, do texto do agente guardado em
+    ``reason``. ``None`` = trava pedida na console ou por uma ordem."""
+    parsed = risk.result_of(lock.reason) if lock.lock_id.startswith("auto-") else None
+    return parsed if parsed and parsed["lock_id"] == lock.lock_id else None
+
+
 def lock_state(lock: AiGatewayLock, lock_action: Action | None, unlock_action: Action | None) -> str:
-    """O estado da trava, das ações: a trava só vale quando o agente confirmou ``applied``."""
-    if lock_action is None or lock_action.state in _PENDING:
-        return "locking"
-    receipt = _receipt(lock_action)
-    if lock_action.state != ActionState.SUCCEEDED.value or (receipt is not None and receipt.get("applied") is False):
-        return "lock_failed"
+    """O estado da trava, das ações: a trava só vale quando o agente confirmou ``applied``. A automática
+    (:func:`automatic`) já nasceu aplicada, pelo próprio agente, e acaba sozinha (``expired``)."""
+    auto = automatic(lock)
+    if auto is None:
+        if lock_action is None or lock_action.state in _PENDING:
+            return "locking"
+        receipt = _receipt(lock_action)
+        if lock_action.state != ActionState.SUCCEEDED.value or (
+            receipt is not None and receipt.get("applied") is False
+        ):
+            return "lock_failed"
+    ended = auto is not None and auto["until"] <= utc_now().timestamp()
     if unlock_action is not None:
         if unlock_action.state in _PENDING:
             return "unlocking"
         u = _receipt(unlock_action)
         if unlock_action.state == ActionState.SUCCEEDED.value and (u is None or u.get("applied") is not False):
             return "released"
-        return "unlock_failed"
+        return "expired" if ended else "unlock_failed"
+    if ended:
+        return "expired"
     if lock.unlock_requested_at is not None:
         return "unlock_requested"
     return "active"
@@ -1346,6 +1611,7 @@ def lock_view(db: Session, lock: AiGatewayLock, names: dict[str, str], me: uuid.
     lock_action = _load(db, lock.lock_action_id)
     unlock_action = _load(db, lock.unlock_action_id)
     state = lock_state(lock, lock_action, unlock_action)
+    auto = automatic(lock)
     return {
         "id": str(lock.id),
         "lock_id": lock.lock_id,
@@ -1355,6 +1621,7 @@ def lock_view(db: Session, lock: AiGatewayLock, names: dict[str, str], me: uuid.
         "order_id": lock.order_id,
         "reason": lock.reason,
         "state": state,
+        "automatic": None if auto is None else {"cause": auto["cause"], "until": _iso_epoch(auto["until"])},
         "requested_by": _who(names, lock.requested_by),
         "created_at": iso(lock.created_at),
         "lock_action": _action_brief(lock_action),
@@ -1451,6 +1718,8 @@ def create_lock(
         .all()
     )
     for existing in open_locks:
+        if automatic(existing) is not None:
+            continue  # acaba sozinha: não faz o papel da trava pedida agora
         state = lock_state(existing, _load(db, existing.lock_action_id), _load(db, existing.unlock_action_id))
         if state in ACTIVE_LOCK_STATES:
             return existing, False
@@ -1568,6 +1837,123 @@ def unlock_for_order(
     return action
 
 
+# ----------------------------------------------------------------------------- travas automáticas (§15.4)
+
+_SESSION = re.compile(r"[0-9a-f]{32}")
+# O prazo do agente vai até 3600 s; a folga é o atraso do envio e do relógio.
+AUTO_LOCK_WINDOW = timedelta(seconds=risk.MAX_S + 1800)
+
+
+def _iso_epoch(seconds: int) -> str:
+    return iso(datetime.fromtimestamp(seconds, UTC))
+
+
+def _auto_target(row: dict[str, Any]) -> tuple[str, str] | None:
+    """O alcance da trava, como o broker o escolhe: a sessão do cliente no gancho; a instância no gateway."""
+    from openedr.actions import AI_INSTANCE_PAYLOAD_RE
+
+    session = ("ai_session", row["session"]) if _SESSION.fullmatch(row["session"]) else None
+    instance = ("ai_instance", row["instance"]) if AI_INSTANCE_PAYLOAD_RE.match(row["instance"]) else None
+    return (session or instance) if row["channel"] == "hook" else (instance or session)
+
+
+def _auto_lock_rows(tenant_id: uuid.UUID, device_id: str | None, lock_id: str | None = None) -> list[dict[str, Any]]:
+    """As linhas do registro em que o agente disse ter travado e o prazo ainda corre, mais novas primeiro."""
+    from openedr.search import Query
+
+    now = utc_now()
+    q = Query(str(tenant_id))
+    q.where += [
+        f"observed_at >= {q.bind(now - AUTO_LOCK_WINDOW, 'DateTime')}",
+        f"startsWith(result, {q.bind(f'auto_lock:{lock_id}:' if lock_id else 'auto_lock:', 'String')})",
+    ]
+    if device_id:
+        q.where.append(f"device_id = {q.bind(device_id, 'String')}")
+    rows: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in _call_rows(str(tenant_id), q.where, q.params, SCAN_MAX):
+        a = r["auto_lock"]
+        if a is None or a["kind"] != "auto_lock":
+            continue
+        # prazo fora do contrato (relógio ou texto errado) não vira trava eterna na tela
+        if not now.timestamp() < a["until"] <= _pending_at(r).timestamp() + risk.MAX_S:
+            continue
+        rows.setdefault((r["device_id"], a["lock_id"]), r)
+    return list(rows.values())
+
+
+def auto_locks(db: Session, tenant_id: uuid.UUID, device_id: str | None = None) -> dict[str, Any]:
+    """As travas que o próprio agente aplicou e ainda valem, menos as que já têm pedido de liberação (essas estão na
+    lista de travas). Só hosts visíveis da organização."""
+    rows = _auto_lock_rows(tenant_id, device_id)
+    hosts = hostnames(db, tenant_id, {r["device_id"] for r in rows})
+    known = {
+        (str(d), i)
+        for d, i in db.execute(
+            select(AiGatewayLock.device_id, AiGatewayLock.lock_id).where(
+                AiGatewayLock.tenant_id == tenant_id,
+                AiGatewayLock.lock_id.in_([r["auto_lock"]["lock_id"] for r in rows]),
+            )
+        )
+    }
+    items = []
+    for r in rows:
+        a = r["auto_lock"]
+        if r["device_id"] not in hosts or (r["device_id"], a["lock_id"]) in known:
+            continue
+        scope, target = _auto_target(r) or (None, None)
+        items.append(
+            {
+                "device_id": r["device_id"],
+                "hostname": hosts[r["device_id"]],
+                "lock_id": a["lock_id"],
+                "cause": a["cause"],
+                "at": r["at"],
+                "until": _iso_epoch(a["until"]),
+                "scope": scope,
+                "target": target,
+                "call_id": r["call_id"] or None,
+                "client": r["client"],
+                "server": r["server"],
+                "tool": r["tool"],
+            }
+        )
+    return {"available": True, "items": items[:PAGE_MAX], "total": len(items), "now": iso(utc_now())}
+
+
+def request_auto_unlock(
+    db: Session, principal: Any, device: Device, lock_id: str, reason: str, ip: str | None
+) -> AiGatewayLock:
+    """Pede a liberação de uma trava automática. Ela passa a ter um registro na plataforma e segue o caminho das outras:
+    um segundo operador, independente, confirma, e o assinador exige os dois no ``unlock``."""
+    require_capability(device, "lock")
+    lock = db.execute(
+        select(AiGatewayLock).where(AiGatewayLock.lock_id == lock_id).with_for_update()
+    ).scalar_one_or_none()
+    if lock is not None and lock.device_id != device.id:
+        raise ApiError(409, "lock_id_conflict", "this lockId belongs to another lock")
+    if lock is None:
+        row = next(iter(_auto_lock_rows(device.tenant_id, str(device.id), lock_id)), None)
+        if row is None:
+            raise ApiError(404, "auto_lock_not_found", "no automatic lock in force with this lockId on this device")
+        target = _auto_target(row)
+        if target is None:
+            raise ApiError(409, "auto_lock_without_target", "this lock names no session or instance: it ends by itself")
+        lock = AiGatewayLock(
+            tenant_id=device.tenant_id,
+            device_id=device.id,
+            lock_id=lock_id,
+            scope=target[0],
+            target=target[1],
+            reason=row["result"],  # o texto do agente: a causa e o fim (:func:`automatic`)
+            requested_by=None,
+            created_at=_pending_at(row),
+        )
+        db.add(lock)
+        db.flush()
+    request_unlock(db, principal, lock, reason, ip)
+    return lock
+
+
 def cancel_unlock(db: Session, principal: Any, lock: AiGatewayLock, ip: str | None) -> None:
     state = lock_state(lock, _load(db, lock.lock_action_id), _load(db, lock.unlock_action_id))
     if state != "unlock_requested":
@@ -1581,6 +1967,9 @@ def cancel_unlock(db: Session, principal: Any, lock: AiGatewayLock, ip: str | No
 # ----------------------------------------------------------------------------- cobertura (§10)
 
 ROUTES = ("mediated", "unmediated", "hook_managed", "hook_absent")
+# Contorno (§15.5): linhas A MAIS de ``client_hook``, ao lado da rota do cliente. Permissões desligadas na linha de
+# comando, gancho que sumiu da configuração gerenciada e configuração gerenciada diferente da que o agente aplicou.
+BYPASS_ROUTES = ("bypass_mode", "hook_removed", "drift")
 COVERAGE_KINDS = ("mcp_server", "client_hook")
 _COVERAGE_COLS = ("kind", "client", "name", "transport", "scope", "config_path", "uid", "user", "route", "server_id")
 
@@ -1590,7 +1979,7 @@ def coverage(db: Session, tenant_id: uuid.UUID, device_id: str | None = None) ->
     ``ai_governance_coverage``, ``added``/``removed``/``snapshot``): cada servidor MCP do inventário com a rota
     ``mediated`` (pelo gateway) ou ``unmediated`` (qualquer outra, inclusive a mesma conexão fora do gateway) e
     ``observed`` (chamada pelo gateway nas últimas 24 h); cada cliente com ``hook_managed`` ou ``hook_absent``. Sem
-    mediação nunca conta como bloqueio."""
+    mediação nunca conta como bloqueio. O contorno (:data:`BYPASS_ROUTES`) não troca a rota: vem em linha própria."""
     from openedr.search import Query, clickhouse_db
 
     q = Query(str(tenant_id))
@@ -1605,6 +1994,7 @@ def coverage(db: Session, tenant_id: uuid.UUID, device_id: str | None = None) ->
         f"{clickhouse_db()}.events FINAL WHERE {' AND '.join(q.where)} ORDER BY device_id, observed_at LIMIT {SCAN_MAX}"
     )
     rows = _lake(str(tenant_id), sql, q.params)
+    all_routes = (*ROUTES, *BYPASS_ROUTES)
     last_snapshot: dict[str, datetime] = {}
     for device, at, cols in rows:
         if cols.get("_op") == "snapshot":
@@ -1613,7 +2003,9 @@ def coverage(db: Session, tenant_id: uuid.UUID, device_id: str | None = None) ->
     for device, at, cols in rows:
         op = cols.get("_op", "added")
         v = {k: _clean(cols.get(k), 1024 if k == "config_path" else 128) for k in _COVERAGE_COLS}
-        key = (device, v["kind"], v["client"], v["name"], v["scope"], v["config_path"], v["uid"])
+        # o contorno é uma linha ao lado da rota, com a mesma chave: sem isto, uma apagaria a outra
+        bypass = v["route"] if v["route"] in BYPASS_ROUTES else ""
+        key = (device, v["kind"], v["client"], v["name"], v["scope"], v["config_path"], v["uid"], bypass)
         if op == "removed":
             state.pop(key, None)
             continue
@@ -1627,7 +2019,7 @@ def coverage(db: Session, tenant_id: uuid.UUID, device_id: str | None = None) ->
             "config_path": v["config_path"] or None,
             "uid": v["uid"] or None,
             "user": v["user"] or None,
-            "route": v["route"] if v["route"] in ROUTES else "",
+            "route": v["route"] if v["route"] in all_routes else "",
             "server_id": v["server_id"] or None,
             "observed": cols.get("observed") in ("1", "true"),
             "seen_at": at,
@@ -1646,14 +2038,14 @@ def coverage(db: Session, tenant_id: uuid.UUID, device_id: str | None = None) ->
         i["hostname"] = hosts.get(i["device_id"])
         h = per_host.setdefault(
             i["device_id"],
-            {"device_id": i["device_id"], "hostname": i["hostname"], **dict.fromkeys((*ROUTES, "observed"), 0)},
+            {"device_id": i["device_id"], "hostname": i["hostname"], **dict.fromkeys((*all_routes, "observed"), 0)},
         )
-        if i["route"] in ROUTES:
+        if i["route"]:
             h[i["route"]] += 1
-        if i["observed"]:
+        if i["observed"] and i["route"] not in BYPASS_ROUTES:
             h["observed"] += 1
-    totals = {r: sum(1 for i in items if i["route"] == r) for r in ROUTES}
-    totals["observed"] = sum(1 for i in items if i["observed"])
+    totals = {r: sum(1 for i in items if i["route"] == r) for r in all_routes}
+    totals["observed"] = sum(1 for i in items if i["observed"] and i["route"] not in BYPASS_ROUTES)
     return {
         "available": True,
         "items": items[:PAGE_MAX],

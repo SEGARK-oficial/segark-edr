@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from openedr import audit, install_identity, license_bundle, licensing, release_sync, seats, usage_report
+from openedr import audit, install_identity, license_bundle, license_sync, licensing, release_sync, seats, usage_report
 from openedr.api.security import Principal, current_principal
 from openedr.db import get_db
 from openedr.http import ApiError, client_ip
@@ -40,6 +40,50 @@ class LicenseBody(BaseModel):
     token: str = Field(min_length=1, max_length=licensing.MAX_TOKEN_CHARS + 64)
 
 
+class ActivationBody(LicenseBody):
+    sync_enabled: bool | None = None
+
+
+class SyncBody(BaseModel):
+    enabled: bool
+
+
+@router.put("/sync")
+def set_sync(
+    body: SyncBody,
+    request: Request,
+    principal: Principal = Depends(require_license_admin),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Enable or stop the connected mode. No outbound I/O runs in a request."""
+    if body.enabled and not get_settings().license_sync_enabled:
+        raise ApiError(409, "sync_disabled", "the operator disabled connected licensing")
+    try:
+        row = seats.lock_installation(db)
+    except seats.LockUnavailable as exc:
+        raise ApiError(503, "unavailable", "try again in a moment", headers={"Retry-After": "5"}) from exc
+    if not row.token:
+        raise ApiError(409, "license_absent", "install a license first")
+    if body.enabled and (not row.jti or seats.capacity(row, get_settings(), utc_now()).cause != "ok"):
+        raise ApiError(409, "license_invalid", "install a valid SEGARK EDR license first")
+    if row.sync_enabled != body.enabled:
+        license_sync.configure(row, body.enabled)
+        audit.record(
+            db,
+            action="license.sync_mode",
+            actor_type="user",
+            actor_id=str(principal.user.id),
+            tenant_id=principal.tenant_id,
+            target_type="platform_license",
+            target_id=row.jti,
+            ip=client_ip(request),
+            detail={"enabled": body.enabled},
+        )
+    status = licensing.check_limit(db)
+    db.commit()
+    return status
+
+
 @router.get("")
 def get_license(_: Principal = Depends(require_license_admin), db: Session = Depends(get_db)) -> dict[str, Any]:
     with contextlib.suppress(install_identity.IdentityError):
@@ -54,7 +98,7 @@ def get_license(_: Principal = Depends(require_license_admin), db: Session = Dep
 
 @router.put("")
 def put_license(
-    body: LicenseBody,
+    body: ActivationBody,
     request: Request,
     dry_run: bool = Query(False),
     principal: Principal = Depends(require_license_admin),
@@ -82,8 +126,19 @@ def put_license(
         raise ApiError(400, f"license_{exc.kind}", str(exc)) from exc
     if dry_run:
         return {"preview": licensing.preview(lic)}
-    previous = licensing.stored_token(db)
-    licensing.install(db, lic, token, principal.user.id)
+    try:
+        row = seats.lock_installation(db)
+        licensing.check_importable(db, lic)
+    except seats.LockUnavailable as exc:
+        raise ApiError(503, "unavailable", "try again in a moment", headers={"Retry-After": "5"}) from exc
+    except licensing.LicenseError as exc:
+        raise ApiError(400, f"license_{exc.kind}", str(exc)) from exc
+    previous, previous_subject = row.token, row.subject
+    connected = body.sync_enabled
+    if connected is None:
+        connected = license_sync.view(row)["default_enabled"]
+    row = licensing.install(db, lic, token, principal.user.id)
+    license_sync.configure(row, connected, replacing=previous_subject != lic.subject)
     audit.record(
         db,
         action="license.install",
@@ -94,6 +149,7 @@ def put_license(
         target_id=lic.jti or lic.fingerprint,
         ip=client_ip(request),
         detail={
+            "sync_enabled": row.sync_enabled,
             "kid": lic.kid,
             "jti": lic.jti,
             "fingerprint": lic.fingerprint,
@@ -116,6 +172,7 @@ def delete_license(
     was = licensing.remove(db)
     if was is None:
         raise ApiError(404, "not_found", "no license is installed")
+    license_sync.configure(db.get(PlatformLicense, 1), False)
     audit.record(
         db,
         action="license.remove",
@@ -412,7 +469,7 @@ def post_usage_report(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Generate, sign and store the next report (monotonic ``seq``); the console downloads what it just showed. The
-    platform never sends it. Audited ``license.usage_report``."""
+    worker never sends this manual export. Audited ``license.usage_report``."""
     try:
         document = usage_report.generate(
             db, body.declared(), user_id=principal.user.id, tenant_id=principal.tenant_id, ip=client_ip(request)

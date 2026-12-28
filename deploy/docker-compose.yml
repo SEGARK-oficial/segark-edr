@@ -125,7 +125,7 @@ services:
   # Prebuilt, signed image (docs/OPERATIONS.md "Signer image"); pin by digest in production.
   signer:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.7.0}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.7.1}
     command: ["run"]
     # The only container with private keys. No ports, internal network only.
     environment: &signer-env
@@ -167,7 +167,7 @@ services:
   # /home/nonroot is owned by the image user, so the named volume is writable by it.
   signer-keyrings:
     <<: *hardening
-    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.7.0}
+    image: ${SIGNER_IMAGE:-ghcr.io/segark-oficial/segark-edr-signer:1.7.1}
     command: ["export-keyrings", "--out", "/home/nonroot"]
     environment: *signer-env
     volumes: ["keyrings:/home/nonroot"]
@@ -266,6 +266,7 @@ services:
       OPENEDR_INTEL_LICENSE_TOKEN: ${OPENEDR_INTEL_LICENSE_TOKEN:-}
       OPENEDR_INTEL_TENANT_HMAC_KEY: ${OPENEDR_INTEL_TENANT_HMAC_KEY:-}
       OPENEDR_INTEL_SIGNING_KEY: ${OPENEDR_INTEL_SIGNING_KEY:-}
+      OPENEDR_LICENSE_SYNC_ENABLED: ${OPENEDR_LICENSE_SYNC_ENABLED:-true}
       # Console "Licença": extra trusted keys of the SEGARK license issuer (the built-in key needs nothing here)
       # and of the maintenance credential. The gateway and release-sync verify the same license: keep them equal.
       OPENEDR_LICENSE_PUBLIC_KEYS: ${OPENEDR_LICENSE_PUBLIC_KEYS:-}

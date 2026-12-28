@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, load_only
 from openedr.models import AiGovernancePolicy, Device, DevicePolicy, DeviceState
 from openedr.policy.compiler import (
     conversation_capture_announced,
+    conversation_policy_native,
     conversation_policy_only,
     conversation_policy_supported,
 )
@@ -39,7 +40,8 @@ def host_state(device: Device, manifest: DevicePolicy | None, policy: AiGovernan
         return "waiting"
     if policy is not None and not any(c.get("kind") == "app_control" for c in manifest.chunks or []):
         return "waiting"
-    if conversation_policy_only(device) and (reported or {}).get("policy") in ("waiting", "invalid"):
+    alone = conversation_policy_only(device) or conversation_policy_native(device)
+    if alone and (reported or {}).get("policy") in ("waiting", "invalid"):
         return "waiting"
     return "applying"
 

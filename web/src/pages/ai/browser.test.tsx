@@ -26,7 +26,7 @@ describe('Navegador e dados: cobertura', () => {
     installFetch(routes());
     renderApp('/ai/navegador');
     expect(await screen.findByRole('heading', { name: 'Políticas e cobertura', level: 1 })).toBeInTheDocument();
-    expect(await screen.findByText(/2 instalações cobertas/)).toBeInTheDocument();
+    expect(await screen.findByText(/3 instalações cobertas/)).toBeInTheDocument();
     expect(screen.getByText(/5 sem cobertura/)).toBeInTheDocument();
     const installs = screen.getByRole('table', { name: /Instalações da extensão/ });
     expect(within(installs).getAllByRole('row')).toHaveLength(1 + FX_BR_COVERAGE.items.length);
@@ -38,11 +38,17 @@ describe('Navegador e dados: cobertura', () => {
     expect(within(gaps).getByText('navegador sem a extensão')).toBeInTheDocument();
     // a gap is "sem cobertura", never a block: the only labels are coberto, só relata and sem cobertura
     const labels = [installs, gaps].flatMap((t) => [...t.querySelectorAll('.badge')].map((b) => b.textContent));
-    expect(new Set(labels)).toEqual(new Set(['Coberto', 'Só relata', 'Sem cobertura']));
+    expect(new Set(labels)).toEqual(new Set(['Coberto', 'Só relata', 'Política antiga', 'Sem cobertura']));
     expect([installs.textContent, gaps.textContent].join(' ')).not.toMatch(/bloquead|recusad[oa] o envio/i);
+    // a política recusada não derruba a cobertura, mas diz o campo e desde quando vale a que está em uso
+    const stale = within(installs).getByText('Política antiga').closest('tr')!;
+    expect(stale).toHaveTextContent('campo rules[0].decision');
+    expect(stale).toHaveTextContent(/desde .*2026|desde há/);
+    // coberto é a entrada: a conta e a resposta que ninguém lê são ditas
+    expect(screen.getByText(/Dos 38 apps do catálogo, a extensão lê a conta em 0 e a resposta em 0/)).toBeInTheDocument();
     const byBrowser = screen.getByRole('table', { name: 'Cobertura por navegador' });
     const chrome = within(byBrowser).getByRole('row', { name: /Chrome/ });
-    expect(within(chrome).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Chrome', '1', '0', '4']);
+    expect(within(chrome).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Chrome', '2', '0', '4']);
   });
 });
 
@@ -85,6 +91,7 @@ describe('Navegador e dados: política e distribuição', () => {
     );
     renderApp('/ai/navegador?tab=politica');
     expect(await screen.findByText('Revisão vigente')).toBeInTheDocument();
+    expect(screen.getByText(/não é lido: a extensão não roda nesses endereços; só dá para bloquear/)).toBeInTheDocument();
     expect(screen.getByText(/Requer o papel/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Simular' }));
     const result = await screen.findByRole('region', { name: 'Resultado da simulação' });
@@ -119,9 +126,21 @@ describe('Navegador e dados: política e distribuição', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Emitir' }));
     expect(await screen.findByText(FX_TOKEN_TEXT)).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: /Token de ingestão/ }), FX_TOKEN_TEXT);
+    const settings = screen.getByRole('textbox', { name: /ExtensionSettings que a empresa já distribui/ });
+    await user.click(settings);
+    await user.paste('{"*":');
+    expect(screen.getByRole('button', { name: 'Baixar o artefato' })).toBeDisabled();
+    await user.paste('{"installation_mode":"blocked"}}');
+    await user.click(screen.getByRole('checkbox', { name: /Desligar a janela anônima/ }));
     await user.click(screen.getByRole('button', { name: 'Baixar o artefato' }));
     await vi.waitFor(() => expect(saved).toEqual(['openedr-navegador-bdp.json']));
-    expect(mock.to('POST', '/api/ai/browser/artifact')[0].body).toEqual({ format: 'linux_json', token: FX_TOKEN_TEXT, heartbeat_s: 300 });
+    expect(mock.to('POST', '/api/ai/browser/artifact')[0].body).toEqual({
+      format: 'linux_json',
+      token: FX_TOKEN_TEXT,
+      heartbeat_s: 300,
+      existing_settings: { '*': { installation_mode: 'blocked' } },
+      close_private: true,
+    });
   });
 
   it('tells an analyst that distribution needs an admin', async () => {

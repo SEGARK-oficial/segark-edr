@@ -8,11 +8,12 @@ import { NavigationGuard } from '../../components/NavigationGuard';
 import { roleHint } from '../../components/RoleGate';
 import { Badge, Button, Card, Field, InlineError, Mono, Segmented, Time } from '../../components/ui';
 import { formatNumber, isoToLocalInput, plural } from '../../lib/format';
-import { ACTION_CLASS_LABEL, CHANNEL_LABEL, DECISION_LABEL, MODE_LABEL, MODE_NOTE, RISK_LABEL, duration } from './governanceLabels';
+import { ACTION_CLASS_LABEL, AUTO_LOCK_LABEL, CHANNEL_LABEL, DECISION_LABEL, MODE_LABEL, MODE_NOTE, RISK_ACTION_LABEL, RISK_LABEL, RISK_TITLE, duration } from './governanceLabels';
 import {
   ACTIONS,
   DECISIONS,
   HOOK_CLIENTS,
+  RISK_ACTIONS,
   addRule,
   describeChanges,
   formProblem,
@@ -23,14 +24,17 @@ import {
   removeRule,
   ruleProblem,
   setContingency,
+  setForbidBypass,
   setHook,
   setMode,
+  setRisk,
   setUnknown,
   toPolicyUtc,
   type Change,
   type Doc,
   type Fallback,
   type PolicyForm,
+  type RiskAction,
   type RuleForm,
 } from './policyForm';
 
@@ -133,7 +137,14 @@ export function PolicyEditor({ page, text, setText, starter, onSaved }: { page: 
           O formulário não mostra este documento ({formProblem(doc)}). Edite em “JSON avançado”.
         </p>
       ) : form ? (
-        <FormView form={form} doc={doc} edit={edit} views={cur?.governance?.rules ?? []} />
+        <FormView
+          form={form}
+          doc={doc}
+          edit={edit}
+          views={cur?.governance?.rules ?? []}
+          // só no Linux há gancho e gateway; o host sem a capacidade recebe a política sem estas opções
+          withoutRisk={page.delivery.filter((d) => d.os !== 'windows' && d.announcement.ai_governance > 0 && !d.announcement.risk).length}
+        />
       ) : (
         <div className="empty-state compact state-empty">
           <div className="state-body">
@@ -217,7 +228,15 @@ function ChangeList({ changes }: { changes: Change[] }) {
   );
 }
 
-function FormView({ form, doc, edit, views }: { form: PolicyForm; doc: Doc; edit: (next: Doc) => void; views: { id: string; specificity: number; expired: boolean }[] }) {
+type FormViewProps = {
+  form: PolicyForm;
+  doc: Doc;
+  edit: (next: Doc) => void;
+  views: { id: string; specificity: number; expired: boolean }[];
+  withoutRisk: number;
+};
+
+function FormView({ form, doc, edit, views, withoutRisk }: FormViewProps) {
   const [open, setOpen] = useState<string | null>(null);
   const warnings = policyWarnings(form);
   return (
@@ -281,6 +300,7 @@ function FormView({ form, doc, edit, views }: { form: PolicyForm; doc: Doc; edit
         )}
         <p className="field-hint">Vale em qualquer modo. Travas e regras de negar ou de aprovação continuam valendo.</p>
       </fieldset>
+      <RiskFields form={form} doc={doc} edit={edit} without={withoutRisk} />
       <section aria-labelledby="regras-ferramenta">
         <h3 id="regras-ferramenta" className="ai-guard-title">
           Regras
@@ -350,6 +370,111 @@ function FormView({ form, doc, edit, views }: { form: PolicyForm; doc: Doc; edit
 }
 
 const TTLS = [300, 600, 900, 1800, 3600];
+
+/** O que cada escolha faz com a chamada, na hora de escolher. */
+const INJECTION_NOTE: Record<RiskAction, string> = {
+  off: 'O sinal só aparece na sessão.',
+  audit: 'As chamadas sensíveis que vierem depois são marcadas e seguem.',
+  ask: 'As chamadas sensíveis que vierem depois esperam aprovação.',
+  deny: 'As chamadas sensíveis que vierem depois são negadas.',
+};
+const TOOL_NOTE: Record<RiskAction, string> = {
+  off: 'A mudança só invalida as aprovações antigas.',
+  audit: 'As chamadas da ferramenta são marcadas e seguem, até alguém aprovar a nova definição.',
+  ask: 'As chamadas da ferramenta esperam aprovação.',
+  deny: 'As chamadas da ferramenta são negadas até alguém aprovar a nova definição.',
+};
+const LOCK_NOTE = {
+  off: 'O agente nunca trava uma sessão sozinho.',
+  audit: 'Depois de um sinal de injeção, registra quando travaria: chamada que toca credencial ou manda dado para fora.',
+  enforce: 'Depois de um sinal de injeção, a chamada que toca credencial ou manda dado para fora é negada e a sessão para de usar ferramentas.',
+} as const;
+
+/** Reações a risco: só tornam a decisão mais restritiva, nunca menos. */
+function RiskFields({ form, doc, edit, without }: { form: PolicyForm; doc: Doc; edit: (next: Doc) => void; without: number }) {
+  const { injection, tool_change: change, auto_lock: lock } = form.risk;
+  const used = injection.action !== 'off' || change.action !== 'off' || lock.mode !== 'off' || HOOK_CLIENTS.some((c) => form.forbidBypass[c.id]);
+  const times = (v: number) => [...new Set([...TTLS, v])].sort((a, b) => a - b);
+  return (
+    <section aria-labelledby="reacoes-risco" className="ai-policy-risk">
+      <h3 id="reacoes-risco" className="ai-guard-title">
+        Risco
+      </h3>
+      <p className="muted small">Só torna a decisão das regras mais restritiva. Comece por Auditar: o sinal de injeção é uma estimativa.</p>
+      <div className="ai-policy-risk-row">
+        <Field label={RISK_TITLE.injection} hint={INJECTION_NOTE[injection.action]}>
+          <select value={injection.action} onChange={(e) => edit(setRisk(doc, 'injection', { action: e.target.value as RiskAction }))}>
+            {RISK_ACTIONS.map((a) => (
+              <option key={a} value={a}>
+                {RISK_ACTION_LABEL[a]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {/* a trava também parte do sinal, mesmo sem a reação acima */}
+        {injection.action !== 'off' || lock.mode !== 'off' ? (
+          <Field label="O sinal vale por">
+            <select value={injection.window_s} onChange={(e) => edit(setRisk(doc, 'injection', { window_s: Number(e.target.value) }))}>
+              {times(injection.window_s).map((s) => (
+                <option key={s} value={s}>
+                  {duration(s)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+      </div>
+      <div className="ai-policy-risk-row">
+        <Field label={RISK_TITLE.auto_lock} hint={LOCK_NOTE[lock.mode]}>
+          <select value={lock.mode} onChange={(e) => edit(setRisk(doc, 'auto_lock', { mode: e.target.value as GovMode }))}>
+            {(['off', 'audit', 'enforce'] as const).map((m) => (
+              <option key={m} value={m}>
+                {AUTO_LOCK_LABEL[m]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {lock.mode !== 'off' ? (
+          <Field label="A trava dura">
+            <select value={lock.ttl_s} onChange={(e) => edit(setRisk(doc, 'auto_lock', { ttl_s: Number(e.target.value) }))}>
+              {times(lock.ttl_s).map((s) => (
+                <option key={s} value={s}>
+                  {duration(s)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+      </div>
+      <div className="ai-policy-risk-row">
+        <Field label={RISK_TITLE.tool_change} hint={TOOL_NOTE[change.action]}>
+          <select value={change.action} onChange={(e) => edit(setRisk(doc, 'tool_change', { action: e.target.value as RiskAction }))}>
+            {RISK_ACTIONS.map((a) => (
+              <option key={a} value={a}>
+                {RISK_ACTION_LABEL[a]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <fieldset className="ai-policy-unknown">
+        <legend>Proibir o modo que pula as permissões em</legend>
+        {HOOK_CLIENTS.map((c) => (
+          <label key={c.id} className="ai-policy-check">
+            <input type="checkbox" checked={form.forbidBypass[c.id]} onChange={(e) => edit(setForbidBypass(doc, c.id, e.target.checked))} />
+            {c.name}
+          </label>
+        ))}
+        <p className="field-hint">Muda a configuração do cliente no host: quem usa esse modo hoje deixa de conseguir.</p>
+      </fieldset>
+      {used && without ? (
+        <p className="state state-warning" role="status">
+          {plural(without, 'host tem um agente que não aplica', 'hosts têm um agente que não aplica')} estas opções: {without === 1 ? 'ele recebe' : 'eles recebem'} a política sem elas. Atualize o agente.
+        </p>
+      ) : null}
+    </section>
+  );
+}
 
 function RuleFields({ r, form, doc, edit, problem }: { r: RuleForm; form: PolicyForm; doc: Doc; edit: (next: Doc) => void; problem: string | null }) {
   const patch = (p: Parameters<typeof patchRule>[2]) => edit(patchRule(doc, r.index, p));

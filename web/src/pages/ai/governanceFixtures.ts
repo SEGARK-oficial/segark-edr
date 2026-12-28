@@ -97,7 +97,7 @@ export function fxApproval(overrides: Partial<ApprovalView> = {}): ApprovalView 
   };
 }
 
-function call(overrides: Partial<ToolCall>): ToolCall {
+export function call(overrides: Partial<ToolCall>): ToolCall {
   return {
     device_id: FX_DEVICE,
     hostname: FX_HOST,

@@ -1,6 +1,6 @@
 {
   "name": "openedr-console",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,7 +13,8 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.json --noEmit",
     "lint": "eslint . && node scripts/css-dead.mjs",
     "lint:css": "node scripts/css-dead.mjs",
-    "test": "vitest run",
+    "test": "npm run test:extensao && vitest run",
+    "test:extensao": "node --test ../extensions/navegador-ia/testes/*.test.js",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
   },

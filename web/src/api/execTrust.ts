@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { Person } from './aiGovernance';
+import type { AppControlNative, Person } from './aiGovernance';
 
 /**
  * Confiança no exec (fase 4B; contrato do agente `docs/contratos/confianca-exec.md`). Backend:
@@ -46,6 +46,8 @@ export interface CoverageHost {
   delivers: 1 | 2 | 3 | null;
   exec_trust: Applicability | null;
   dropped_rules: string[];
+  /** Regras aplicadas pelo próprio Windows; ausente num backend anterior. */
+  app_control_native?: AppControlNative | null;
   state: string;
 }
 

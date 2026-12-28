@@ -55,7 +55,7 @@ def test_the_contract_example_is_valid_and_the_default_is_off():
     [
         ({"v": 1, "mode": "alert"}, "mode"),  # reserved (L2/W2): the platform never asks for it
         ({"v": 1, "mode": "on"}, "mode"),
-        ({"v": 4, "mode": "off"}, "v"),
+        ({"v": 5, "mode": "off"}, "v"),
         ({"v": True, "mode": "off"}, "v"),
         ({"v": "1", "mode": "off"}, "v"),
         ({"mode": "off"}, "v"),
@@ -312,9 +312,161 @@ def test_behavior_versions_are_read_from_the_policy_element():
     assert behavior_versions_announced(device(None)) == frozenset({1})
     assert behavior_versions_announced(device("1,2,3")) == frozenset({1, 2, 3})
     assert behavior_versions_announced(device(" 1 , 2 ")) == frozenset({1, 2})
-    assert behavior_versions_announced(device("1,4,x,03")) == frozenset({1}), "unknown tokens are ignored"
+    assert behavior_versions_announced(device("1,5,x,03")) == frozenset({1}), "unknown tokens are ignored"
     assert behavior_versions_announced(device(7)) == frozenset({1})
-    assert [behavior_wire_version(device(v)) for v in (None, "1,2", "1,2,3")] == [1, 2, 3]
+    assert [behavior_wire_version(device(v)) for v in (None, "1,2", "1,2,3", "1,2,3,4")] == [1, 2, 3, 4]
+
+
+# ------------------------------------------------------------------------------ v4: contain the AI instance (§1.4)
+
+CONTAINING = {
+    **RESPONDING,
+    "rules": {
+        "OEDR-BHV-0001": {"mode": "alert", "version": 3, "response": ["kill_process", "contain_ai_instance"]},
+        "OEDR-BHV-0002": {"mode": "alert", "version": 2},
+        "OEDR-BHV-0422": {"mode": "alert", "version": 2, "response": ["contain_ai_instance"]},
+    },
+}
+
+
+def test_only_the_containment_makes_it_v4_and_v3_loses_that_action_only():
+    v4 = normalise("behavior", CONTAINING)
+    assert v4 == {**CONTAINING, "v": 4} and normalise("behavior", v4) == v4
+    assert policy_behavior.containing(v4) == ["OEDR-BHV-0001", "OEDR-BHV-0422"]
+    v3, changed = policy_behavior.for_versions(v4, frozenset({1, 2, 3}))
+    assert changed and v3 == {
+        **CONTAINING,
+        "v": 3,
+        "rules": {
+            "OEDR-BHV-0001": {"mode": "alert", "version": 3, "response": ["kill_process"]},
+            "OEDR-BHV-0002": {"mode": "alert", "version": 2},
+            "OEDR-BHV-0422": {"mode": "alert", "version": 2},
+        },
+    }
+    assert normalise("behavior", v3) == v3 and policy_behavior.to_v3(v3) == (v3, False)
+    assert policy_behavior.for_versions(v4, frozenset({1, 2, 3, 4})) == (v4, False)
+    for versions in ({1, 2}, {1}):
+        down, _ = policy_behavior.for_versions(v4, frozenset(versions))
+        assert "response" not in json.dumps(down) and normalise("behavior", down) == down
+    # the action alone, without the latch: nothing of v3 is left
+    alone = {"v": 4, "mode": "shadow", "rules": {"OEDR-BHV-0422": CONTAINING["rules"]["OEDR-BHV-0422"]}}
+    assert policy_behavior.to_v3(normalise("behavior", alone))[0]["v"] == 2
+    # who does not use the action keeps the bytes of before, whatever the version written by hand
+    for content in (RESPONDING, PROMOTED, {"v": 1, "mode": "shadow"}):
+        assert normalise("behavior", {**content, "v": 4}) == normalise("behavior", content)
+        assert normalise("behavior", content)["v"] < 4
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        _permission("shadow", ["contain_ai_instance"]),
+        _permission("alert", ["contain_ai_instance", "contain_ai_instance"]),
+        _permission("alert", ["contain-ai-instance"]),
+        {"v": 5, "mode": "shadow"},
+        {"v": 4, "mode": "shadow", "response": {"enabled": True, "contain_ai_instance": True}},
+    ],
+)
+def test_the_v4_schema_is_strict(content):
+    with pytest.raises(PolicyContentError):
+        normalise("behavior", content)
+
+
+def test_only_agents_that_announce_v4_get_the_containment(api, gw):
+    tenant = make_tenant()
+    h = auth(login(api, make_user(tenant, "admin")[1]))
+    new, old = (enroll(gw, make_enrollment_token(tenant, group_name="pilot"), hostname=n) for n in ("v4", "v3"))
+    report_status(gw, new, V3_KINDS, extra=' behaviorPolicyVersions="1,2,3,4"')
+    report_status(gw, old, V3_KINDS, extra=' behaviorPolicyVersions="1,2,3"')
+    p = api.post("/api/policies", json={"name": "pilot", "type": "threat_protection"}, headers=h).json()
+    r = api.put(f"/api/policies/{p['id']}/targets", json={"targets": [{"type": "group", "value": "pilot"}]}, headers=h)
+    assert r.status_code == 200, r.text
+    # without the action, both get the very same chunk
+    assert promoted_version(p["id"], {"behavior": RESPONDING}, "respond") == 2
+    assert api.post(f"/api/policies/{p['id']}/versions/2/publish", headers=h).status_code == 200
+    v3 = normalise("behavior", RESPONDING)
+    assert _chunk(new, "behavior") == _chunk(old, "behavior") == v3
+    assert promoted_version(p["id"], {"behavior": CONTAINING}, "contain") == 3
+    assert api.post(f"/api/policies/{p['id']}/versions/3/publish", headers=h).status_code == 200
+    v4 = normalise("behavior", CONTAINING)
+    assert _chunk(new, "behavior") == v4
+    assert _chunk(old, "behavior") == policy_behavior.to_v3(v4)[0]
+    view = api.get(f"/api/policies/{p['id']}/behavior/response", headers=h).json()
+    lost = {d["hostname"]: (d["policy_version_sent"], d["containment_dropped"]) for d in view["devices"]}
+    assert lost == {"v4": (4, []), "v3": (3, ["OEDR-BHV-0001", "OEDR-BHV-0422"])}
+    # the console offers it for the sequences correlated by the instance only
+    assert "OEDR-BHV-0422" in view["contain_rules"] and "OEDR-BHV-0001" not in view["contain_rules"]
+    # the announcement alone recompiles, up and down
+    report_status(gw, old, V3_KINDS, extra=' behaviorPolicyVersions="1,2,3,4"')
+    assert _chunk(old, "behavior") == v4
+
+
+CONTAIN_DETAILS = (
+    "acao=contain-ai-instance modo={mode} mortos=[{killed}] auditados=[{would}] recusados=[{refused}] truncado=false "
+    "cap_kill=false instancia=1a2b3c4d:4321:90012 etapa={stage} total={total} confirmados={confirmed} poupados=1 "
+    "vivos={alive} completa={complete} origem=behavior regra_versao=2 detection_id=bhv-0123456789abcdef "
+    "politica=7-abc/7 guid=1a2b3c4d:4321:90012 sha256= sha256_agora= critico= dry_run=false"
+)
+
+
+def _contained(**changes: Any) -> dict[str, Any]:
+    fields = {"mode": "enforce", "killed": "", "would": "", "refused": "", "stage": "done", "total": 0}
+    fields |= {"confirmed": 0, "alive": 0, "complete": "false", **changes}
+    row = FeedRow(
+        "detections",
+        {
+            "alert_id": f"r-{uuid.uuid4().hex[:8]}",
+            "policy_id": "RESPONSE:OEDR-BHV-0422",
+            "name": f"Resposta ativa ({fields['mode']}): Transferência após credencial",
+            "severity": "medium",
+            "pid": "4321",
+            "exe": "/opt/ia/claude",
+            "details": CONTAIN_DETAILS.format(**fields),
+        },
+        "e-1",
+        datetime.fromtimestamp(1_766_570_000, UTC),
+    )
+    [alert] = candidates([row])
+    return alert
+
+
+@pytest.mark.parametrize(
+    ("fields", "outcome", "severity", "title"),
+    [
+        ({"mode": "audit", "stage": "audit", "would": "4321"}, "audit", "medium", "simulação: nada foi encerrado"),
+        # the order was delivered and nobody ended yet: in progress, never a failure
+        ({"stage": "ordered"}, "ordered", "medium", "em andamento"),
+        (
+            {"killed": "4321,4322", "refused": "4400:critical", "total": 3, "confirmed": 2, "complete": "true"},
+            "contained",
+            "medium",
+            "Agente de IA contido: 2 processo(s)",
+        ),
+        ({"killed": "4321", "total": 2, "confirmed": 1, "alive": 1}, "partial", "high", "Contenção parcial"),
+        ({"total": 2, "alive": 2}, "failed", "high", "falhou"),
+        ({"stage": "refused", "refused": "4321:not_instance"}, "refused", "medium", "não identifica uma instância"),
+        ({"stage": "refused", "refused": "4321:policy_unverified"}, "refused", "medium", "não pôde ser conferida"),
+        ({"stage": "refused", "refused": "4321:algo_novo"}, "refused", "medium", "algo_novo"),
+    ],
+)
+def test_the_containment_report_says_the_stage(fields, outcome, severity, title):
+    alert = _contained(**fields)
+    assert (alert["summary"]["response_outcome"], alert["severity"]) == (outcome, severity)
+    assert title in alert["title"]
+    receipt = alert["summary"]["response"]["containment"]
+    assert (receipt["instance"], receipt["detection_id"]) == ("1a2b3c4d:4321:90012", "bhv-0123456789abcdef")
+    assert receipt["spared"] == 1
+
+
+def test_a_containment_report_without_a_known_stage_is_never_a_success():
+    for stage in ("", "feito"):
+        alert = _contained(stage=stage)
+        assert alert["summary"]["response"]["containment"] is None
+        assert alert["summary"]["response_outcome"] == "failed"
+
+
+def test_the_refusal_code_of_the_containment_is_kept():
+    assert parse_behavior({"responseRefusedBy": "not_instance=3,outro=1"})["responseRefusedBy"] == "not_instance=3"
 
 
 def _l2_detection(**changes: str) -> dict[str, str]:

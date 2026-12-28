@@ -8,6 +8,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { formatNumber, plural } from '../../lib/format';
 import {
   ANNOUNCED_LABEL,
+  AUTO_LOCK_CAUSE,
   ACTION_CLASS_LABEL,
   CHANNEL_LABEL,
   DELIVERY_STATE_LABEL,
@@ -98,6 +99,7 @@ function SimulationCard({ editorText, hasCurrent, edited }: { editorText: string
   const [args, setArgs] = useState('{"repo": "acme/api", "branch": "feature-x"}');
   const [instance, setInstance] = useState('');
   const [locked, setLocked] = useState(false);
+  const [risk, setRisk] = useState({ injection: false, tool_changed: false });
   const [result, setResult] = useState<Simulation | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -129,6 +131,7 @@ function SimulationCard({ editorText, hasCurrent, edited }: { editorText: string
             instance: instance.trim() || null,
           },
           locks: locked ? [{ scope: 'host' }] : [],
+          risk,
         }),
       );
     } catch (err) {
@@ -184,6 +187,12 @@ function SimulationCard({ editorText, hasCurrent, edited }: { editorText: string
         <label className="ai-check">
           <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} /> Com o host travado
         </label>
+        <label className="ai-check">
+          <input type="checkbox" checked={risk.injection} onChange={(e) => setRisk({ ...risk, injection: e.target.checked })} /> Depois de um sinal de injeção
+        </label>
+        <label className="ai-check">
+          <input type="checkbox" checked={risk.tool_changed} onChange={(e) => setRisk({ ...risk, tool_changed: e.target.checked })} /> Com a definição da ferramenta alterada
+        </label>
         <InlineError error={error} />
         <div className="button-row">
           <button type="submit" className="btn btn-primary" disabled={busy || 'error' in argsParsed || (source === 'editor' && 'error' in doc)}>
@@ -203,6 +212,11 @@ function SimResult({ r }: { r: Simulation }) {
         <Badge tone={EFFECTIVE_TONE[r.effective] ?? 'neutral'}>{EFFECTIVE_LABEL[r.effective]}</Badge> · {reasonText(r.reason)}
         {r.forwards ? ' · seguiria ao servidor' : ' · não seguiria'}
       </p>
+      {r.auto_lock ? (
+        <p>
+          {r.auto_lock.locks ? `Travaria a sessão por ${duration(r.auto_lock.ttl_s)}` : 'Só registraria que travaria a sessão'}: a chamada {AUTO_LOCK_CAUSE[r.auto_lock.cause] ?? r.auto_lock.cause}.
+        </p>
+      ) : null}
       <KeyValue
         items={[
           ['Regra', r.rule ? <span key="r"><Mono>{r.rule.id}</Mono> · especificidade {formatNumber(r.rule.specificity)}</span> : null],
@@ -257,7 +271,9 @@ function DeliveryCard({ page }: { page: PolicyPage }) {
                       <DeviceRef deviceId={d.device_id} hostname={d.hostname} />
                     </td>
                     <td className="cell-stack">
-                      {d.announcement.channels.length ? d.announcement.channels.map((c) => ANNOUNCED_LABEL[c] ?? c).join(', ') : <span className="muted">em nenhuma ferramenta</span>}
+                      {d.app_control_native
+                        ? 'nos aplicativos, pelo Windows'
+                        : d.announcement.channels.length ? d.announcement.channels.map((c) => ANNOUNCED_LABEL[c] ?? c).join(', ') : <span className="muted">em nenhuma ferramenta</span>}
                     </td>
                     <td className="cell-stack">
                       {!page.current
